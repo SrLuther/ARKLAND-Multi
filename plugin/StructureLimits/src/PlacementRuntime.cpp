@@ -26,6 +26,8 @@ std::string quotaSteam,quotaBlueprint,quotaMode,quotaOwner;
 InventoryJournal* journal=nullptr;
 bool installed=false,pilotEnabled=false;
 std::string suspendedReason="inventory_not_validated";
+std::uint64_t validationDeferred=0;
+std::string validationRetryReason;
 std::string instance;
 struct Pending { std::string reservation,steam,blueprint,owner; FVector location; Clock::time_point started; bool globalExtra=false,specificExtra=false; };
 using Key=std::pair<std::uintptr_t,std::string>;
@@ -410,7 +412,17 @@ int CheckPlacementGate(APrimalStructure* structure,APlayerController* player,con
     if(!engine->IsEnforcing()){++bypassed;return originalResult;}
     if(quotaActive&&(blueprint!=quotaBlueprint||(quotaMode!="enforced"&&steam!=quotaSteam)))return originalResult;
     if(quotaActive){std::string reason;if(!ValidateQuotaRegistry(quotaRecords,structure,reason)){
-        SuspendPlacementRuntime(reason);return originalResult;}}
+        if(reason=="quota_registry_time_budget"){
+            // An incomplete bounded check cannot authorize a placement. Keep the
+            // existing scope/counts and retry the complete check on the next attempt.
+            // Do not suspend: suspension would allow every following placement.
+            validationRetryReason=reason;++validationDeferred;++denied;
+            Event("placement_validation_deferred",{{"reason",reason},{"blueprint",blueprint},{"actor_steam_id",steam}});
+            if(AttemptNotice(steam,blueprint))ArkApi::GetApiUtils().SendChatMessage(static_cast<AShooterPlayerController*>(player),L"ARKLAND",L"Conferencia de cotas ocupada. Posicionamento recusado; tente novamente.");
+            return 0;
+        }
+        SuspendPlacementRuntime(reason);return originalResult;}
+        validationRetryReason.clear();}
     // Evidence is scoped to the blueprint actually exercised, never a global JSON bypass.
     if(!provenBlueprints.count(blueprint)){
         SuspendPlacementRuntime("placement_blueprint_not_proven");++bypassed;return originalResult;}
@@ -488,6 +500,7 @@ void ReleasePlacementCount(const std::string& structureId){if(engine)engine->Rel
 Json PlacementRuntimeStatus(){
     const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     return {{"cap_enforcement",engine&&engine->IsEnforcing()},{"suspended_reason",suspendedReason},{"pending_reservations",pending.size()},
+        {"validation_deferred",validationDeferred},{"validation_retry_reason",validationRetryReason},
         {"denied",denied},{"committed",committed},{"cancelled",cancelled},{"bypassed",bypassed},{"pilot_enabled",pilotEnabled},
         {"pilot_state",trial.state},{"pilot_blueprint",trial.blueprint},{"item_before",trial.before},{"item_after",trial.after},
         {"placement_callbacks_after_veto",trial.placementCallbacks},{"proven_blueprints",provenBlueprints},

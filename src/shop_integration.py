@@ -2843,7 +2843,13 @@ def _bundled_native_files(plugin_name: str, slug: str) -> Dict[str, Path]:
     for root in roots:
         source = root / filename
         if source.is_file():
-            return {filename: source}
+            result = {filename: source}
+            if plugin_name == "StructureLimits":
+                helper = root / "ARKLAND-OwnerIndexer.exe"
+                if not helper.is_file():
+                    return {}
+                result[helper.name] = helper
+            return result
     return {}
 
 
@@ -2896,7 +2902,7 @@ def _install_native_service(install_dir: str, plugin_name: str, slug: str, *,
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
             backup = dest.parent.parent / "Backups" / plugin_name / stamp
             backup.mkdir(parents=True)
-            for name in (plugin_name + ".dll", "PluginInfo.json", "config.json"):
+            for name in (*files, "PluginInfo.json", "config.json"):
                 if (dest / name).is_file():
                     shutil.copy2(dest / name, backup / name)
         config = dest / "config.json"

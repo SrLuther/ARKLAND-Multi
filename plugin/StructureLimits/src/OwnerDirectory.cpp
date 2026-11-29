@@ -80,6 +80,11 @@ OwnerDirectory ParseOwnerDirectory(const std::string& text,const MapIdentity& ex
         auto id=Id(tribe.at("tribe_id"));auto source=tribe.at("source").get<std::string>();
         if(source!=std::to_string(id)+".arktribe"||!names.count(source)||!result.tribes.emplace(id,std::to_string(id)).second)
             throw std::invalid_argument("tribe_source_mismatch");
+        if(tribe.contains("name")){
+            const auto name=tribe.at("name").get<std::string>();
+            if(name.size()>512)throw std::invalid_argument("tribe_name_size");
+            result.tribeNames.emplace(id,name);
+        }
     }
     for(const auto& solo:root.at("solos")){
         auto id=Id(solo.at("player_data_id"));auto steam=solo.at("steam_id").get<std::string>();auto source=solo.at("source").get<std::string>();
@@ -92,11 +97,51 @@ OwnerDirectory ParseOwnerDirectory(const std::string& text,const MapIdentity& ex
 bool VerifyOwnerSources(OwnerDirectory& directory,const std::function<bool(const OwnerSource&)>& verify){
     directory.valid=false;
     for(const auto& source:directory.sources)if(!verify(source)){
-        directory.state="source_changed";directory.tribes.clear();directory.solos.clear();return false;}
+        directory.state="source_changed";directory.tribes.clear();directory.solos.clear();directory.tribeNames.clear();return false;}
     directory.valid=true;directory.state="verified";return true;
 }
 
-OwnerDirectoryStore::OwnerDirectoryStore(std::filesystem::path index,MapIdentity identity):index_(std::move(index)),identity_(std::move(identity)),current_(std::make_shared<OwnerDirectory>()){
+namespace {
+bool HasNewSources(const OwnerDirectory& directory,const MapIdentity& identity){
+    std::set<std::string> known;for(const auto& source:directory.sources)known.insert(source.name);
+    const auto root=Utf8Path(identity.canonicalInstancePath)/"ShooterGame"/"Saved"/Utf8Path(directory.savedDirectory);
+    std::size_t count=0;
+    for(const auto& file:std::filesystem::directory_iterator(root)){
+        if(++count>4096)return true;
+        const auto encoded=file.path().filename().u8string();const std::string name(encoded.begin(),encoded.end());
+        if(file.is_regular_file()&&std::regex_match(name,std::regex("[0-9]{1,20}\\.(arktribe|arkprofile)"))&&!known.count(name))return true;
+    }
+    return false;
+}
+std::string RefreshOwnersWithHelper(const std::filesystem::path& helper,const std::filesystem::path& index,const MapIdentity& identity){
+#ifdef _WIN32
+    if(!std::filesystem::is_regular_file(helper))return "helper_unavailable";
+    const auto quote=[](const std::wstring& value){if(value.find(L'\"')!=std::wstring::npos)throw std::runtime_error("helper_argument");return L"\""+value+L"\"";};
+    std::wstring command=quote(helper.wstring())+L" --instance-path "+quote(Utf8Path(identity.canonicalInstancePath).wstring())+
+        L" --instance "+quote(Utf8Path(identity.displayId).wstring())+L" --index "+quote(index.wstring());
+    HANDLE job=CreateJobObjectW(nullptr,nullptr);if(!job)return "helper_job_failed";
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+    limit.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    limit.ProcessMemoryLimit=512ULL*1024*1024;
+    if(!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limit,sizeof(limit))){CloseHandle(job);return "helper_job_limit_failed";}
+    STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION process{};
+    if(!CreateProcessW(helper.c_str(),command.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW|CREATE_SUSPENDED,nullptr,helper.parent_path().c_str(),&startup,&process)){
+        CloseHandle(job);return "helper_start_failed";}
+    if(!AssignProcessToJobObject(job,process.hProcess)){
+        TerminateProcess(process.hProcess,1);CloseHandle(process.hThread);CloseHandle(process.hProcess);CloseHandle(job);return "helper_job_assign_failed";}
+    ResumeThread(process.hThread);CloseHandle(process.hThread);
+    const auto waited=WaitForSingleObject(process.hProcess,20000);
+    DWORD exit=1;GetExitCodeProcess(process.hProcess,&exit);
+    if(waited!=WAIT_OBJECT_0)TerminateJobObject(job,1);
+    CloseHandle(process.hProcess);CloseHandle(job);
+    return waited==WAIT_OBJECT_0?(exit==0?"refreshed":"helper_exit_"+std::to_string(exit)):"helper_timeout";
+#else
+    return "helper_requires_windows";
+#endif
+}
+}
+
+OwnerDirectoryStore::OwnerDirectoryStore(std::filesystem::path index,MapIdentity identity,std::filesystem::path helper):index_(std::move(index)),helper_(std::move(helper)),identity_(std::move(identity)),current_(std::make_shared<OwnerDirectory>()){
     if(!index_.empty()){auto loading=std::make_shared<OwnerDirectory>();loading->state="loading";current_=loading;worker_=std::thread(&OwnerDirectoryStore::Run,this);}
 }
 OwnerDirectoryStore::~OwnerDirectoryStore(){
@@ -104,9 +149,11 @@ OwnerDirectoryStore::~OwnerDirectoryStore(){
 }
 std::shared_ptr<const OwnerDirectory> OwnerDirectoryStore::Snapshot()const{std::lock_guard<std::mutex> lock(mutex_);return current_;}
 void OwnerDirectoryStore::Run(){
+    auto nextRefresh=std::chrono::steady_clock::time_point{};
     for(;;){
-        auto result=std::make_shared<OwnerDirectory>();result->state="unavailable";
-        try{
+        const auto load=[&](){
+          auto result=std::make_shared<OwnerDirectory>();result->state="unavailable";
+          try{
             auto size=std::filesystem::file_size(index_);if(!size||size>2*1024*1024)throw std::runtime_error("index_size");
             auto before=std::filesystem::last_write_time(index_);
             std::ifstream input(index_,std::ios::binary);std::string text(static_cast<std::size_t>(size),'\0');
@@ -116,7 +163,22 @@ void OwnerDirectoryStore::Run(){
             auto root=Utf8Path(identity_.canonicalInstancePath)/"ShooterGame"/"Saved"/Utf8Path(result->savedDirectory);
             VerifyOwnerSources(*result,[&](const OwnerSource& source){
                 try{return DigestFile(root/Utf8Path(source.name),source.bytes)==source.sha256;}catch(...){return false;}});
-        }catch(...){result=std::make_shared<OwnerDirectory>();result->state="invalid_or_unavailable";}
+          }catch(...){result=std::make_shared<OwnerDirectory>();result->state="invalid_or_unavailable";}
+          return result;
+        };
+        auto result=load();
+        if(!helper_.empty()){
+            bool refresh=!result->valid;
+            try{if(result->valid)refresh=HasNewSources(*result,identity_);}catch(...){refresh=true;}
+            result->automaticRefresh=refresh?"pending":"verified";
+            if(refresh&&std::chrono::steady_clock::now()>=nextRefresh){
+                {std::lock_guard lock(mutex_);current_=result;}
+                std::string state;
+                try{state=RefreshOwnersWithHelper(helper_,index_,identity_);}catch(...){state="helper_failed";}
+                result=load();result->automaticRefresh=state;
+                nextRefresh=std::chrono::steady_clock::now()+std::chrono::seconds(state=="refreshed"?5:30);
+            }
+        }
         std::unique_lock<std::mutex> lock(mutex_);current_=std::move(result);
         if(wake_.wait_for(lock,std::chrono::seconds(5),[&]{return stopping_;}))break;
     }

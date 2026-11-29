@@ -1,9 +1,20 @@
 # Changelog
 
-<!-- Gerado: 2026-11-29 02:14:25 -->
-<!-- Total de versões: 605 | Primeira: 1.12.44 -->
+<!-- Gerado: 2026-11-29 20:09:21 -->
+<!-- Total de versões: 606 | Primeira: 1.12.45 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.45] - 2026-11-29
+
+### Other
+
+- StructureLimits 0.9.14-dev: corrige travessia da lista nativa de tribos usando o tamanho real informado pelo jogo em vez do tamanho do tipo opaco do SDK. Regressão para múltiplas tribos e buffers inválidos; compilação e testes do núcleo aprovados. Aplicação controlada somente nos mapas 04 e 05; mantém observação sem bloqueio.
+- Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.
+- StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.
+- StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.
+- Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.
+- Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado.
 
 ## [1.12.44] - 2026-11-29
 
@@ -225,7 +236,7 @@
 
 - Correção (Listagem Steam): só informa servidor listado quando há resposta A2S pública válida e confirmação da Steam; um registro mestre obsoleto sozinho não gera estado ONLINE · Steam. Motivo: evitar exibir como online/listado um servidor cuja lista ainda não confirma a publicação.
 
-## [Unreleased] - 2026-11-22
+## [1.12.45] - 2026-11-22
 
 > Status: **UNDEFINED** — alterações locais, ainda não publicadas.
 
@@ -239,7 +250,7 @@
 - Plugin Structure Limits (UNDEFINED): amplia testes locais para snapshot válido, corrupção, identidade errada, snapshot antigo nunca validado, arquivo temporário órfão sem snapshot final e retry do worker; build MSVC C++20 passou. Motivo: verificar recuperação e retenção em falhas simuladas sem acessar produção; testes não simulam queda de energia real, hook Ark, MySQL ou servidor ativo.
 - Plugin Structure Limits (UNDEFINED): adiciona probe ArkServerAPI compilável, desativado por padrão, que observa IsAllowedToBuild apenas na verificação final, chama a implementação original antes e registra resultado e identidades disponíveis sem interferir na construção. Motivo: coletar evidência de chamadas do hook antes de projetar veto; resultado esperado: diagnósticos sem bloquear jogadores. O DLL compilou/linkou com o SDK local, mas não foi instalado ou executado; consumo de materiais e comportamento em runtime continuam desconhecidos.
 
-## [Unreleased] - 2026-11-21
+## [1.12.45] - 2026-11-21
 
 > Status: **UNDEFINED** — alterações locais, ainda não publicadas.
 

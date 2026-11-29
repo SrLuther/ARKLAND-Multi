@@ -1,5 +1,26 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.14-dev] — travessia da lista nativa de tribos — 29/11/2026
+
+- Corrige a leitura da lista residente `AShooterGameMode.TribesData`: o tipo FTribeData do SDK é opaco e não pode ser percorrido com sizeof(T) pelo iterador C++. Usa GetStructSize<FTribeData>() para o stride real, sem copiar/destruir dados nativos, com limites de tamanho, contagem/capacidade e overflow.
+- Regressão cobre múltiplos registros com tipo opaco de um byte, tamanho real maior, rejeição do stride incorreto e entradas inválidas, preservando o buffer original. Motivado pelo acesso inválido do 04, cujo dump inclui conversão de nome na rotina RefreshOwners; seção .text do binário de diagnóstico igual à DLL instalada.
+- DLL compilada e testes do núcleo aprovados, incluindo a regressão do stride de tribos. Administrador confirmou remoção preventiva de 01–04 e autorizou retomada somente em 04/05. Após SaveWorld/DoExit sem jogadores, DLL/metadata/auxiliar instalados nesses dois mapas e inicialização solicitada às 19h57, com piloto desligado; validação do runtime e estabilidade em andamento. 01–03 permanecem sem o plugin. A divisão adicional de proprietários/publicação em blocos para desempenho ainda não faz parte desta correção.
+
+## [0.9.13-dev] — recusa temporária por orçamento de conferência — 29/11/2026
+
+- Status e log de inicialização passam a usar a versão do cabeçalho; havia texto fixo 0.9.10-dev mesmo em DLLs posteriores.
+- Corrige a suspensão permanente da fiscalização quando a conferência completa do registro de cotas excede 5 ms durante o posicionamento. Essa tentativa é recusada no mesmo hook já comprovado, sem reserva/commit; escopo e contagens permanecem ativos para uma nova conferência integral na próxima tentativa. Não usa registro parcial nem aumenta o orçamento do callback.
+- Status expõe `validation_deferred` e `validation_retry_reason`; aviso privado limitado pelo intervalo existente orienta tentar novamente. Falhas de identidade/journal continuam com o tratamento anterior.
+- Motivado pela reprovação humana do A2: após uma colocação fiscalizada, `quota_registry_time_budget` suspendeu o escopo e o jogador chegou a 14 AutoCrafters com teto esperado 10. Aplicada ao 05; repetição A1–A6, revogação/reativação, reconexão, recusa temporária por timeout e recuperação aprovadas no escopo AutoCrafter. LPG/LPE isolados também testados, incluindo renovação acumulada. Não equivale à homologação geral nem a licença comercial persistente; evidências e pendências no documento de homologação.
+
+## [0.9.12-dev] — atualização automática de tribos offline — 29/11/2026
+
+- Adiciona o auxiliar local `ARKLAND-OwnerIndexer.exe`, acionado pelo worker da DLL quando o índice está ausente, desatualizado ou surgem fontes novas. Lê cópias imutáveis em memória de arquivos ASE de tribo/perfil, confere identidade, membros, hashes e estabilidade antes/depois e publica o índice atomicamente. Não consulta rede/SQL nem carrega arquivos no callback de construção.
+- Preserva origem por instância, tratamento de jogadores solo, invalidação das fontes alteradas e ausência de autoridade de fiscalização no índice. Nome e ID de tribos offline passam ao estado publicado e à tabela web. Dados nativos residentes continuam prioritários.
+- O processo auxiliar tem orçamento de memória, timeout e encerramento supervisionado. Falhas preservam o índice anterior no disco, sem reaproveitá-lo como atribuição válida quando as fontes divergirem. A descoberta recusa diretórios de save ambíguos e arquivos parciais/incompatíveis.
+- Pacote e instalação incluem o auxiliar; o caminho padrão é `offline-owners.json` na pasta do plugin. Caminhos personalizados de índice continuam manuais. Compilação e validação local não substituem a aplicação e conferência do ID em jogo.
+- Validação: núcleo C++ e 19 testes Python selecionados aprovados; teste integrado da DLL/worker com o auxiliar compilado detectou as duas tribos esperadas a partir de cópias reais conferidas por hash. Nenhuma aplicação em produção foi executada nesta preparação.
+
 ## [0.9.11-dev] — LEE personalizado por estrutura — 29/11/2026
 
 - Mantém `ceil(LEG × ExtraPercentage / 100)` como padrão e aceita `LEE` inteiro opcional em cada `SpecificBlueprints`. Ausente/null usa o automático; zero desativa o extra da classe; LEG 5 com LEE 5 permite até dez com licença ativa.

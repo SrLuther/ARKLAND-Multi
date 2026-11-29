@@ -4,13 +4,25 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.44"
+APP_VERSION: str = "1.12.45"
 BUILD_DATE: str = "2026-11-29"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.45",
+        "date": "2026-11-29",
+        "changes": [
+            "StructureLimits 0.9.14-dev: corrige travessia da lista nativa de tribos usando o tamanho real informado pelo jogo em vez do tamanho do tipo opaco do SDK. Regressão para múltiplas tribos e buffers inválidos; compilação e testes do núcleo aprovados. Aplicação controlada somente nos mapas 04 e 05; mantém observação sem bloqueio.",
+            "Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.",
+            "StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.",
+            "StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.",
+            "Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.",
+            "Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado.",
+        ],
+    },
     {
         "version": "1.12.44",
         "date": "2026-11-29",
@@ -249,7 +261,7 @@ CHANGELOG: list[dict] = [
         ],
     },
     {
-        "version": "Unreleased",
+        "version": "1.12.45",
         "status": "UNDEFINED",
         "date": "2026-11-22",
         "changes": [
@@ -263,7 +275,7 @@ CHANGELOG: list[dict] = [
         ],
     },
     {
-        "version": "Unreleased",
+        "version": "1.12.45",
         "status": "UNDEFINED",
         "date": "2026-11-21",
         "changes": [

@@ -186,7 +186,7 @@ $pluginBuildPaths = [ordered]@{
     EngramLevel = "plugin/EngramLevel/src"
     FazendaRecursos = "plugin/FazendaRecursos/src"
     ChatArkland = "plugin/ChatArkland/src"
-    StructureLimits = "plugin/StructureLimits/src"
+    StructureLimits = "plugin/StructureLimits"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
@@ -195,7 +195,7 @@ foreach ($pluginName in $pluginBuildPaths.Keys) {
     if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes de $pluginName" }
     $changed += @(cmd.exe /d /c "git ls-files --others --exclude-standard -- $sourceRoot 2>nul")
     if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes novas de $pluginName" }
-    if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' }) {
+    if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' -or ($pluginName -eq "StructureLimits" -and $_ -match '\.(py|spec|bat)$') }) {
         $pluginsToBuild.Add($pluginName)
     }
 }
@@ -374,11 +374,17 @@ $releaseNewFiles = @(
     "plugin/StructureLimits/src/StructureLimitsCore.h",
     "plugin/StructureLimits/tests/core_tests.cpp",
     "plugin/StructureLimits/build_cl.bat",
+    "plugin/StructureLimits/OwnerIndexer.spec",
+    "plugin/StructureLimits/owner_indexer.py",
+    "plugin/StructureLimits/tests/test_owner_indexer.py",
+    "tests/test_structurelimits_owner_bundle.py",
     "plugin/StructureLimits/src/plugin_version.h",
+    "plugin/StructureLimits/src/BorrowedNativeArray.h",
     "plugin/StructureLimits/tools/rcon_admin.ps1",
     "plugin/arkshop_web/structure_limits_control.py",
     "plugin/arkshop_web/tests/test_structure_limits_overrides.py",
     "plugin/arkshop_web/tests/structure-limits-overrides.test.cjs",
+    "plugin/arkshop_web/tests/structure-limits-cache.test.cjs",
     "plugin/arkshop_web/static/structure-limits-ui.js",
     "plugin/arkshop_web/static/structure-limits.css",
     "plugin/arkshop_web/vendor",

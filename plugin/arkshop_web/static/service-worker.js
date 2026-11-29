@@ -105,6 +105,13 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
+  // Configuration controls must match the running API even after an in-place
+  // WebStore update. Never reuse an older LEE form from SW or HTTP cache.
+  if (/^\/(?:static\/)?structure-limits(?:-ui\.js|\.css)$/.test(url.pathname)) {
+    event.respondWith(fetch(request, {cache: "no-store"}));
+    return;
+  }
+
   // Catálogo público: stale-while-revalidate — devolve cache na hora e
   // atualiza em background. Só respostas OK e sem cookies de sessão.
   if (isPublicCatalog(url)) {

@@ -46,6 +46,7 @@ a = Analysis(
         ('plugin/ChatArkland/configs/PluginInfo.json', 'plugins/chatarkland'),
         ('plugin/ChatArkland/configs/config.json', 'plugins/chatarkland'),
         ('plugin/StructureLimits/bin/StructureLimits.dll', 'plugins/structurelimits'),
+        ('plugin/StructureLimits/bin/ARKLAND-OwnerIndexer.exe', 'plugins/structurelimits'),
         ('plugin/StructureLimits/configs/PluginInfo.json', 'plugins/structurelimits'),
         ('plugin/StructureLimits/configs/config.json.example', 'plugins/structurelimits'),
         ('plugin/Permissions/configs/config.json',   'Permissions/configs'),

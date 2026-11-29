@@ -6,10 +6,13 @@
 #include "ObservedInventory.h"
 #include "InventoryJournal.h"
 #include "OwnerDirectory.h"
+#include "BorrowedNativeArray.h"
+#include <cstring>
 
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -490,6 +493,11 @@ nlohmann::json OwnerPayload(){
 void TestOwnerDirectoryParsingAndScope(){
     auto payload=OwnerPayload();auto parsed=ParseOwnerDirectory(payload.dump(),Map());
     assert(!parsed.valid&&parsed.tribes.at(123)=="123");
+    payload["tribes"][0]["name"]="Tribo offline";
+    auto named=ParseOwnerDirectory(payload.dump(),Map());
+    assert(named.tribeNames.at(123)=="Tribo offline");
+    VerifyOwnerSources(named,[](const OwnerSource&){return false;});
+    assert(!named.valid&&named.tribeNames.empty());
     for(int scenario=0;scenario<8;++scenario){auto bad=payload;
         if(scenario==0)bad["instance"]="OTHER";
         if(scenario==1)bad["canonical_instance_path"]="e:\\mapas\\05";
@@ -638,7 +646,47 @@ void TestSpecificExtraOverrideAndReload() {
     assert(rejected);
 }
 
+void TestAutomaticOwnerHelperWithRealCopies() {
+    const char* rawRoot=std::getenv("ARKLAND_OWNER_INTEGRATION_ROOT");
+    const char* rawHelper=std::getenv("ARKLAND_OWNER_INDEXER_TEST_EXE");
+    if(!rawRoot||!rawHelper)return;
+    const std::filesystem::path root(rawRoot),helper(rawHelper);
+    const auto index=root/"ShooterGame"/"Binaries"/"Win64"/"ArkApi"/"Plugins"/"StructureLimits"/"offline-owners.json";
+    assert(!std::filesystem::exists(index));
+    OwnerDirectoryStore store(index,MakeMapIdentity("TheIsland",root.string()),helper);
+    for(int i=0;i<300&&!store.Snapshot()->valid;++i)std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const auto snapshot=store.Snapshot();
+    assert(snapshot->valid&&!snapshot->tribes.empty());
+    assert(snapshot->tribeNames.size()==snapshot->tribes.size());
+    assert(snapshot->automaticRefresh=="refreshed"||snapshot->automaticRefresh=="verified");
+    std::cout<<"Automatic ownership helper verified real copied tribe files\n";
+}
+
+void TestBorrowedOpaqueNativeArrayUsesGameStride() {
+    struct OpaqueSdkTribe {};
+    static_assert(sizeof(OpaqueSdkTribe)==1);
+    std::vector<std::byte> bytes(3*32);
+    const std::uint32_t ids[]={1042665636u,1134351904u,2147483000u};
+    for(unsigned i=0;i<3;++i)std::memcpy(bytes.data()+i*32,ids+i,sizeof(ids[i]));
+    const auto original=bytes;
+    std::vector<std::uint32_t> seen;
+    auto visit=[&](OpaqueSdkTribe* entry){std::uint32_t id;std::memcpy(&id,entry,sizeof(id));seen.push_back(id);};
+    assert(VisitBorrowedNativeArray<OpaqueSdkTribe>(bytes.data(),3,3,32,visit));
+    assert((seen==std::vector<std::uint32_t>(std::begin(ids),std::end(ids))));
+    assert(bytes==original);
+    seen.clear();
+    assert(!VisitBorrowedNativeArray<OpaqueSdkTribe>(bytes.data(),3,3,sizeof(OpaqueSdkTribe),visit));
+    assert(!VisitBorrowedNativeArray<OpaqueSdkTribe>(bytes.data(),3,2,32,visit));
+    assert(!VisitBorrowedNativeArray<OpaqueSdkTribe>(nullptr,3,3,32,visit));
+    assert(!VisitBorrowedNativeArray<OpaqueSdkTribe>(bytes.data(),-1,3,32,visit));
+    assert(!VisitBorrowedNativeArray<OpaqueSdkTribe>(bytes.data(),3,3,0,visit));
+    assert(VisitBorrowedNativeArray<OpaqueSdkTribe>(nullptr,0,0,32,visit));
+    assert(seen.empty()&&bytes==original);
+}
+
 int main() {
+    TestBorrowedOpaqueNativeArrayUsesGameStride();
+    TestAutomaticOwnerHelperWithRealCopies();
     TestSpecificExtraOverrideAndReload();
     TestConfiguredFivePlusTwoAndExpiry();
     TestLiveReloadPreservesCountsAndLicenses();

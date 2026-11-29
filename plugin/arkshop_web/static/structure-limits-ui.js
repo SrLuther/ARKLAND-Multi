@@ -126,6 +126,28 @@
       selectServer(server.server_id); feedback("sl-config-feedback", result.message);
     } catch (error) {feedback("sl-config-feedback", error.message, true);} finally {button.disabled = false;}
   }
+  function structureTeleportCommand(row) {
+    if (row.coordinates_available === false) return "";
+    const position = row.position || row.xyz;
+    const values = Array.isArray(position) ? position : [position?.x, position?.y, position?.z];
+    if (values.length !== 3 || !values.every(value => typeof value === "number" && Number.isFinite(value))) return "";
+    return `cheat SetPlayerPos ${values.map(value => value.toFixed(3)).join(" ")}`;
+  }
+  async function copyStructureTeleport(button) {
+    const row = state.structures[Number(button.dataset.slTeleport)];
+    const command = row && structureTeleportCommand(row);
+    if (!command) return;
+    const serverLabel = state.server?.label || state.server?.server_id || "selecionado";
+    try {
+      try {await navigator.clipboard.writeText(command);}
+      catch (error) {
+        if (typeof _fallbackCopyText !== "function" || !_fallbackCopyText(command)) throw error;
+      }
+      feedback("sl-structure-info", `Teleporte copiado. Cole no console de administrador do mapa ${serverLabel}: ${command}`);
+    } catch (error) {
+      feedback("sl-structure-info", `Não foi possível copiar. Copie este comando para o console de administrador: ${command}`, true);
+    }
+  }
   async function loadStructures() {
     const server = state.server; if (!server) {$("sl-structure-results").textContent = "Selecione um servidor."; return;}
     const selected = server.server_id;
@@ -145,7 +167,8 @@
       } else if (result.available && $("sl-structure-steam").value.trim() && !result.total) {
         $("sl-structure-info").textContent += ` Neste servidor há ${number(result.server_total)} estruturas; ${number(result.tribal_without_individual)} estão vinculadas à tribo, sem SteamID individual.`;
       }
-      $("sl-structure-results").innerHTML = state.structures.length ? `<div class="sl-table-wrap"><table class="sl-table"><thead><tr><th>ID</th><th>Estrutura / blueprint</th><th>Tribo</th><th>SteamID registrado</th><th>Limite específico</th></tr></thead><tbody>${state.structures.map((r, i) => `<tr><td>${escape(r.structure_id)}</td><td>${escape(r.actor_name || "Estrutura")}<small>${escape(r.blueprint)}</small></td><td>${escape(r.tribe_name || "Nome indisponível")}<small>ID ${escape(r.tribe_id || "—")}</small></td><td>${escape(r.steam_id || "Propriedade da tribo")}</td><td><button type="button" class="btn btn-ghost btn-sm" data-sl-use="${i}">Definir LEG</button></td></tr>`).join("")}</tbody></table></div>` : "Nenhuma estrutura corresponde aos filtros.";
+      $("sl-structure-results").innerHTML = state.structures.length ? `<div class="sl-table-wrap"><table class="sl-table"><thead><tr><th>ID</th><th>Estrutura / blueprint</th><th>Tribo</th><th>SteamID registrado</th><th>Ações</th></tr></thead><tbody>${state.structures.map((r, i) => `<tr><td>${escape(r.structure_id)}</td><td>${escape(r.actor_name || "Estrutura")}<small>${escape(r.blueprint)}</small></td><td>${escape(r.tribe_name || "Nome indisponível")}<small>ID ${escape(r.tribe_id || "—")}</small></td><td>${escape(r.steam_id || "Propriedade da tribo")}</td><td><div class="sl-structure-actions"><button type="button" class="btn btn-ghost btn-sm" data-sl-use="${i}">Definir LEG</button><button type="button" class="btn btn-ghost btn-sm" data-sl-teleport="${i}" title="${escape(structureTeleportCommand(r) || "Coordenadas indisponíveis para esta estrutura")}" ${structureTeleportCommand(r) ? "" : "disabled"}>Copiar teleporte</button></div></td></tr>`).join("")}</tbody></table></div>` : "Nenhuma estrutura corresponde aos filtros.";
+      $("sl-structure-results").querySelectorAll("[data-sl-teleport]").forEach(button => button.addEventListener("click", () => copyStructureTeleport(button)));
       document.querySelectorAll("[data-sl-use]").forEach(button => button.addEventListener("click", () => {
         const item = state.structures[Number(button.dataset.slUse)];
         const existing = Array.from(document.querySelectorAll("[data-sl-blueprint]")).find(input => input.value.toLowerCase() === String(item.blueprint).toLowerCase());

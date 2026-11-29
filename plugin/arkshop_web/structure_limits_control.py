@@ -25,8 +25,8 @@ _DEFAULT_LICENSE = {"price": 0, "duration_days": 30, "enabled": False}
 def _saved_membership(root, native_config, steam_id):
     """Read stable ASE profile/tribe bytes on the web worker, never a game callback."""
     section = native_config.get("StructureLimits", {})
-    index_path = section.get("OfflineOwnersFile")
-    if not index_path:
+    index_path = section.get("OfflineOwnersFile") or str(root / "offline-owners.json")
+    if not Path(index_path).is_file():
         return None
     index = _read(index_path, maximum=2 * 1024 * 1024)
     instance = root.parents[5].resolve()
@@ -381,7 +381,7 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
                 searchable = " ".join(str(row.get(k) or "") for k in ("blueprint", "actor_name", "tribe_id", "tribe_name")).casefold()
                 if matches_owner and (not query or query in searchable):
                     rows.append(row)
-            fields = ("structure_id", "blueprint", "actor_name", "steam_id", "tribe_id", "tribe_name", "player_data_id", "owner_source", "xyz", "latitude", "longitude", "coordinates_available")
+            fields = ("structure_id", "blueprint", "actor_name", "steam_id", "tribe_id", "tribe_name", "player_data_id", "owner_source", "position", "xyz", "latitude", "longitude", "coordinates_available")
             return jsonify({"ok": True, "available": True, "total": len(rows), "offset": offset,
                             "items": [{k: r.get(k) for k in fields} for r in rows[offset:offset + 100]],
                             "updated_at_unix": observed.get("updated_at_unix"), "complete_inventory": bool(observed.get("complete_inventory")),

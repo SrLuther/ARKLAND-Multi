@@ -78,6 +78,11 @@ def version_at_commit(plugin_dir: Path, commit: str) -> str | None:
 
 def watched_paths(plugin_dir: Path) -> list[str]:
     paths: list[str] = []
+    if plugin_dir.name == "StructureLimits":
+        for name in ("owner_indexer.py", "OwnerIndexer.spec", "tools/owner_directory.py"):
+            candidate = plugin_dir / name
+            if candidate.is_file():
+                paths.append(candidate.relative_to(ROOT).as_posix())
     for name in _WATCHED_RELATIVE:
         candidate = plugin_dir / name
         if candidate.exists():

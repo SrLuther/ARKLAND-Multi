@@ -2,6 +2,8 @@
 #include "ObservedInventory.h"
 #include "OwnerDirectory.h"
 #include "PlacementRuntime.h"
+#include "plugin_version.h"
+#include "BorrowedNativeArray.h"
 #include <chrono>
 #include <immintrin.h>
 #include <unordered_map>
@@ -53,6 +55,7 @@ std::map<std::string,Json> scanExcluded,lastExcluded;
 bool exclusionOverflow=false;
 MapCalibration gpsCalibration;
 std::unordered_map<int,std::string> teamTribes,playerSteam;
+std::string ownerSnapshotStamp;
 std::unordered_map<int,std::string> teamProofs,playerProofs;
 std::unordered_map<int,int> playerTeams;
 std::chrono::steady_clock::time_point nextScan,nextPublish;
@@ -177,17 +180,25 @@ Json ReconciliationStatus(){
 void RefreshOwners(){
     tribeDirectory=Json::object();playerMemberships=Json::array();
     teamTribes.clear();playerSteam.clear();teamProofs.clear();playerProofs.clear();playerTeams.clear();
-    if(ownerDirectory){const auto offline=ownerDirectory->Snapshot();if(offline->valid){
-        for(const auto& [id,value]:offline->tribes){teamTribes[static_cast<int>(id)]=value;teamProofs[static_cast<int>(id)]="offline_checkpoint_tribe";}
+    if(ownerDirectory){const auto offline=ownerDirectory->Snapshot();
+        const auto stamp=offline->fingerprint+offline->state+offline->automaticRefresh;
+        if(stamp!=ownerSnapshotStamp){dirty=true;ownerSnapshotStamp=stamp;}
+        if(offline->valid){
+        for(const auto& [id,value]:offline->tribes){teamTribes[static_cast<int>(id)]=value;teamProofs[static_cast<int>(id)]="offline_checkpoint_tribe";
+            tribeDirectory[value]={{"tribe_id",value},{"tribe_name",offline->tribeNames.count(id)?offline->tribeNames.at(id):std::string()}};}
         for(const auto& [id,value]:offline->solos){playerSteam[static_cast<int>(id)]=value;playerProofs[static_cast<int>(id)]="offline_checkpoint_solo";playerTeams[static_cast<int>(id)]=static_cast<int>(id);}
     }}
     auto* world=ArkApi::GetApiUtils().GetWorld();
     if(auto* mode=static_cast<AShooterGameMode*>(world->AuthorityGameModeField())){
         // Read only the resident tribe registry; no profile loading or I/O in a callback.
         auto& tribes=*GetNativePointerField<TArray<FTribeData>*>(mode,"AShooterGameMode.TribesData");
-        for(auto& entry:tribes){const int id=entry.TribeIDField();
+        const int stride=GetStructSize<FTribeData>();
+        const bool traversed=VisitBorrowedNativeArray<FTribeData>(tribes.GetData(),tribes.Num(),tribes.Max(),stride,[&](FTribeData* entry){
+            const int id=entry->TribeIDField();
             if(id!=0&&id!=-1){const auto key=std::to_string(static_cast<std::uint32_t>(id));teamTribes[id]=key;teamProofs[id]="native_tribe";
-                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(entry.TribeNameField())}};}}
+                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(entry->TribeNameField())}};}
+        });
+        if(!traversed)Log::GetLog()->warn("StructureLimits: resident tribe array rejected (count={}, capacity={}, stride={}); verified offline/player sources retained",tribes.Num(),tribes.Max(),stride);
     }
     for(auto weak:ArkApi::GetApiUtils().GetWorld()->PlayerControllerListField()){
         auto* player=static_cast<AShooterPlayerController*>(weak.Get());if(!player)continue;
@@ -240,7 +251,7 @@ std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removi
 }
 Json Status(bool includeRecords,bool includeCatalog=false){
     const bool certified=!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest();
-    Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version","0.9.10-dev"},
+    Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version",ARKLAND_PLUGIN_VERSION},
         {"run_id",journal?journal->RunId():std::string()},{"inventory_revision",inventory.Revision()},
         {"inventory_digest",InventoryDigest()},{"ownership_scope","player_ownership_and_verified_unowned_v1"},
         {"instance",configuration.Identity().displayId},{"canonical_instance_path",configuration.Identity().canonicalInstancePath},
@@ -273,7 +284,7 @@ Json Status(bool includeRecords,bool includeCatalog=false){
     {std::string reason;Json registry;ValidateQuotaRegistry(inventory.Records(),nullptr,reason,&registry);state["quota_registry"]=std::move(registry);}
     if(ownerDirectory){const auto owners=ownerDirectory->Snapshot();
         state["offline_owners"]={{"state",owners->state},{"verified",owners->valid},{"tribes",owners->tribes.size()},
-            {"solos",owners->solos.size()},{"sources",owners->sources.size()},{"index_sha256",owners->fingerprint}};}
+            {"solos",owners->solos.size()},{"sources",owners->sources.size()},{"index_sha256",owners->fingerprint},{"automatic_refresh",owners->automaticRefresh}};}
     state["gps_calibration"]={{"latitude_scale",gpsCalibration.latitudeScale},{"longitude_scale",gpsCalibration.longitudeScale},
         {"latitude_origin",gpsCalibration.latitudeOrigin},{"longitude_origin",gpsCalibration.longitudeOrigin},{"rounded",false}};
     if(includeCatalog){state["class_catalog"]=Json::array();for(const auto& [cls,value]:classEvidence)
@@ -519,7 +530,13 @@ void CertifyInventory(RCONClientConnection* connection,RCONPacket* packet,UWorld
 }
 void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,LimitEngine& engine){
     configuration=config;inventory=ObservedInventory();
-    ownerDirectory=std::make_unique<OwnerDirectoryStore>(config.offlineOwnersFile,config.Identity());
+    ownerSnapshotStamp.clear();
+    const auto pluginRoot=std::filesystem::path(ArkApi::Tools::GetCurrentDir())/"ArkApi"/"Plugins"/"StructureLimits";
+    const auto ownerIndex=config.offlineOwnersFile.empty()?pluginRoot/"offline-owners.json":config.offlineOwnersFile;
+    std::error_code ownerPathError;
+    const bool standardOwnerPath=std::filesystem::equivalent(ownerIndex.parent_path(),pluginRoot,ownerPathError)&&!ownerPathError;
+    const auto helper=standardOwnerPath&&ownerIndex.filename()=="offline-owners.json"?pluginRoot/"ARKLAND-OwnerIndexer.exe":std::filesystem::path();
+    ownerDirectory=std::make_unique<OwnerDirectoryStore>(ownerIndex,config.Identity(),helper);
     supplyClass=APrimalStructureItemContainer_SupplyCrate::GetPrivateStaticClass(nullptr);
     journal=std::make_unique<InventoryJournal>(outbox,config.localSnapshotFile.parent_path()/"observed-inventory.json");
     StartPlacementRuntime(config,engine,*journal);
@@ -536,7 +553,7 @@ void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,
     playerPlacedWithoutOwner.clear();
     watchedActors.clear();actorWatchOverflow=false;
     classEvidence.clear();observedStructureNames.clear();classCatalogOverflow=false;residentTypeCatalogComplete=false;scanExcluded.clear();lastExcluded.clear();exclusionOverflow=false;
-    Log::GetLog()->info("StructureLimits 0.9.10-dev: certified inventory and scoped primary/extra quota pilots; extras not yet homologated; general enforcement=false");
+    Log::GetLog()->info("StructureLimits {}: certified inventory and scoped primary/extra quota pilots; extras not yet homologated; general enforcement=false",ARKLAND_PLUGIN_VERSION);
 }
 void StopLiveInventory(){
     acceptingEvents=false;certificate=nullptr;
