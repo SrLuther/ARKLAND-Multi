@@ -199,6 +199,23 @@ if exist "%~dp0plugin\FazendaRecursos\build_cl.bat" (
 echo.
 
 :after_plugin_builds
+if "%SKIP_PLUGIN_BUILD%"=="1" goto :after_new_plugin_builds
+for %%P in (ChatArkland StructureLimits) do (
+    set "BUILD_NATIVE_PLUGIN=1"
+    if defined BUILD_PLUGIN_LIST (
+        echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",%%P," >nul
+        if errorlevel 1 set "BUILD_NATIVE_PLUGIN=0"
+    )
+    if "!BUILD_NATIVE_PLUGIN!"=="1" (
+        set "CHAT_PYTHON=%PYTHON%"
+        call "%~dp0plugin\%%P\build_cl.bat"
+        if errorlevel 1 (
+            echo [ERRO] %%P build failed; refusing to package an old DLL.
+            exit /b 1
+        )
+    )
+)
+:after_new_plugin_builds
 
 :: -- Gera o execut?vel --------------------------------------------------------
 echo [2/4] Gerando executavel com PyInstaller (modo onefile)...
@@ -264,7 +281,8 @@ goto :build_done
 echo       Inno Setup: %ISCC%
 "%ISCC%" /Q "%~dp0setup.iss"
 if !errorlevel! neq 0 (
-    echo [AVISO] Inno Setup retornou erro. Verifique setup.iss.
+    echo [ERRO] Inno Setup falhou; nenhum instalador anterior deve ser publicado.
+    exit /b 1
 ) else (
     echo       Installer gerado em: installer\
 )

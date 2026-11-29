@@ -60,6 +60,18 @@ class SaveAuditTests(unittest.TestCase):
         self.assertFalse(result["checkpoint_matches"])
         self.assertEqual(result["duplicate_save_records_collapsed"], 0)
 
+    def test_unused_resident_class_collision_is_retained_without_blocking(self):
+        for path in ("/game/dlc/tree.tree", "/game/event/tree.tree"):
+            self.live["class_catalog"].append({"class_name": "Tree_C", "blueprint": path,
+                "is_structure": True, "is_supply_crate": False})
+        result = audit.compare(self.saved, self.live)
+        self.assertTrue(result["checkpoint_matches"])
+        self.assertEqual(result["unused_class_catalog_collisions"], ["tree"])
+        actor = {**self.saved[0], "class_name": "Tree_C", "names": ["Tree_C_1"]}
+        used = audit.compare(self.saved + [actor], self.live)
+        self.assertFalse(used["checkpoint_matches"])
+        self.assertEqual(used["issues"]["class_collisions"], ["tree"])
+
     def test_changed_position_or_owner_is_reported(self):
         for field in ("xyz", "targeting_team", "player_data_id"):
             with self.subTest(field=field):

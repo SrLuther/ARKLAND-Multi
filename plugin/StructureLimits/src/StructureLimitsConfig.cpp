@@ -125,6 +125,10 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
                 throw std::invalid_argument("Specific blueprint requires Blueprint and positive LEG");
             if (!result.limits.specificPrimary.emplace(blueprint, limit).second)
                 throw std::invalid_argument("Duplicate specific blueprint: " + blueprint);
+            const auto name=ReadString(item,"Name");
+            if(name.size()>480||name.find_first_of("\r\n<>")!=std::string::npos)
+                throw std::invalid_argument("Specific structure Name is invalid");
+            if(!name.empty())result.limits.specificNames.emplace(blueprint,name);
         }
     }
 

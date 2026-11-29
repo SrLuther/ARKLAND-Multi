@@ -233,10 +233,10 @@ void TestSuspendingEnforcementPreservesInflightReservation() {
 }
 
 void TestChatSummaryShowsPrimaryOnly() {
-    LimitsSummary summary{7, 10, 3, {{"bp/generator", 2, 4, 2}}};
+    LimitsSummary summary{7, 10, 3, {{"bp/generator", 2, 4, 2, "Generator"}}};
     const auto message = FormatPrimaryLimitsMessage(summary);
     assert(message.find("LPG: 7/10") != std::string::npos);
-    assert(message.find("LEG bp/generator: 2/4") != std::string::npos);
+    assert(message.find("LEG Generator: 2/4") != std::string::npos);
     assert(message.find("LPE:") == std::string::npos);
     assert(message.find("LEE:") == std::string::npos);
 }
@@ -548,7 +548,63 @@ void TestOwnerStoreVerifiesActualFilesOffThread(){
 #endif
 }
 
+void TestLiveReloadPreservesCountsAndLicenses(){
+    const std::string bp="/game/test/autocrafter.autocrafter";
+    const auto owner=Owner::ForPlayer("123","76561198171864983");
+    Configuration config;config.globalPrimary=1000;config.extraPercentage=25;config.specificPrimary[bp]=5;config.specificNames[bp]="AutoCrafter";
+    std::vector<ExistingStructure> structures;
+    for(int i=0;i<13;++i)structures.push_back({std::to_string(i+1),owner,bp});
+    auto engine=ReadyEngine(config,structures);
+    assert(engine->ReservePlacement("123","76561198171864983",bp,100).state==PlacementState::Denied);
+    engine->PutLicense("76561198171864983",1000);
+    assert(engine->HasActiveLicense("76561198171864983",100));
+    assert(engine->ReservePlacement("123","76561198171864983",bp,100).state==PlacementState::Denied);
+    assert(engine->TrackObservedPlacement({"100",owner,"/game/test/stone.stone"}));
+    assert(engine->TrackObservedPlacement({"100",owner,"/game/test/stone.stone"}));
+    assert(engine->GetSummary("123","76561198171864983").globalUsed==14);
+    config.specificPrimary[bp]=14;
+    assert(engine->ReloadConfiguration(config));
+    assert(engine->IsEnforcing());
+    assert(engine->HasActiveLicense("76561198171864983",100));
+    const auto summary=engine->GetSummary("123","76561198171864983");
+    assert(summary.globalUsed==14&&summary.specific.at(0).used==13&&summary.specific.at(0).displayName=="AutoCrafter");
+    const auto reservation=engine->ReservePlacement("123","76561198171864983",bp,100);
+    assert(reservation.state==PlacementState::Reserved);
+    assert(!engine->ReloadConfiguration(config));
+    assert(engine->CancelPlacement(reservation.reservationId));
+    assert(engine->ReloadConfiguration(config));
+    assert(engine->ReleaseStructure("1"));
+    assert(engine->GetSummary("123","76561198171864983").specific.at(0).used==12);
+}
+
+void TestConfiguredFivePlusTwoAndExpiry(){
+    const std::string bp="/game/test/autocrafter.autocrafter",steam="76561198171864983";
+    Configuration config{1000,25,{{bp,5}}};
+    std::vector<ExistingStructure> placed;
+    for(int i=1;i<=5;++i)placed.push_back({std::to_string(i),Owner::ForPlayer("BOT",steam),bp});
+    auto engine=ReadyEngine(config,placed);
+    assert(config.specificPrimary.at(bp)==5&&config.SpecificExtra(5)==2);
+    assert(engine->ReservePlacement("BOT",steam,bp,100).state==PlacementState::Denied);
+    engine->PutLicense(steam,200);
+    for(int i=6;i<=7;++i){
+        const auto request=engine->ReservePlacement("BOT",steam,bp,100);
+        assert(request.state==PlacementState::Reserved&&request.usesSpecificExtra&&!request.usesGlobalExtra);
+        assert(engine->CommitPlacement(request.reservationId,std::to_string(i)));
+    }
+    assert(engine->ReservePlacement("BOT",steam,bp,100).state==PlacementState::Denied);
+    assert(engine->GetSummary("BOT",steam).specific.front().used==7);
+    assert(!engine->HasActiveLicense(steam,200));
+    assert(engine->ReservePlacement("BOT",steam,bp,200).state==PlacementState::Denied);
+    assert(engine->GetSummary("BOT",steam).specific.front().used==7);
+    assert(engine->ReleaseStructure("7")&&engine->ReleaseStructure("6"));
+    assert(engine->ReservePlacement("BOT",steam,bp,200).state==PlacementState::Denied);
+    engine->PutLicense(steam,300);
+    assert(engine->ReservePlacement("BOT",steam,bp,201).state==PlacementState::Reserved);
+}
+
 int main() {
+    TestConfiguredFivePlusTwoAndExpiry();
+    TestLiveReloadPreservesCountsAndLicenses();
     TestOwnerDirectoryParsingAndScope();
     TestOwnerSourceVerificationAndSolos();
     TestCheckpointOwnerEvidenceCannotSurviveInvalidation();

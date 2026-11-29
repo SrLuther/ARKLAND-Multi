@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <chrono>
 #include <cmath>
+#include <ctime>
+#include <map>
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -15,6 +17,8 @@ namespace {
 std::unique_ptr<Transport> transport;
 std::unordered_map<std::string,std::string> sessions;
 std::unordered_map<std::string,Json> actors;
+struct CharacterName { uint64_t playerId=0; std::string name; };
+std::unordered_map<std::string,CharacterName> characterNames;
 std::unordered_map<std::string,std::chrono::steady_clock::time_point> last_message;
 std::array<uint64_t,4> observed{};
 double sample_elapsed=1.0;
@@ -44,18 +48,28 @@ Json Actor(AShooterPlayerController* player){
     std::string steam=Steam(player);if(steam.empty())return Json();
     auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());
     if(!state)return Json();
-    auto* character=player->GetPlayerCharacter();
-    std::string name=character?String(character->PlayerNameField()):String(state->PlayerNameField());
+    uint64_t pdid=ArkApi::GetApiUtils().GetPlayerID(player);
+    if(!pdid||pdid==static_cast<uint64_t>(-1))pdid=player->GetLinkedPlayerID();
+    // PlayerState.PlayerName is the Steam persona, not the survivor name.
+    // Respawn/transfers can temporarily remove the character pawn.
+    std::string name, nameSource;
+    if(auto* data=state->MyPlayerDataStructField();data&&data->PlayerDataIDField()==pdid){
+        name=String(data->MyPlayerCharacterConfigField().PlayerCharacterName);nameSource="character_config";
+    }
+    if(name.empty())if(auto* character=player->GetPlayerCharacter()){
+        name=String(character->PlayerNameField());nameSource="character_pawn";
+    }
+    if(!name.empty()&&pdid&&pdid!=static_cast<uint64_t>(-1))characterNames[steam]={pdid,name};
+    else if(auto cached=characterNames.find(steam);cached!=characterNames.end()&&cached->second.playerId==pdid){name=cached->second.name;nameSource="character_cache";}
+    if(name.empty()){name="Sobrevivente";nameSource="character_pending";}
     std::string tribe_name,tribe_id;
     if(FTribeData* tribe=state->MyTribeDataField()){
         tribe_name=String(tribe->TribeNameField());int id=tribe->TribeIDField();if(id>0)tribe_id=std::to_string(id);
     }else{
         int id=state->GetTribeId();if(id>0)tribe_id=std::to_string(id);
     }
-    uint64_t pdid=ArkApi::GetApiUtils().GetPlayerID(player);
-    if(!pdid||pdid==static_cast<uint64_t>(-1))pdid=player->GetLinkedPlayerID();
     auto session=sessions.find(steam);if(session==sessions.end())session=sessions.emplace(steam,"ca-"+transport->Boot()+"-"+CompactId()).first;
-    return {{"steam_id",steam},{"session_id",session->second},{"name",name},{"steam_name",String(state->PlayerNameField())},
+    return {{"steam_id",steam},{"session_id",session->second},{"name",name},{"name_source",nameSource},{"steam_name",String(state->PlayerNameField())},
             {"character_id",pdid&&pdid!=static_cast<uint64_t>(-1)?std::to_string(pdid):""},
             {"tribe_id",tribe_id},{"tribe_name",tribe_name},{"groups",Groups(std::stoull(steam))}};
 }
@@ -89,6 +103,31 @@ void QueueCommand(AShooterPlayerController* player,FString* text,const std::stri
         if(!transport->Enqueue(event))Notice(player,Message(state->config,"Unavailable"));
     }catch(...){if(player&&transport)Notice(player,Message(transport->State()->config,"Unavailable"));}
 }
+void ShowLicenses(AShooterPlayerController* player){
+    const auto steam=Steam(player);const auto state=transport->State();
+    if(!transport->Healthy()||!state->players.contains(steam)){
+        Notice(player,"Não foi possível confirmar suas licenças agora. Tente novamente em instantes.");return;
+    }
+    const auto& identity=state->players.at(steam);
+    const auto now=static_cast<int64_t>(std::time(nullptr));
+    const auto stamp=identity.value("license_listing_at",int64_t(0));
+    if(!identity.value("license_listing_verified",false)||stamp>now+5||now-stamp>60){
+        Notice(player,"Suas licenças estão sendo sincronizadas. Tente /licencas novamente em instantes.");return;
+    }
+    std::string lines;
+    for(const auto& entry:identity.value("license_listing",Json::array())){
+        const auto group=entry.value("group",std::string());if(group.empty())continue;
+        std::string remaining;
+        if(entry.at("expires_epoch").is_null())remaining="Permanente";
+        else{
+            const auto expiry=entry.at("expires_epoch").get<int64_t>();if(expiry<=now)continue;
+            const auto minutes=(expiry-now)/60;
+            remaining=std::to_string(minutes/1440)+" dias "+std::to_string(minutes/60%24)+" horas "+std::to_string(minutes%60)+" minutos";
+        }
+        if(!lines.empty())lines+='\n';lines+="Licença "+group+" - "+remaining;
+    }
+    Notice(player,lines.empty()?"Nenhuma licença ativa encontrada.":lines,0.65f,15.f);
+}
 bool HandleCommand(AShooterPlayerController* player,FString* text){
     std::vector<std::pair<std::string,std::string>> desired;
     if(OwnCommands()){
@@ -99,6 +138,7 @@ bool HandleCommand(AShooterPlayerController* player,FString* text){
         desired.push_back({cfg["CrossMapNotifications"]["ToggleCommand"].get<std::string>(),"joinleave"});
     }
     auto value=String(*text);auto end=value.find_first_of(" \t");auto token=value.substr(0,end);
+    if(OwnCommands()&&_stricmp(token.c_str(),"/licencas")==0){ShowLicenses(player);return true;}
     for(const auto& [command,kind]:desired)if(_stricmp(token.c_str(),command.c_str())==0){QueueCommand(player,text,command,kind);return true;}
     if(OwnCommands()&&(_stricmp(token.c_str(),"/pm")==0||_stricmp(token.c_str(),"/r")==0)){
         auto state=transport->State();bool reply=_stricmp(token.c_str(),"/r")==0;
@@ -177,7 +217,7 @@ void Tick(float delta){
         if(sample_elapsed>=1.0){
             sample_elapsed=0;Json snapshot=Json::array();std::set<std::string> present;actors.clear();
             for(auto* player:Controllers())try{auto actor=Actor(player);if(actor.is_null())continue;auto steam=actor.at("steam_id").get<std::string>();present.insert(steam);actors[steam]=actor;snapshot.push_back(actor);}catch(...){}
-            for(auto it=sessions.begin();it!=sessions.end();)if(!present.count(it->first)){last_message.erase(it->first);it=sessions.erase(it);}else++it;
+            for(auto it=sessions.begin();it!=sessions.end();)if(!present.count(it->first)){last_message.erase(it->first);characterNames.erase(it->first);it=sessions.erase(it);}else++it;
             transport->Snapshot(std::move(snapshot));
         }
         for(const auto& item:transport->Drain()){
@@ -203,7 +243,7 @@ extern "C" __declspec(dllexport) void Plugin_Init(){
         ArkApi::GetCommands().AddOnChatMessageCallback(L"ChatArkland.Chat",OnChat);
         ArkApi::GetCommands().AddConsoleCommand(L"ChatArkland.Status",Status);
         transport->Start();
-        Log::GetLog()->info("Chat Arkland 0.1.1 carregado; aguardando configuração e validação da instância.");
+        Log::GetLog()->info("Chat Arkland 0.1.3 carregado; aguardando configuração e validação da instância.");
     }catch(...){Log::GetLog()->error("Chat Arkland não iniciou. Verifique o arquivo config.json; o chat nativo permanece disponível.");}
 }
 extern "C" __declspec(dllexport) void Plugin_Unload(){
@@ -212,6 +252,6 @@ extern "C" __declspec(dllexport) void Plugin_Unload(){
     ArkApi::GetCommands().RemoveOnTickCallback(L"ChatArkland.Tick");
     ArkApi::GetCommands().RemoveConsoleCommand(L"ChatArkland.Status");
     if(transport){transport->Stop();transport.reset();}
-    sessions.clear();actors.clear();last_message.clear();
+    sessions.clear();actors.clear();characterNames.clear();last_message.clear();
     Log::GetLog()->info("Chat Arkland encerrado com callbacks e transporte removidos.");
 }

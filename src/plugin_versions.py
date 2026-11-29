@@ -18,6 +18,8 @@ OFFICIAL_PLUGINS: dict[str, dict[str, str]] = {
     "ArkEventHunt": {"folder": "ArkEventHunt", "dll": "ArkEventHunt.dll"},
     "EngramLevel": {"folder": "EngramLevel", "dll": "EngramLevel.dll"},
     "FazendaRecursos": {"folder": "FazendaRecursos", "dll": "FazendaRecursos.dll"},
+    "ChatArkland": {"folder": "ChatArkland", "dll": "ChatArkland.dll"},
+    "StructureLimits": {"folder": "StructureLimits", "dll": "StructureLimits.dll"},
 }
 
 # Slug da pasta PluginInfo no bundle PyInstaller (plugins/<slug>/PluginInfo.json)
@@ -28,6 +30,8 @@ _BUNDLE_INFO_SLUGS: dict[str, str] = {
     "ArkEventHunt": "arkeventhunt",
     "EngramLevel": "engramlevel",
     "FazendaRecursos": "fazenda",
+    "ChatArkland": "chatarkland",
+    "StructureLimits": "structurelimits",
 }
 
 PluginVersionStatus = Literal["missing", "match", "outdated", "newer", "unknown", "not_installed"]
@@ -42,6 +46,7 @@ def parse_version_tuple(version: str | int | float | None) -> tuple[int, ...]:
         text = str(version).strip().lstrip("vV")
     if not text:
         return (0,)
+    text = text.split("+", 1)[0].split("-", 1)[0]
     parts: list[int] = []
     for piece in text.split("."):
         piece = piece.strip()

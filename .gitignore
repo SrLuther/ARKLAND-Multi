@@ -83,6 +83,8 @@ plugin/CustomDinoDeliver/bin/config.json
 plugin/ChatArkland/bin/
 plugin/ChatArkland/obj/
 plugin/ChatArkland/logs/
+plugin/StructureLimits/bin/
+plugin/StructureLimits/obj/
 
 # Pontos/grupos legacy de jogadores (dados sensíveis)
 plugin/CustomShop/configs/jogadores_pontos_grupos.csv

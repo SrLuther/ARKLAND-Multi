@@ -19,6 +19,7 @@ namespace {
 
 bool g_probeHookInstalled = false;
 bool g_beginPlayHookInstalled = false;
+bool g_traceBeginPlay = false;
 bool g_destroyedHookInstalled = false;
 bool g_demolishHookInstalled = false;
 bool g_pickupHookInstalled = false;
@@ -154,7 +155,9 @@ void __fastcall Hook_APrimalStructure_BeginPlay(APrimalStructure* structure) {
     APrimalStructure_BeginPlay_original(structure);
     // BeginPlay also fires for structures loaded from a save. This is evidence
     // of actor lifecycle only; it must never be counted as a new placement.
-    LogStructureLifecycle("begin_play", structure);
+    if(g_traceBeginPlay)LogStructureLifecycle("begin_play", structure);
+    try {StructureLimits::ObserveLiveSpawn(structure);}
+    catch(const std::exception& error){StructureLimits::SuspendPlacementRuntime(error.what());}
 }
 
 void __fastcall Hook_UWorld_CleanupWorld(UWorld* world,bool sessionEnded,bool resources,UWorld* nextWorld){
@@ -379,8 +382,8 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
         const bool observeLifecycle = config.lifecycleObservationEnabled;
         const bool observeResidentInventory = config.residentInventoryProbeEnabled;
         const bool liveInventory = config.liveInventoryEnabled;
-        const bool observeBeginPlay = observeLifecycle &&
-            config.lifecycleBeginPlayObservationEnabled;
+        g_traceBeginPlay=observeLifecycle&&config.lifecycleBeginPlayObservationEnabled;
+        const bool observeBeginPlay = liveInventory||g_traceBeginPlay;
         if (!observePlacement && !observeLifecycle && !observeResidentInventory && !liveInventory) {
             Log::GetLog()->warn("StructureLimits: observers are disabled; no game hooks installed");
             Log::GetLog()->warn("StructureLimits: enforcement suspended; complete live inventory and validated placement hook are unavailable");

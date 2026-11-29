@@ -1,0 +1,33 @@
+[data-myarea-panel="limits"] .sl-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin:12px 0}
+[data-myarea-panel="limits"] .sl-stat{padding:14px;border:1px solid var(--border);border-radius:10px;background:rgba(71,210,218,.035);min-width:0}
+[data-myarea-panel="limits"] .sl-stat>span,[data-myarea-panel="limits"] .sl-stat small{display:block;color:var(--text2);font-size:12px;line-height:1.6}
+[data-myarea-panel="limits"] .sl-stat strong{display:block;font-size:19px;margin:4px 0;color:var(--text)}
+[data-myarea-panel="limits"] .sl-license-actions,[data-myarea-panel="limits"] .sl-actions,[data-myarea-panel="limits"] .sl-section-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+[data-myarea-panel="limits"] .sl-license-actions>span{font-size:12px;color:var(--text2);flex:1;min-width:180px}
+[data-myarea-panel="limits"] .sl-explanation{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;line-height:1.7;color:var(--text2)}
+[data-myarea-panel="limits"] .sl-explanation summary{cursor:pointer;color:var(--text)}
+[data-myarea-panel="limits"] .sl-explanation p{margin-top:8px}
+[data-myarea-panel="limits"] .sl-admin-section+.sl-admin-section{margin-top:22px;padding-top:20px;border-top:1px solid var(--border)}
+[data-myarea-panel="limits"] .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+[data-myarea-panel="limits"] h3{font-size:14px;margin:0 0 10px}
+[data-myarea-panel="limits"] .sl-note,[data-myarea-panel="limits"] .sl-feedback{font-size:12px;line-height:1.7;color:var(--text2);margin:9px 0}
+[data-myarea-panel="limits"] .sl-feedback.is-error{color:var(--danger)}
+[data-myarea-panel="limits"] .sl-check{display:flex;align-items:flex-start;gap:8px;font-size:12px;margin:13px 0;line-height:1.6}
+[data-myarea-panel="limits"] .sl-check input{width:auto;flex:none;margin-top:3px}
+[data-myarea-panel="limits"] #sl-server{width:100%;margin-top:6px;background:var(--bg,#071118);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:inherit}
+[data-myarea-panel="limits"] .sl-specific-row{display:grid;grid-template-columns:1.3fr 2.3fr .7fr .6fr auto;align-items:end;gap:10px;margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:9px}
+[data-myarea-panel="limits"] .sl-specific-row label{display:block;font-size:11px;color:var(--text2);min-width:0}
+[data-myarea-panel="limits"] .sl-specific-row input{width:100%;margin-top:5px;min-width:0}
+[data-myarea-panel="limits"] .sl-specific-row input{background:var(--bg,#071118);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 10px;font:inherit}
+[data-myarea-panel="limits"] .sl-specific-row output{display:block;margin-top:5px;padding:8px 0;color:var(--text);font-size:14px}
+[data-myarea-panel="limits"] .sl-section-title{justify-content:space-between;margin-top:18px}
+[data-myarea-panel="limits"] .sl-section-title h3{margin:0}
+[data-myarea-panel="limits"] .sl-search{display:grid;grid-template-columns:2fr 1.2fr auto;gap:8px;align-items:center}
+[data-myarea-panel="limits"] .sl-search input{width:100%;min-width:0}
+[data-myarea-panel="limits"] .sl-table-wrap{overflow:auto;max-height:440px}
+[data-myarea-panel="limits"] .sl-table{width:100%;border-collapse:collapse;font-size:12px}
+[data-myarea-panel="limits"] .sl-table th,[data-myarea-panel="limits"] .sl-table td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+[data-myarea-panel="limits"] .sl-table th{position:sticky;top:0;background:var(--bg2,#0d1720);z-index:1}
+[data-myarea-panel="limits"] .sl-table small{display:block;overflow-wrap:anywhere;max-width:450px;color:var(--text2);font-size:11px;margin-top:3px}
+[data-myarea-panel="limits"] button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:850px){[data-myarea-panel="limits"] .sl-specific-row{grid-template-columns:repeat(2,minmax(0,1fr))}[data-myarea-panel="limits"] .sl-specific-row label:nth-child(2){grid-column:1/-1;grid-row:2}[data-myarea-panel="limits"] .sl-specific-row button{justify-self:start}[data-myarea-panel="limits"] .sl-search{grid-template-columns:1fr}}

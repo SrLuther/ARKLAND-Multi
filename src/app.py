@@ -701,6 +701,9 @@ class ARKServerManagerApp(ctk.CTk):
             ),
         ).pack(side="left", padx=(0, 6))
 
+        from .ui.server_start_menu import hidden_start_menu
+        hidden_start_menu(btn_row, lambda sid=srv.id: self._start_server(sid, hide_console=True))
+
         ctk.CTkButton(
             btn_row, text="🔄 Restart", width=90, height=32,
             fg_color="#3a3a5a", hover_color="#252540",
@@ -803,6 +806,10 @@ class ARKServerManagerApp(ctk.CTk):
         )
         start_stop_btn.pack(side="left", padx=(0, 6))
         self._server_widgets[srv.id]["_start_stop_btn"] = start_stop_btn
+        from .ui.server_start_menu import hidden_start_menu
+        self._server_widgets[srv.id]["_hidden_start_btn"] = hidden_start_menu(
+            ctrl, lambda: self._start_server(srv.id, hide_console=True), height=34,
+        )
 
         ctk.CTkButton(
             ctrl, text="🔄", width=36, height=34,
@@ -2738,9 +2745,13 @@ class ARKServerManagerApp(ctk.CTk):
     # Ações de Servidor
     # ══════════════════════════════════════════════════════════════════════════
 
-    def _start_server(self, server_id: str) -> None:
+    def _start_server(self, server_id: str, *, hide_console: bool = False) -> None:
+        if hide_console:
+            inst = self.server_manager.get_instance(server_id)
+            if inst is None or inst.status != SERVER_STATUS_STOPPED:
+                return
         self._save_server_config(server_id, silent=True)
-        self.server_manager.start_server(server_id)
+        self.server_manager.start_server(server_id, hide_console=hide_console)
 
     def _stop_server(self, server_id: str) -> None:
         self.server_manager.stop_server(server_id)

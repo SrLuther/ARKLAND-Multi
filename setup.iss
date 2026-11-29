@@ -8,7 +8,7 @@
 ; ============================================================
 
 ; Atualizado automaticamente por _release.ps1
-#define ReleaseVersion "1.12.42"
+#define ReleaseVersion "1.12.43"
 
 [Setup]
 AppName=ARKLAND - Server Manager
@@ -47,6 +47,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Source: "dist\ARKLAND-ServerManager.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\ARKLAND-Updater.exe";       DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\ARKLAND-WebStore.exe";       DestDir: "{app}"; Flags: ignoreversion
+Source: "docs\GUIA_RECARGA_PLUGINS_SEM_REINICIAR_MAPA.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "setup_db.sql"; DestDir: "{userappdata}\ARKLAND-ServerManager"; Flags: ignoreversion
 Source: "setup_db.bat"; DestDir: "{userappdata}\ARKLAND-ServerManager"; Flags: ignoreversion onlyifdoesntexist
 

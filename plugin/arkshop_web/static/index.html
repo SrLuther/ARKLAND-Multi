@@ -11157,6 +11157,18 @@
         </section>
 
         <section class="myarea-panel" data-myarea-panel="limits">
+          <link rel="stylesheet" href="/structure-limits.css?v=0.9.6">
+          <script src="/structure-limits-ui.js?v=0.9.7-rcon2" defer></script>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Licença e capacidade extra</div><span class="badge">Extras em homologação</span></div>
+            <div class="sl-summary-grid">
+              <div class="sl-stat"><span>Sua licença</span><strong id="sl-license-status">Consultando…</strong><small id="sl-license-expiry"></small></div>
+              <div class="sl-stat"><span>Período por contratação</span><strong>30 dias</strong><small>A renovação soma 30 dias ao prazo vigente.</small></div>
+              <div class="sl-stat"><span>Preço da licença</span><strong id="sl-license-price">Consultando…</strong><small>A licença permite usar a capacidade extra compartilhada.</small></div>
+            </div>
+            <div class="sl-license-actions"><button type="button" class="btn btn-primary btn-sm" id="sl-license-buy" disabled>Contratação indisponível</button><span id="sl-license-reason" role="status">LPE, LEE e vencimento da licença ainda aguardam validação no jogo.</span></div>
+            <details class="sl-explanation"><summary>Como funcionam os limites primários e extras?</summary><p><strong>LPG</strong> é o limite primário global. <strong>LEG</strong> é o limite primário de um tipo de estrutura. <strong>LPE</strong> e <strong>LEE</strong> são suas capacidades extras, calculadas pelo percentual do mapa e arredondadas para cima. A capacidade é compartilhada pela tribo; cada jogador precisa de licença ativa para construir usando o extra. Licenças adicionais não multiplicam essa capacidade.</p></details>
+          </div>
           <div class="card">
             <div class="card-header">
               <div class="card-title">Limites de estruturas</div>
@@ -11169,9 +11181,45 @@
             <div class="card-header"><div class="card-title">Atividade — últimos 30 dias</div></div>
             <div id="myarea-structure-limits-events" style="color:var(--text2);font-size:13px;">Carregando histórico…</div>
           </div>
-          <div class="card" style="border-color:rgba(232,160,32,.25);">
-            <div class="card-title" style="margin-bottom:6px;">Configuração e licenças</div>
-            <p style="font-size:12px;color:var(--text2);margin:0;line-height:1.6;">A configuração administrativa por mapa e a contratação de licença ainda não estão conectadas ao serviço dos servidores. Esta página não debita Âmbares nem altera limites; esses controles só serão habilitados depois da integração e validação do fluxo completo.</p>
+          <div class="card hidden" id="sl-admin-card">
+            <div class="card-header"><div class="card-title">Administração de estruturas e licenças</div><span class="badge">Administrador</span></div>
+            <div class="sl-admin-section">
+              <h3>Política da licença</h3>
+              <div class="form-grid">
+                <div class="form-group"><label for="sl-policy-price">Preço em Âmbares / 30 dias</label><input id="sl-policy-price" type="number" min="0" max="2000000000" step="1"></div>
+                <div class="form-group"><label for="sl-policy-duration">Validade e renovação</label><input id="sl-policy-duration" value="30 dias · renovação acumulada" readonly></div>
+              </div>
+              <label class="sl-check"><input type="checkbox" id="sl-policy-enabled">Permitir contratação após a homologação e integração com o jogo</label>
+              <button type="button" class="btn btn-primary btn-sm" id="sl-policy-save">Salvar política da licença</button>
+              <p id="sl-policy-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+            </div>
+            <div class="sl-admin-section">
+              <h3>Limites por servidor</h3>
+              <label for="sl-server">Servidor</label><select id="sl-server"><option value="">Carregando servidores…</option></select>
+              <p id="sl-server-state" class="sl-note"></p>
+              <button type="button" class="btn btn-ghost btn-sm" id="sl-plugin-reload">Recarregar plugin via RCON</button>
+              <p class="sl-note">StructureLimits.Reload aplica a configuração salva com jogadores conectados, sem descarregar a DLL. Preserva inventário e certificado; encerra eventual piloto temporário.</p>
+              <p id="sl-reload-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+              <div class="form-grid">
+                <div class="form-group"><label for="sl-global">LPG · limite primário global</label><input id="sl-global" type="number" min="1" max="1000000000" step="1"></div>
+                <div class="form-group"><label for="sl-percent">Percentual extra compartilhado (%)</label><input id="sl-percent" type="number" min="0" max="100" step="1"></div>
+              </div>
+              <div class="sl-summary-grid"><div class="sl-stat"><span>LPE · extra global</span><strong id="sl-lpe-preview">—</strong></div><div class="sl-stat"><span>Capacidade global com licença</span><strong id="sl-max-preview">—</strong></div></div>
+              <div class="sl-section-title"><h3>Limites por tipo de estrutura</h3><button type="button" class="btn btn-ghost btn-sm" id="sl-specific-add">+ Adicionar estrutura</button></div>
+              <div id="sl-specific-rows"></div>
+              <p class="sl-note">LEG define o limite primário do blueprint de ator. LEE é calculado pelo mesmo percentual extra do mapa. Um item de inventário e o ator que ele constrói podem ter caminhos diferentes.</p>
+              <label class="sl-check"><input id="sl-save-native" type="checkbox">Salvar também no arquivo do plugin para a próxima carga, com cópia de segurança</label>
+              <div class="sl-actions"><button type="button" class="btn btn-primary btn-sm" id="sl-config-save">Salvar configuração do servidor</button><button type="button" class="btn btn-ghost btn-sm" id="sl-config-discard">Descartar alterações</button></div>
+              <p class="sl-note">Salvar não recarrega o plugin nem ativa o bloqueio. A configuração aplicada no jogo será indicada somente quando puder ser confirmada.</p>
+              <p id="sl-config-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+            </div>
+            <div class="sl-admin-section">
+              <h3>Estruturas observadas no servidor</h3>
+              <div class="sl-search"><input id="sl-structure-search" placeholder="Buscar estrutura, blueprint ou ID da tribo" aria-label="Buscar estruturas"><input id="sl-structure-steam" placeholder="SteamID registrado (opcional)" aria-label="Filtrar por SteamID64" inputmode="numeric" maxlength="17"><button type="button" class="btn btn-ghost btn-sm" id="sl-structure-refresh">Consultar</button></div>
+              <p id="sl-structure-info" class="sl-note"></p><div id="sl-structure-results"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="sl-structure-clear-steam">Mostrar também as estruturas de tribos</button>
+              <div class="sl-actions"><button class="btn btn-ghost btn-sm" type="button" id="sl-structure-prev">Anterior</button><button class="btn btn-ghost btn-sm" type="button" id="sl-structure-next">Próxima</button></div>
+            </div>
           </div>
         </section>
 
@@ -17951,6 +17999,7 @@ function setMyAreaTab(tab) {
 }
 
 async function loadStructureLimits(force) {
+  if (typeof loadStructureLimitsControls === "function") loadStructureLimitsControls(Boolean(force));
   const host = document.getElementById("myarea-structure-limits");
   const eventsHost = document.getElementById("myarea-structure-limits-events");
   if (!host || !_auth.authenticated) return;
@@ -17959,6 +18008,7 @@ async function loadStructureLimits(force) {
     const response = await fetch(API + "/api/player/structure-limits", { credentials: "same-origin", cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) throw new Error(payload.error || "Não foi possível carregar os limites.");
+    if (typeof renderStructureLicenseState === "function") renderStructureLicenseState(payload.license);
     if (payload.integration === "pending") {
       host.innerHTML = `<div role="status" style="padding:12px;border:1px solid var(--border);border-radius:8px;line-height:1.6;">${escHtml(payload.message || "A integração com os servidores ainda está pendente.")}<br><span style="font-size:11px;">Nenhum limite ou contador foi presumido.</span></div>`;
       if (eventsHost) eventsHost.textContent = "O histórico será exibido quando a integração estiver ativa.";

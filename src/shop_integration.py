@@ -2834,6 +2834,111 @@ def install_fazendarecursos_all(
     return ok, errors
 
 
+def _bundled_native_files(plugin_name: str, slug: str) -> Dict[str, Path]:
+    filename = plugin_name + ".dll"
+    if getattr(sys, "frozen", False):
+        roots = [Path(sys._MEIPASS) / "plugins" / slug, Path(sys._MEIPASS) / "plugins"]
+    else:
+        roots = [_PROJECT_ROOT / "plugin" / plugin_name / "bin"]
+    for root in roots:
+        source = root / filename
+        if source.is_file():
+            return {filename: source}
+    return {}
+
+
+def bundled_chatarkland_files() -> Dict[str, Path]:
+    return _bundled_native_files("ChatArkland", "chatarkland")
+
+
+def bundled_structurelimits_files() -> Dict[str, Path]:
+    return _bundled_native_files("StructureLimits", "structurelimits")
+
+
+def _install_native_service(install_dir: str, plugin_name: str, slug: str, *,
+                            overwrite_dlls: bool, config_values: dict) -> Tuple[List[str], List[str]]:
+    """Install one plugin, preserving its configuration and runtime files."""
+    if not install_dir or not Path(install_dir).is_dir():
+        return [], ["Diretório do servidor inválido."]
+    # UI state can be stale after a server was started outside the app.
+    try:
+        import psutil
+        expected = (Path(install_dir) / "ShooterGame" / "Binaries" / "Win64").resolve()
+        for proc in psutil.process_iter(["name", "exe"]):
+            try:
+                exe = proc.info.get("exe")
+                if (proc.info.get("name") or "").lower() == "shootergameserver.exe":
+                    if not exe:
+                        return [], ["Não foi possível conferir o caminho de um servidor ativo; confira os processos antes de instalar."]
+                    if Path(exe).resolve().parent == expected:
+                        return [], ["Pare apenas o servidor selecionado antes de instalar ou substituir a DLL."]
+            except (psutil.NoSuchProcess, psutil.ZombieProcess):
+                continue
+            except psutil.AccessDenied:
+                return [], ["Sem acesso para conferir os processos; abra o gerenciador como administrador."]
+    except ImportError:
+        return [], ["psutil indisponível; não foi possível conferir se o servidor está parado."]
+    files = _bundled_native_files(plugin_name, slug)
+    info = bundled_plugin_info_path(plugin_name)
+    if getattr(sys, "frozen", False):
+        template = Path(sys._MEIPASS) / "plugins" / slug / ("config.json.example" if plugin_name == "StructureLimits" else "config.json")
+    else:
+        template = _PROJECT_ROOT / "plugin" / plugin_name / "configs" / ("config.json.example" if plugin_name == "StructureLimits" else "config.json")
+    if not files or not info or not info.is_file() or not template.is_file():
+        return [], [f"Pacote de {plugin_name} incompleto: DLL, PluginInfo ou configuração ausente."]
+    dest = Path(install_dir) / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / plugin_name
+    dest.mkdir(parents=True, exist_ok=True)
+    backup = None
+    ok: List[str] = []
+    try:
+        if (dest / (plugin_name + ".dll")).exists():
+            from datetime import datetime, timezone
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+            backup = dest.parent.parent / "Backups" / plugin_name / stamp
+            backup.mkdir(parents=True)
+            for name in (plugin_name + ".dll", "PluginInfo.json", "config.json"):
+                if (dest / name).is_file():
+                    shutil.copy2(dest / name, backup / name)
+        config = dest / "config.json"
+        if not config.exists():
+            data = json.loads(template.read_text(encoding="utf-8-sig"))
+            for section, values in config_values.items():
+                data.setdefault(section, {}).update(values)
+            with config.open("x", encoding="utf-8") as output:
+                output.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            ok.append("config.json criado")
+        else:
+            ok.append("config.json preservado")
+        for name, source in files.items():
+            if overwrite_dlls or not (dest / name).is_file():
+                shutil.copy2(source, dest / name)
+            ok.append(name)
+        if overwrite_dlls or not (dest / "PluginInfo.json").is_file():
+            shutil.copy2(info, dest / "PluginInfo.json")
+        ok.append("PluginInfo.json")
+        return ok, []
+    except (OSError, ValueError, TypeError) as exc:
+        if backup:
+            for name in (plugin_name + ".dll", "PluginInfo.json"):
+                if (backup / name).is_file():
+                    shutil.copy2(backup / name, dest / name)
+        return [], [f"Instalação não concluída: {exc}"]
+
+
+def install_chatarkland_to_server(install_dir: str, *, overwrite_dlls: bool = True,
+                                  server_key: str = "", shop=None) -> Tuple[List[str], List[str]]:
+    local = {"ServerKey": server_key, "ObserveOnly": True}
+    if shop is not None:
+        local.update(ApiUrl=resolve_plugin_api_url(shop), ApiKey=str(getattr(shop, "api_key", "") or ""))
+    return _install_native_service(install_dir, "ChatArkland", "chatarkland", overwrite_dlls=overwrite_dlls, config_values={"Local": local})
+
+
+def install_structurelimits_to_server(install_dir: str, *, overwrite_dlls: bool = True,
+                                     map_name: str = "") -> Tuple[List[str], List[str]]:
+    return _install_native_service(install_dir, "StructureLimits", "structurelimits", overwrite_dlls=overwrite_dlls,
+        config_values={"StructureLimits": {"MapName": map_name, "InstancePath": str(Path(install_dir).resolve()), "Enabled": False}})
+
+
 def _default_engramlevel_config_template() -> Path:
     """Template config.json do EngramLevel (PyInstaller bundle ou repo)."""
     if getattr(sys, "frozen", False):

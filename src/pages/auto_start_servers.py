@@ -27,9 +27,9 @@ def auto_start_servers(app: "ARKServerManagerApp | ARKTEKApp") -> None:
         for srv in servers:
             def _kick(s=srv) -> None:
                 app._global_log(
-                    f"[Auto-Start] Iniciando servidor '{s.name}'...", "info"
+                    f"[Auto-Start] Iniciando servidor '{s.name}' com console oculto...", "info"
                 )
-                app._start_server(s.id)
+                app._start_server(s.id, hide_console=True)
 
             app.after(0, _kick)
 
@@ -56,9 +56,9 @@ def _auto_start_asm_servers(app: Any, asm_cm: Any, asm_sm: Any) -> None:
 
             def _start(srv_cfg=fresh, srv_name=name) -> None:
                 app._global_log(
-                    f"[Auto-Start] Iniciando servidor '{srv_name}'...", "info"
+                    f"[Auto-Start] Iniciando servidor '{srv_name}' com console oculto...", "info"
                 )
-                app._asm_start_server(srv_cfg)
+                app._asm_start_server(srv_cfg, hide_console=True)
 
             app.after(0, _start)
 

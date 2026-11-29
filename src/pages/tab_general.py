@@ -466,7 +466,7 @@ def build_tab_general(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
          "Somente jogadores na whitelist podem entrar no servidor.",
          w["whitelist_only"]),
         ("Iniciar ao abrir o app",
-         "Inicia este servidor automaticamente quando o ARKLAND abre (ex: após reinício do Windows).",
+         "Inicia este servidor automaticamente com console oculto quando o ARKLAND abre (ex: após reinício do Windows).",
          w["auto_start_on_launch"]),
         ("Auto-restart ao travar",
          "Reinicia o servidor automaticamente caso ocorra um crash.",

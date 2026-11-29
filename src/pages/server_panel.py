@@ -122,6 +122,10 @@ def build_server_panel(app: "ARKServerManagerApp", parent: "ctk.CTkFrame", srv: 
     )
     start_stop_btn.pack(side="left", padx=(0, 6))
     app._server_widgets[srv.id]["_start_stop_btn"] = start_stop_btn
+    from ..ui.server_start_menu import hidden_start_menu
+    app._server_widgets[srv.id]["_hidden_start_btn"] = hidden_start_menu(
+        ctrl, lambda: app._start_server(srv.id, hide_console=True), height=34,
+    )
 
     ctk.CTkButton(
         ctrl, text="🔄", width=36, height=34,

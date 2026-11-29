@@ -224,7 +224,15 @@ std::string FormatPrimaryLimitsMessage(const LimitsSummary& summary) {
             << summary.globalPrimary << " (restam "
             << summary.globalRemainingPrimary << ')';
     for (const auto& specific : summary.specific) {
-        message << " | LEG " << specific.blueprint << ": " << specific.used << '/'
+        std::string label=specific.displayName;
+        if(label.empty()){
+            label=specific.blueprint.substr(specific.blueprint.find_last_of('.')+1);
+            for(const auto* prefix:{"primalitemstructure_","primalstructure_","bp_"})
+                if(label.rfind(prefix,0)==0){label.erase(0,std::string(prefix).size());break;}
+            std::replace(label.begin(),label.end(),'_',' ');
+            if(!label.empty())label[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+        }
+        message << "\nLEG " << (label.empty()?"Estrutura":label) << ": " << specific.used << '/'
                 << specific.primary << " (restam " << specific.remainingPrimary << ')';
     }
     message << ". Capacidades extras (LPE/LEE) e licença: Minha Área ARKLAND.";
@@ -300,9 +308,33 @@ void LimitEngine::SuspendEnforcement() {
     // update counts after enforcement has entered fail-open mode.
 }
 
+bool LimitEngine::ReloadConfiguration(Configuration config) {
+    config.Validate();
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!reservations_.empty()) return false;
+    decltype(specificCounts_) specific;
+    for (const auto& [id, record] : structures_)
+        if (config.specificPrimary.count(record.blueprint)) ++specific[record.owner.key][record.blueprint];
+    std::swap(config_, config);
+    specificCounts_.swap(specific);
+    return true; // Keep structures, global counts, licenses and enforcement state.
+}
+
 bool LimitEngine::IsEnforcing() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return enforcing_;
+}
+
+bool LimitEngine::TrackObservedPlacement(const ExistingStructure& structure) {
+    const auto blueprint=NormalizeBlueprintKey(structure.blueprint);
+    if(structure.structureId.empty()||structure.owner.key.empty()||blueprint.empty())return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(const auto old=structures_.find(structure.structureId);old!=structures_.end())
+        return old->second.owner.key==structure.owner.key&&old->second.blueprint==blueprint;
+    structures_.emplace(structure.structureId,StructureRecord{structure.owner,blueprint});
+    ++globalCounts_[structure.owner.key];
+    if(config_.specificPrimary.count(blueprint))++specificCounts_[structure.owner.key][blueprint];
+    return true;
 }
 
 void LimitEngine::PutLicense(const std::string& steamId,
@@ -529,7 +561,7 @@ LimitsSummary LimitEngine::GetSummary(const std::string& tribeId,
     for (const auto& [blueprint, primary] : config_.specificPrimary) {
         const auto used = CommittedSpecificCount(owner.key, blueprint);
         result.specific.push_back({blueprint, used, primary,
-            used >= primary ? 0 : primary - used});
+            used >= primary ? 0 : primary - used, config_.specificNames.count(blueprint)?config_.specificNames.at(blueprint):std::string()});
     }
     return result;
 }

@@ -1,6 +1,10 @@
-# Chat Arkland 0.1.0 — experimental
+# Chat Arkland 0.1.3
 
-Plugin independente para ArkApi ASE x64. Este pacote precisa do backend Chat Arkland da Web Store da mesma revisão de código. O portal público atualmente publicado não passa a suportá-lo apenas com a cópia da DLL.
+`/licencas` mostra as licenças/grupos ativos do jogador: `Licença STAFF - Permanente` ou `Licença Spirit - 29 dias 6 horas 4 minutos`. O comando depende da sincronização confirmada do Permissions pelo serviço central; quando indisponível, informa a falha em vez de apresentar uma licença temporária como permanente. O nome do sobrevivente usa sua configuração persistente ou cache do mesmo personagem, sem fallback para o nick Steam durante ausência transitória do pawn.
+
+Na versão 0.1.3, a listagem usa escala 0,65 (30% maior que a anterior) durante 15 segundos.
+
+Plugin independente para ArkApi ASE x64. Este pacote precisa do backend Chat Arkland compatível; a Web Store 1.12.43 inclui o contrato da listagem de licenças. A atualização da DLL e a atualização do serviço central são etapas separadas.
 
 ## Conteúdo e dependências
 

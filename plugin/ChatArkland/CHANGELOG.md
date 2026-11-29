@@ -1,5 +1,16 @@
 # Changelog — Chat Arkland
 
+## [0.1.3] — leitura de licenças no HUD — 29/11/2026
+
+- Aumenta a escala da listagem de `/licencas` de 0,50 para 0,65 (30%), preservando os 15 segundos de exibição. Demais notificações mantêm suas escalas.
+- Mudança de apresentação compilada; a implantação depende de uma recarga da DLL em janela com o servidor alvo vazio.
+
+## 0.1.2 — nome do personagem e /licencas — 28/11/2026
+
+- Remove o fallback para PlayerState.PlayerName (persona Steam) quando o pawn não está disponível. Prefere o nome persistente da configuração do personagem, depois o pawn e um cache vinculado ao PlayerDataID; não reutiliza o nome de outro personagem.
+- `/licencas` exibe no HUD somente grupos ativos confirmados pelo Permissions. Grupos permanentes recebem “Permanente”; temporários mostram dias, horas e minutos calculados na consulta. Grupos vencidos ou ainda não iniciados são omitidos, duplicidades são consolidadas e ausência de sincronização é informada sem inventar permanência.
+- O backend fornece a listagem verificada separadamente das licenças usadas pelas tags do chat. Nenhum cargo, direito ou data de vencimento é alterado.
+
 ## 0.1.1 — emojis básicos — 26/11/2026
 
 - Corrige tags `<img src="Chat.Image" ...>` dos emojis nativos que apareciam como texto no global. O serviço central normaliza tags conhecidas, emoticons e Unicode e emite somente os oito assets confirmados no servidor: Smile, Sad, Laugh, Wink, Tongue, Evil, Blank e Eyes.
@@ -25,3 +36,8 @@
 - Transporte no Gateway existente do Lumo, bloqueio de outros bots/webhooks, deduplicação e proteção contra ciclos.
 - Administração web em português, bootstrap protegido, descoberta de tags pendentes e diagnóstico da sincronização.
 - Migrações, build próprio, pacote com manifesto e procedimentos de instalação/reversão. Homologação dentro do jogo pendente.
+
+## Diagnóstico em produção — 29/11/2026
+
+- Serviço central havia retornado ao executável anterior (`732D039A...`), embora a API continuasse identificando a base 1.12.42 e a DLL 05 estivesse em 0.1.2. O cache recebia somente identidade/tags, sem o contrato `license_listing`.
+- Restaurado o artefato central validado (`1839BEE7...`), com backup do executável, dados e SQL; catálogo e cinco processos de jogo preservados. Cache do 05 confirmou a listagem verificada e recente de cinco grupos ativos. Comando presente no binário carregado e KalsCrossChat ausente. Exibição visual de `/licencas` aguardando nova tentativa do jogador.

@@ -19906,11 +19906,91 @@ def _chat_discord_identity(db: Any, discord_user_id: str) -> dict[str, Any] | No
     return {"steam_id": steam, "groups": groups, "steam_name": user.steam_persona if user else ""}
 
 
+from structure_limits_control import register_structure_limits_control
+
+def _structure_limits_reload(server, observed):
+    settings = _load_settings()
+    if server.get("rcon_enabled") is False:
+        raise ValueError("RCON desativado neste servidor.")
+    password = sanitize_rcon_password(str(server.get("rcon_password") or settings.get("rcon_password") or ""))
+    port = int(server.get("rcon_port") or settings.get("rcon_port") or 27020)
+    if not password or not 0 < port < 65536:
+        raise ValueError("Configure o RCON deste servidor antes de recarregar.")
+    host = None
+    for candidate in _rcon_hosts_to_try(server, settings):
+        try:
+            before = json.loads(_rcon_command(candidate, port, password, "StructureLimits.Status", connect_retries=1))
+            if before.get("run_id") != observed.get("run_id") or before.get("canonical_instance_path") != observed.get("canonical_instance_path"):
+                raise ValueError("O destino RCON não corresponde ao inventário selecionado.")
+            host = candidate
+            break
+        except ValueError:
+            raise
+        except Exception:
+            continue
+    if not host:
+        raise ValueError("Não foi possível confirmar o plugin por RCON; nenhuma recarga foi enviada.")
+    def send(command):
+        return _rcon_command(host, port, password, command, connect_retries=1)
+    if not before.get("capabilities", {}).get("configuration_reload"):
+        raise ValueError("Esta versão do plugin ainda não oferece StructureLimits.Reload. Atualize a DLL uma vez antes de usar a recarga de configuração.")
+    # Never retry a mutation after an uncertain transport outcome.
+    try:
+        accepted = json.loads(send("StructureLimits.Reload"))
+        if not accepted.get("accepted"):
+            return {"state": "failed", "error": str(accepted.get("error") or "Pedido recusado pelo plugin.")}
+        for _ in range(32):
+            time.sleep(0.25)
+            after = json.loads(send("StructureLimits.Status"))
+            if after.get("run_id") != before["run_id"]:
+                raise RuntimeError("runtime_changed")
+            result = after.get("configuration_reload", {})
+            if result.get("request_id") != accepted.get("request_id"):
+                raise RuntimeError("request_changed")
+            if result.get("state") == "failed":
+                return {"state": "failed", "error": str(result.get("error") or "Configuração rejeitada pelo plugin.")}
+            if result.get("state") == "applied" and after.get("runtime_healthy") and after.get("journal_healthy"):
+                return {**{k: after.get(k) for k in ("run_id", "plugin_version", "runtime_healthy", "journal_healthy", "complete_inventory", "enforcement", "configuration")}, "state": "applied"}
+        raise RuntimeError("confirmation_timeout")
+    except Exception:
+        raise ValueError("A recarga foi iniciada, mas o resultado não foi confirmado. Não repita: confira o estado do plugin por RCON antes de outra tentativa.") from None
+
+def _structure_limits_membership(server, steam_id):
+    if not _db_ready():
+        return None
+    with _db_session_factory() as db:
+        row = db.execute(text("""
+            SELECT tribe_id, tribe_name, seen_at, source FROM (
+              SELECT tribe_id, tribe_name, captured_at AS seen_at, 'presence' AS source
+              FROM tribe_presences WHERE server_id=:server AND steam_id=:steam
+              UNION ALL
+              SELECT tribe_id, tribe_name, COALESCE(last_seen_at, updated_at) AS seen_at, 'member_sync' AS source
+              FROM tribe_members WHERE server_id=:server AND steam_id=:steam
+            ) memberships ORDER BY seen_at DESC LIMIT 1
+        """), {"server": str(server["server_id"]), "steam": steam_id}).mappings().first()
+        if not row:
+            return None
+        return {"tribe_id": str(int(row["tribe_id"])) if row["tribe_id"] and int(row["tribe_id"]) > 0 else "", "tribe_name": row["tribe_name"] or "", "seen_at": str(row["seen_at"]), "source": row["source"]}
+
+register_structure_limits_control(
+    app, state_path=lambda: _STATE_FILE.with_name("structure_limits_control.json"),
+    load_servers=lambda: _resolve_rcon_reload_targets(_load_settings()),
+    login_required=login_required, admin_required=admin_required,
+    actor_getter=_steam_id_from_session, limiter=limiter,
+    rcon_reload=_structure_limits_reload,
+    membership_lookup=_structure_limits_membership,
+)
+
+def _chat_license_listing(db, steam_ids):
+    from src.permission_entitlements_sync import read_active_player_license_listing
+    return read_active_player_license_listing(_ACTIVE_DATABASE_URL or _DATABASE_URL, steam_ids)
+
 register_chat_arkland_routes(
     app, db_ready=_db_ready, session_factory=_db_session_factory, engine_getter=lambda: _ENGINE,
     load_servers=_load_servers, admin_required=admin_required, api_key_required=api_key_required,
     actor_getter=_steam_id_from_session,
     license_provider=lambda db, ids: _get_player_entitlements_batch(db, ids, allow_ddl=False),
+    license_listing_provider=_chat_license_listing,
     license_catalog=_catalog_license_options, discord_identity=_chat_discord_identity,
     load_settings=_load_settings, limiter=limiter, bootstrap_key=lambda: _ARKSHOP_API_KEY,
     public_url=_shop_public_base_url,

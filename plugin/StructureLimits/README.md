@@ -1,6 +1,67 @@
 # ARKLAND Structure Limits
 
-## Evolução atual — 0.9.4-dev (27/11/2026)
+## Evolução atual — 0.9.10-dev (28/11/2026)
+
+Avisos automáticos de preparação não repetem a cada rearme; mensagens de recusa respeitam 2 segundos por jogador/estrutura. O veto continua sendo aplicado em todas as tentativas.
+
+Licença temporária de homologação via RCON, com jogadores conectados:
+
+```text
+StructureLimits.License grant <SteamID64> 30
+StructureLimits.License expire <SteamID64>
+```
+
+Requer fiscalização configurada ativa ou preparada. Duração de 1 a 60 minutos (padrão 30), somente em memória, sem cobrança ou persistência comercial. A licença preparada só entra em uso após comprovação de retenção. Para LEG 5 e percentual 25%, a capacidade é 5 + ceil(1,25) = 7; o 8º posicionamento deve ser recusado. A expiração preserva estruturas existentes e recusa novas colocações acima da capacidade primária. Trocar a DLL elimina licenças temporárias.
+
+## Evolução atual — 0.9.9-dev (28/11/2026)
+
+O administrador pode preparar fiscalização contínua de um LEG por classe com `StructureLimits.Enforcement prepare <SteamID64 de comprovação> <blueprint de ator configurado>`. Exige inventário certificado nesta execução. Quando o participante estiver na cota e tiver o item no inventário, a primeira tentativa é recusada e sua retenção conferida; sucesso ativa automaticamente o LEG configurado para **todos os jogadores daquela classe**, preservando as construções existentes. `/limites` e o status diferenciam preparação, fiscalização ativa e suspensão. Essa ativação é desta execução: recarga de configuração a preserva, mas reinício/troca de DLL exige nova certificação e comprovação. Não habilita licença comercial nem representa homologação de LPE/LEE.
+
+O `Name` cadastrado em cada limite específico acompanha o arquivo nativo e a recarga. `/limites` mostra esse nome em uma linha por estrutura, usando o nome descritivo observado no jogo quando não há nome cadastrado; não mostra caminhos completos de blueprint ao jogador.
+
+**Os extras LPE/LEE ainda não foram homologados no jogo.** Os perfis `global-extra` e `specific-extra` preparam uma rodada com e sem licença, capacidade extra esgotada, vencimento e renovação. Cada perfil usa uma vaga primária e percentual temporário de 1%, somente para o participante/blueprint escolhidos. A configuração oficial não muda. O administrador usa `StructureLimits.Quota license grant` para dez minutos temporários, `expire` para expirar essa licença isolada e `renew` para exercitar a renovação acumulada de 30 dias. Nenhum comando cobra pontos nem concede licença comercial. Parar/desconectar destrói o núcleo temporário.
+
+A Minha Área passa a ter configuração administrativa de preço da licença de 30 dias, LPG, percentual extra e LEG/LEE por ator, com busca das estruturas efetivamente observadas. Alterações são preparadas por servidor; gravar também o arquivo do plugin é uma opção explícita com backup e verificação de revisão. Salvar não recarrega o plugin nem ativa bloqueios. A contratação permanece indisponível durante a homologação e até existir sincronização persistente de licenças com o jogo.
+
+### Rodada humana pendente — reunir antes de outra atualização
+
+O painel administrativo oferece **Recarregar plugin via RCON** por servidor, usando `StructureLimits.Reload` sem descarregar a DLL e sem exigir servidor vazio. O comando lê e valida o arquivo em worker, aplica LPG/percentual/LEG no tick e publica o resultado por request_id; identidade, caminhos e hooks não são alterados por essa operação. Inventário, licenças do núcleo e certificado são preservados; eventual piloto temporário é encerrado, e colocações em andamento adiam a aplicação por até cinco segundos. Transporte inconclusivo não é repetido automaticamente. A busca por SteamID resolve a tribo pelo jogador conectado, por perfil ASE e lista de membros estáveis no save, ou pelo último vínculo sincronizado do mesmo servidor; exibe nome/ID da tribo e suas estruturas sem transformar filiação em autoria individual.
+
+1. Após certificar a nova execução, provar o veto/retenção para a fundação escolhida nessa carga, com criativo desligado e inventário estável.
+2. Cota primária global e específica: permitir uma vaga, recusar a tentativa seguinte sem consumir item, remover a peça permitida e reutilizar a vaga. Encerrar e limpar as peças novas entre os perfis.
+3. `global-extra`: ocupar a vaga primária, recusar acesso ao extra sem licença, conceder a licença temporária e verificar LPE compartilhado até seu teto.
+4. `specific-extra`: repetir a autorização e o teto de LEE; o perfil fornece folga global suficiente para isolar o limite específico.
+5. Expirar a licença temporária com espaço livre no extra e verificar a recusa de nova colocação. As construções existentes devem permanecer. Renovar e conferir restauração da autorização e soma de 30 dias na segunda renovação.
+6. Remover somente as peças de teste, conferir retorno ao inventário original e executar `StructureLimits.Quota stop`. Registrar resultados separadamente para primário, LPE, LEE, retenção, expiração e renovação; compilar ou salvar configurações na página não homologa esses casos.
+
+### Inventário certificado — 0.9.5-dev
+
+**Estado do piloto 05 após a retomada:** a versão otimizada passou pela auditoria independente (234/234 construções, zero divergências) e o servidor aceitou o certificado da execução atual. A leitura confirmou `certified_current` e `complete_inventory=true`; bloqueio geral continua desligado. A rodada humana de cota global/específica ainda precisa ocorrer, após comprovar retenção do blueprint nesta carga. Evidências e sequência operacional em [HOMOLOGACAO_2026-11-27.md](HOMOLOGACAO_2026-11-27.md).
+
+A auditoria distingue atores com **propriedade comprovadamente ausente** de atores cuja propriedade é incerta. Os neutros permanecem identificados no relatório; nomes de dono, referências a jogador/dino domesticado, colocação observada por jogador ou divergência entre save e runtime impedem essa classificação. Um ator neutro que ganhar dono provoca suspensão e nova reconciliação. Não há filtro manual por nomes de classes.
+
+O censo é conferido com o save e um SHA-256 canônico de ID/classe/ator/propriedade/XYZ, separado da revisão de metadados do journal. `--certificate-output <arquivo-novo.json>` só produz certificado após auditoria elegível. A submissão por `StructureLimits.Certify <JSON compacto>` ocorre no canal RCON autenticado do administrador; não é um endpoint de jogador. A aceitação confere escopo/digest atuais e registra a proveniência no journal, sem I/O de arquivo no callback.
+
+As referências fracas são criadas no censo, em `BeginPlay` e na colocação concluída; nenhum ponteiro cru é enviado a workers. Cada decisão do piloto verifica os atores vivos contra o inventário do núcleo, com orçamento de cinco milissegundos e suspensão se não puder completar. Alterações nas coleções gerais de atores continuam diagnosticadas. Para a nova cobertura, a admissão exige a comparação independente completa do save mais o registro de ciclo de vida reconciliado; a estabilidade das coleções sozinha não certifica nada.
+
+### Ciclo de teste de cota
+
+Depois de certificar o inventário e comprovar retenção do item nesta carga, o RCON administrativo aceita `StructureLimits.Quota start <SteamID64> <blueprint de ator> global` ou `specific`. O primeiro modo define LPG temporário como a contagem atual do participante mais uma vaga; o segundo deixa folga global e uma vaga no LEG escolhido. Extras são zero nesses perfis de teste. `configured` usa os limites configurados no núcleo isolado. Nenhum modo modifica a configuração oficial, o banco ou estruturas existentes.
+
+O teste é: uma colocação permitida, outra recusada com item retido, remoção da peça permitida e nova colocação permitida. A participação é restrita ao jogador e blueprint escolhidos; uma colocação externa não reconciliada suspende o piloto. `StructureLimits.Quota stop`, desconexão, limpeza do mundo, erro de identidade/journal ou timeout de reserva encerram a sessão. Ao iniciar/recarregar, certificado, provas e piloto ficam inativos. Esta etapa não habilita fiscalização geral.
+
+### Transporte administrativo do certificado
+
+O certificado completo é preservado como JSON de auditoria. No 05, esse objeto extenso encerrou a conexão RCON; o envelope posicional menor chegou ao handler. [rcon_admin.ps1](tools/rcon_admin.ps1) envia os mesmos 15 campos numa ordem fixa, abaixo de um orçamento conservador de 480 bytes, e o plugin reconstitui o objeto antes das mesmas validações. O limite é uma proteção do auxiliar, não uma afirmação do tamanho máximo de todos os servidores ARK. Não envie senha por argumento nem remova hashes ou escopo para reduzir a mensagem.
+
+```powershell
+.\tools\rcon_admin.ps1 -InstancePath 'E:\Mapas\05' -CertificateFile '<certificado-completo.json>'
+.\tools\rcon_admin.ps1 -InstancePath 'E:\Mapas\05' -Command 'StructureLimits.Status'
+```
+
+Exija resposta explícita de aceitação e `inventory_certificate_state=certified_current`. Certificar inventário não habilita fiscalização geral nem substitui a prova de retenção do blueprint escolhido na execução atual.
+
+## Reconciliação — 0.9.4-dev
 
 Reconciliação do censo por identidade completa e execução: `run_id`, `inventory_revision` e `reconciliation` no RCON/arquivo observado. A última varredura é comparada ao ledger por ID, classe, nome, propriedade e XYZ; alterações após a varredura, ausência de estruturas, conflitos e atribuições sem prova ficam explícitos. Coleções alteradas durante scan não contam como estabilidade. `live_checkpoint_consistent` é somente uma condição local: exige ainda auditoria independente do save e não habilita limites.
 

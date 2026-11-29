@@ -80,7 +80,7 @@ LimitsSummary ObservedInventory::Summary(const Owner& owner, const Configuration
     }
     summary.globalRemainingPrimary=summary.globalUsed<summary.globalPrimary?summary.globalPrimary-summary.globalUsed:0;
     for(const auto& [bp,limit]:config.specificPrimary){const auto count=counts[bp];
-        summary.specific.push_back({bp,count,limit,count<limit?limit-count:0});}
+        summary.specific.push_back({bp,count,limit,count<limit?limit-count:0,config.specificNames.count(bp)?config.specificNames.at(bp):std::string()});}
     return summary;
 }
 }

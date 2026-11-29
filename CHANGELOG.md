@@ -1,9 +1,27 @@
 # Changelog
 
-<!-- Gerado: 2026-11-27 11:08:46 -->
-<!-- Total de versões: 603 | Primeira: 1.12.42 -->
+<!-- Gerado: 2026-11-29 00:12:09 -->
+<!-- Total de versões: 604 | Primeira: 1.12.43 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.43] - 2026-11-28
+
+### Refactor
+
+- Documentação: inclui guia de manutenção dos plugins com mapa ligado, janela sem jogadores, backup, comandos RCON, validação e recuperação. Diferencia recarga de configuração de substituição de DLL e informa o impacto de encerrar os serviços centrais do gerenciador.
+
+### Other
+
+- Configurações globais: corrige falha ao mostrar a confirmação de salvamento no modo TEK. Release: evita interrupção por avisos de fim de linha do Git na seleção dos plugins a compilar.
+- Plugins: adiciona botões de instalação de Chat Arkland e StructureLimits com seleção do servidor, indicação de versões e integração à aba Plugins. Confere o processo real antes da substituição, faz backup fora de ArkApi/Plugins e preserva configurações e chaves. Atualizar os plugins de um servidor inclui esses dois quando já instalados; instalações novas exigem escolha explícita e começam em observação/desativadas.
+- Status: reconcilia periodicamente processos TEK iniciados externamente antes de publicar site e Discord. Corrige mapas em execução que continuavam identificados como parados; mapas desativados não geram avisos repetidos nas varreduras periódicas.
+- Inicialização: oferece Iniciar com console oculto nos modos TEK e primitivo, mantendo as opções existentes. Servidores marcados para iniciar junto com o aplicativo sempre usam console oculto, preservando acompanhamento do processo, RCON, parâmetros e ambiente limpo.
+- Chat Arkland 0.1.3: adiciona /licencas no HUD com grupos ativos verificados, Permanentes ou prazo em dias, horas e minutos. A listagem tem fonte 30% maior e duração de 15 segundos. O serviço central fornece a listagem separadamente das licenças usadas nas tags; direitos e vencimentos não são alterados.
+- Chat: corrige o uso ocasional do apelido Steam quando o personagem ainda não está disponível. Prefere o nome persistente do personagem, o nome do pawn e um cache vinculado ao PlayerDataID; não reutiliza o nome de outro personagem.
+- StructureLimits 0.9.10-dev experimental: painel com configuração de LPG, LEG, percentual extra e nomes legíveis; busca por SteamID resolve a tribo do mesmo servidor e suas estruturas sem atribuir autoria individual indevidamente. StructureLimits.Reload aplica a configuração com jogadores conectados, preservando contagens e licenças, sem trocar a DLL.
+- StructureLimits: fiscalização contínua por classe após auditoria do inventário e comprovação de retenção; mensagens de preparação não repetem por rearme e recusas têm intervalo de dois segundos por jogador/estrutura. Licença temporária administrativa permite testar o extra real sem aumentar o primário; /limites mostra LEG + LEE e o prazo. No 05 foram confirmadas retenção e duas colocações extras (5 + 2); veto do oitavo, expiração, LPE e demais classes seguem em homologação. Fiscalização geral e compra de licença comercial não são ativadas pelo instalador.
+- Empacotamento: inclui as DLLs e os modelos sem credenciais do Chat Arkland e StructureLimits, o parser de perfis/tribos com licença e os controles web correspondentes. Sincroniza versões independentes dos oito plugins e amplia as verificações do release para evitar componentes antigos no instalador.
 
 ## [1.12.42] - 2026-11-27
 

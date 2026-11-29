@@ -1,23 +1,50 @@
 #include "PlacementRuntime.h"
+#include "LiveInventoryRuntime.h"
 #include <chrono>
 #include <map>
 #include <optional>
 #include <set>
 #include <sstream>
+#include <limits>
 
 namespace StructureLimits {
 namespace {
 using Clock=std::chrono::steady_clock;
 using Json=nlohmann::json;
 LimitEngine* engine=nullptr;
+LimitEngine* baseEngine=nullptr;
+std::unique_ptr<LimitEngine> quotaEngine;
+Configuration configuredLimits;
+Configuration quotaLimits;
+std::int64_t quotaLicenseExpiry=0;
+std::map<std::string,ObservedStructure> quotaRecords;
+bool quotaActive=false;
+bool enforcementPrepared=false,automaticRetention=false;
+std::string enforcementBlueprint,enforcementProofSteam,enforcementWaitReason;
+Clock::time_point nextEnforcementArmCheck{};
+std::string quotaSteam,quotaBlueprint,quotaMode,quotaOwner;
 InventoryJournal* journal=nullptr;
 bool installed=false,pilotEnabled=false;
 std::string suspendedReason="inventory_not_validated";
 std::string instance;
-struct Pending { std::string reservation,steam,blueprint; FVector location; Clock::time_point started; };
+struct Pending { std::string reservation,steam,blueprint,owner; FVector location; Clock::time_point started; bool globalExtra=false,specificExtra=false; };
 using Key=std::pair<std::uintptr_t,std::string>;
 std::map<Key,Pending> pending;
 std::set<std::string> provenBlueprints;
+std::map<std::string,std::int64_t> runtimeTestLicenses;
+std::map<std::pair<std::string,std::string>,Clock::time_point> lastAttemptNotice;
+bool retentionNoticeSent=false;
+std::int64_t UnixNow(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
+bool AttemptNotice(const std::string& steam,const std::string& blueprint){
+    const auto key=std::make_pair(steam,blueprint);const auto now=Clock::now();
+    const auto previous=lastAttemptNotice.find(key);
+    if(previous!=lastAttemptNotice.end()&&now-previous->second<std::chrono::seconds(2))return false;
+    if(previous==lastAttemptNotice.end()&&lastAttemptNotice.size()>=4096){
+        for(auto it=lastAttemptNotice.begin();it!=lastAttemptNotice.end();)if(now-it->second>=std::chrono::seconds(2))it=lastAttemptNotice.erase(it);else ++it;
+        if(lastAttemptNotice.size()>=4096)return false;
+    }
+    lastAttemptNotice[key]=now;return true;
+}
 std::uint64_t denied=0,committed=0,cancelled=0,bypassed=0;
 struct Trial {
     std::string steam,blueprint,itemBlueprint,state="idle";
@@ -27,6 +54,20 @@ struct Trial {
     std::map<std::string,std::int64_t> armedItems;
 };
 Trial trial;
+
+bool StartScopedEnforcement(std::string& reason){
+    if(!provenBlueprints.count(enforcementBlueprint)){reason="Retention proof pending";return false;}
+    WorldSnapshot snapshot;std::map<std::string,ObservedStructure> records;
+    if(!BuildCertifiedQuotaSnapshot(snapshot,records,reason))return false;
+    auto next=std::make_unique<LimitEngine>(configuredLimits,snapshot.map);
+    snapshot.placementHookValidated=true;
+    if(!next->ActivateFromSnapshot(snapshot,&reason))return false;
+    for(const auto& [steam,expiry]:runtimeTestLicenses)next->PutLicense(steam,expiry);
+    quotaEngine=std::move(next);engine=quotaEngine.get();quotaRecords=std::move(records);
+    quotaLimits=configuredLimits;quotaBlueprint=enforcementBlueprint;quotaSteam.clear();quotaOwner.clear();
+    quotaMode="enforced";quotaActive=true;quotaLicenseExpiry=0;enforcementPrepared=false;suspendedReason.clear();
+    return true;
+}
 
 std::string Blueprint(UClass* type){
     if(!type)return {};
@@ -76,11 +117,61 @@ bool Event(const std::string& type,Json extra=Json::object()){
 void Reply(RCONClientConnection* connection,RCONPacket* packet,const std::string& text){
     const auto wide=ArkApi::Tools::Utf8Decode(text);FString response(wide.c_str());connection->SendMessageW(packet->Id,0,&response);
 }
+void EnforceCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
+    try{
+        std::istringstream input(packet->Body.ToString());std::string command,action,steam,bp,extra;
+        input>>command>>action>>steam>>bp>>extra;
+        if(!pilotEnabled)throw std::runtime_error("Controlled placement gate is disabled in configuration");
+        if(action=="stop"&&steam.empty()){
+            enforcementPrepared=false;automaticRetention=false;SuspendPlacementRuntime("enforcement_stopped");
+            Reply(connection,packet,PlacementRuntimeStatus().dump());return;
+        }
+        if(action!="prepare"||steam.size()!=17||steam.find_first_not_of("0123456789")!=std::string::npos||bp.empty()||!extra.empty()){
+            Reply(connection,packet,"Usage: StructureLimits.Enforcement prepare <proof SteamID64> <configured actor blueprint>; stop");return;
+        }
+        bp=NormalizeBlueprintKey(bp);
+        if(quotaActive||enforcementPrepared||!pending.empty()||trial.state=="observing_item")throw std::runtime_error("Another enforcement or pilot is pending");
+        if(!configuredLimits.specificPrimary.count(bp))throw std::runtime_error("Blueprint has no configured LEG");
+        WorldSnapshot snapshot;std::map<std::string,ObservedStructure> records;std::string reason;
+        if(!BuildCertifiedQuotaSnapshot(snapshot,records,reason))throw std::runtime_error(reason);
+        bool observed=false;for(const auto& [id,r]:records)observed|=r.blueprint==bp;
+        if(!observed)throw std::runtime_error("Configured blueprint has no verified placed actor; resolve the actor first");
+        if(!Event("scoped_enforcement_prepared",{{"blueprint",bp},{"proof_steam_id",steam},{"scope","all_players_selected_blueprint"}}))throw std::runtime_error("Journal unavailable");
+        enforcementBlueprint=bp;enforcementProofSteam=steam;enforcementPrepared=true;automaticRetention=false;
+        retentionNoticeSent=false;
+        enforcementWaitReason="Waiting for proof player and one over-limit placement; existing structures are preserved";
+        if(provenBlueprints.count(bp)&&!StartScopedEnforcement(reason))enforcementWaitReason=reason;
+        Reply(connection,packet,PlacementRuntimeStatus().dump());
+    }catch(const std::exception& error){Reply(connection,packet,std::string("Enforcement preparation refused: ")+error.what());}
+}
+void LicenseCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
+    try{
+        std::istringstream input(packet->Body.ToString());std::string command,action,steam,duration,extra;
+        input>>command>>action>>steam>>duration>>extra;
+        if((action!="grant"&&action!="expire")||steam.size()!=17||steam.find_first_not_of("0123456789")!=std::string::npos||!extra.empty()||(action=="expire"&&!duration.empty()))
+            throw std::runtime_error("Usage: StructureLimits.License grant <SteamID64> [minutes 1..60]; expire <SteamID64>");
+        if(!ScopedEnforcementActive()&&!enforcementPrepared)throw std::runtime_error("A configured enforcement scope must be active or prepared");
+        if(!pending.empty()||trial.state=="observing_item")throw std::runtime_error("Wait for pending placements and retention verification");
+        if(!Player(steam)&&!(enforcementPrepared&&steam==enforcementProofSteam))throw std::runtime_error("Target must be connected or the prepared proof player");
+        int minutes=30;
+        if(!duration.empty()){
+            if(duration.size()>2||duration.find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("Minutes must be 1..60");
+            minutes=std::stoi(duration);if(minutes<1||minutes>60)throw std::runtime_error("Minutes must be 1..60");
+        }
+        const auto expiry=action=="grant"?UnixNow()+minutes*60:UnixNow()-1;
+        if(runtimeTestLicenses.size()>=128&&!runtimeTestLicenses.count(steam))throw std::runtime_error("Temporary license capacity reached");
+        if(!Event("scoped_test_license_requested",{{"actor_steam_id",steam},{"action",action},{"expires_at",expiry},{"temporary",true}}))throw std::runtime_error("Journal unavailable");
+        runtimeTestLicenses[steam]=expiry;
+        if(ScopedEnforcementActive())quotaEngine->PutLicense(steam,expiry);
+        Reply(connection,packet,Json{{"temporary",true},{"steam_id",steam},{"expires_at",expiry},{"queued",enforcementPrepared},{"active",ScopedEnforcementActive()&&quotaEngine->HasActiveLicense(steam,UnixNow())},{"global_primary",configuredLimits.globalPrimary},{"extra_percentage",configuredLimits.extraPercentage}}.dump());
+    }catch(const std::exception& error){Reply(connection,packet,std::string("Temporary license refused: ")+error.what());}
+}
 void PilotCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
     try {
         std::istringstream input(packet->Body.ToString());std::string command,steam,blueprint,extra;
         input>>command>>steam>>blueprint>>extra;
         if(!pilotEnabled){Reply(connection,packet,"Pilot disabled by configuration");return;}
+        if(quotaActive||enforcementPrepared){Reply(connection,packet,"Stop the active quota/enforcement request before arming another veto");return;}
         if(steam=="cancel"){
             // An already vetoed attempt still completes its retention measurement.
             if(trial.state=="armed"){trial.state="cancelled";Event("placement_pilot_cancelled");}
@@ -101,6 +192,75 @@ void PilotCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
         Reply(connection,packet,"Pilot armed for one final allowed attempt by the selected player only. Check StructureLimits.Status after the attempt; no general limit enforcement enabled.");
     }catch(const std::exception& e){Reply(connection,packet,std::string("Pilot command failed: ")+e.what());}
 }
+void QuotaCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
+    try{
+        std::istringstream input(packet->Body.ToString());std::string command,action,steam,blueprint,mode,extra;
+        input>>command>>action>>steam>>blueprint>>mode>>extra;
+        if(!pilotEnabled){Reply(connection,packet,"Placement pilot disabled");return;}
+        if(action=="stop"&&steam.empty()){
+            SuspendPlacementRuntime("quota_pilot_stopped");Reply(connection,packet,"Quota pilot stopped; general enforcement remains off");return;}
+        if(action=="license"&&blueprint.empty()&&mode.empty()&&extra.empty()&&(steam=="grant"||steam=="expire"||steam=="renew")){
+            if(!quotaActive||!quotaEngine||(quotaMode!="global-extra"&&quotaMode!="specific-extra")){
+                Reply(connection,packet,"Temporary license requires an active extra-capacity quota pilot");return;}
+            if(!pending.empty()){Reply(connection,packet,"Wait for pending placements before changing the temporary license");return;}
+            std::string reason;
+            if(!ValidateQuotaRegistry(quotaRecords,nullptr,reason)){
+                SuspendPlacementRuntime(reason);Reply(connection,packet,"Temporary license refused: "+reason);return;}
+            const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            if(!Event("quota_pilot_license_requested",{{"actor_steam_id",quotaSteam},{"action",steam},{"temporary",true}})){
+                Reply(connection,packet,"Temporary license refused: journal unavailable");return;}
+            if(steam=="renew")quotaLicenseExpiry=quotaEngine->RenewLicense(quotaSteam,now);
+            else{quotaLicenseExpiry=steam=="grant"?now+600:now-1;quotaEngine->PutLicense(quotaSteam,quotaLicenseExpiry);}
+            Reply(connection,packet,PlacementRuntimeStatus().dump());return;
+        }
+        if(action!="start"||steam.size()!=17||steam.find_first_not_of("0123456789")!=std::string::npos||!Player(steam)||
+           blueprint.empty()||!extra.empty()||(mode!="global"&&mode!="specific"&&mode!="global-extra"&&mode!="specific-extra"&&mode!="configured")){
+            Reply(connection,packet,"Usage: StructureLimits.Quota start <SteamID64> <actor blueprint> <global|specific|global-extra|specific-extra|configured>; license <grant|expire|renew>; stop");return;}
+        if(quotaActive||enforcementPrepared||trial.state=="armed"||trial.state=="observing_item"){
+            Reply(connection,packet,"Another pilot is pending; finish it or stop it first");return;}
+        blueprint=NormalizeBlueprintKey(blueprint);
+        if(!provenBlueprints.count(blueprint)){
+            Reply(connection,packet,"This runtime still needs a successful one-shot retention proof for the chosen actor blueprint");return;}
+        WorldSnapshot snapshot;std::map<std::string,ObservedStructure> records;std::string reason;
+        if(!BuildCertifiedQuotaSnapshot(snapshot,records,reason)){Reply(connection,packet,"Quota pilot refused: "+reason);return;}
+        auto* player=Player(steam);auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());
+        if(!state){Reply(connection,packet,"Player ownership unavailable");return;}
+        std::string tribe;
+        if(auto* data=state->MyTribeDataField()){
+            const int id=data->TribeIDField();if(id==0||id==-1||id!=player->TargetingTeamField()){Reply(connection,packet,"Player tribe conflict");return;}
+            tribe=std::to_string(static_cast<std::uint32_t>(id));
+        }else if(state->GetTribeId()>0){Reply(connection,packet,"Player tribe unavailable");return;}
+        const auto owner=Owner::ForPlayer(tribe,steam);std::uint64_t globalUsed=0,specificUsed=0;
+        for(const auto& r:snapshot.structures)if(r.owner.key==owner.key){++globalUsed;if(r.blueprint==blueprint)++specificUsed;}
+        auto limits=configuredLimits;
+        if(mode!="configured"){
+            if(globalUsed>(std::numeric_limits<std::uint64_t>::max)()-2||specificUsed==(std::numeric_limits<std::uint64_t>::max)())throw std::runtime_error("Pilot limit overflow");
+            const bool extraMode=mode=="global-extra"||mode=="specific-extra";
+            const bool specificMode=mode=="specific"||mode=="specific-extra";
+            limits.extraPercentage=extraMode?1:0;limits.specificPrimary.clear();
+            limits.globalPrimary=globalUsed+(specificMode?2:1);
+            if(specificMode){
+                const auto primary=specificUsed+1;
+                limits.specificPrimary[blueprint]=primary;
+                const auto extraCapacity=limits.SpecificExtra(primary);
+                if(globalUsed>(std::numeric_limits<std::uint64_t>::max)()-extraCapacity-2)throw std::runtime_error("Pilot global headroom overflow");
+                limits.globalPrimary=globalUsed+extraCapacity+2;
+            }
+        }
+        auto next=std::make_unique<LimitEngine>(limits,snapshot.map);
+        snapshot.placementHookValidated=true;
+        if(!next->ActivateFromSnapshot(snapshot,&reason)){Reply(connection,packet,"Quota activation refused: "+reason);return;}
+        if(!Event("quota_pilot_started",{{"actor_steam_id",steam},{"blueprint",blueprint},{"mode",mode},
+            {"global_used",globalUsed},{"global_primary",limits.globalPrimary},{"specific_used",specificUsed}})){
+            Reply(connection,packet,"Quota pilot refused: journal unavailable");return;}
+        quotaEngine=std::move(next);engine=quotaEngine.get();quotaRecords=std::move(records);
+        quotaSteam=steam;quotaBlueprint=blueprint;quotaOwner=owner.key;quotaMode=mode;
+        quotaLimits=limits;quotaLicenseExpiry=0;
+        quotaActive=true;suspendedReason.clear();
+        ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"Piloto de cota ativo somente para voce e a estrutura selecionada. Consulte /limites. Os modos de extra iniciam sem licenca; aguarde as instrucoes do administrador.");
+        Reply(connection,packet,PlacementRuntimeStatus().dump());
+    }catch(const std::exception& error){Reply(connection,packet,std::string("Quota pilot failed: ")+error.what());}
+}
 void Tick(float){
     try {
         if(!engine)return;
@@ -108,11 +268,55 @@ void Tick(float){
             SuspendPlacementRuntime("runtime_or_journal_unavailable");return;
         }
         const auto now=Clock::now();
+        if(quotaActive&&quotaMode!="enforced"&&!Player(quotaSteam)){SuspendPlacementRuntime("quota_pilot_player_disconnected");return;}
+        if(enforcementPrepared&&!automaticRetention&&trial.state!="armed"&&trial.state!="observing_item"&&now>=nextEnforcementArmCheck){
+            nextEnforcementArmCheck=now+std::chrono::milliseconds(500);
+            if(provenBlueprints.count(enforcementBlueprint)){
+                std::string reason;
+                if(StartScopedEnforcement(reason)){
+                    enforcementWaitReason.clear();Event("scoped_enforcement_started",{{"scope","all_players_selected_blueprint"},{"blueprint",enforcementBlueprint}});
+                    if(auto* player=Player(enforcementProofSteam))ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"Bloqueio do LEG configurado ativo para todos os jogadores nesta estrutura.");
+                }else enforcementWaitReason=reason;
+                return;
+            }
+            if(auto* player=Player(enforcementProofSteam)){
+                WorldSnapshot snapshot;std::map<std::string,ObservedStructure> records;std::string reason;
+                if(BuildCertifiedQuotaSnapshot(snapshot,records,reason)){
+                    auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());std::string tribe;
+                    bool ownerValid=state!=nullptr;
+                    if(state){if(auto* data=state->MyTribeDataField()){
+                        const auto id=data->TribeIDField();ownerValid=id!=0&&id!=-1&&id==player->TargetingTeamField();
+                        if(ownerValid)tribe=std::to_string(static_cast<std::uint32_t>(id));
+                    }else ownerValid=state->GetTribeId()<=0;}
+                    const auto owner=Owner::ForPlayer(tribe,enforcementProofSteam);std::uint64_t count=0;
+                    for(const auto& value:snapshot.structures)if(value.owner.key==owner.key&&value.blueprint==enforcementBlueprint)++count;
+                    if(ownerValid&&count>=configuredLimits.specificPrimary.at(enforcementBlueprint)){
+                        if(auto baseline=InventoryAtArm(player)){
+                            const auto item=ObservedPlacementItemBlueprint(enforcementBlueprint);
+                            if(item.empty()||!baseline->count(item)||baseline->at(item)<=0){
+                                enforcementWaitReason="Waiting for the selected structure item in the proof player's inventory";
+                                return;
+                            }
+                            trial=Trial{};trial.steam=enforcementProofSteam;trial.blueprint=enforcementBlueprint;
+                            trial.itemBlueprint=item;
+                            trial.state="armed";trial.expires=now+std::chrono::seconds(120);trial.armedItems=*baseline;
+                            automaticRetention=true;enforcementWaitReason="One over-limit placement will verify item retention, then enable the configured LEG for all players";
+                            Event("placement_pilot_armed",{{"purpose","scoped_enforcement_retention"}});
+                            if(!retentionNoticeSent){
+                                retentionNoticeSent=true;
+                                ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"Cota atingida. A proxima tentativa verificara a retencao do item por 2 segundos e ativara a fiscalizacao desta estrutura.");
+                            }
+                        }
+                    }else enforcementWaitReason="Waiting for the proof player to reach the configured LEG";
+                }else enforcementWaitReason=reason;
+            }
+        }
+        if(automaticRetention&&trial.state=="armed")if(auto baseline=InventoryAtArm(Player(trial.steam)))trial.armedItems=*baseline;
         for(const auto& [key,value]:pending)if(now-value.started>std::chrono::seconds(5)){
             // Never free a potentially live reservation while continuing to enforce.
             SuspendPlacementRuntime("placement_reservation_timeout");break;
         }
-        if(trial.state=="armed"&&now>=trial.expires){trial.state="expired";Event("placement_pilot_expired");}
+        if(trial.state=="armed"&&now>=trial.expires){trial.state="expired";automaticRetention=false;Event("placement_pilot_expired");}
         if(trial.state=="observing_item"&&now>=trial.checkAfter){
             trial.after=ItemCount(Player(trial.steam),trial.itemBlueprint);
             trial.state=trial.placementCallbacks?"placement_after_veto":trial.after<0?"item_measurement_unavailable":
@@ -121,34 +325,74 @@ void Tick(float){
             else {provenBlueprints.erase(trial.blueprint);SuspendPlacementRuntime("veto_retention_not_proven");}
             Event("placement_pilot_result",{{"item_before",trial.before},{"item_after",trial.after},{"placement_callbacks",trial.placementCallbacks}});
             Log::GetLog()->info("StructureLimits veto pilot: state={} blueprint={} item_before={} item_after={} placement_callbacks={}",trial.state,trial.blueprint,trial.before,trial.after,trial.placementCallbacks);
+            if(automaticRetention){
+                automaticRetention=false;
+                if(trial.state=="item_preserved"){
+                    std::string reason;
+                    if(StartScopedEnforcement(reason)){
+                        enforcementWaitReason.clear();Event("scoped_enforcement_started",{{"scope","all_players_selected_blueprint"},{"blueprint",enforcementBlueprint}});
+                        if(auto* player=Player(enforcementProofSteam))ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"Item preservado. Bloqueio do LEG configurado agora ativo para todos os jogadores nesta estrutura.");
+                    }else{enforcementPrepared=true;enforcementWaitReason=reason;}
+                }else{enforcementPrepared=false;enforcementWaitReason="Item retention failed; enforcement not enabled";}
+            }
         }
     }catch(const std::exception& error){SuspendPlacementRuntime(std::string("placement_runtime_error: ")+error.what());}
 }
 }
 
 void StartPlacementRuntime(const PluginConfiguration& config,LimitEngine& value,InventoryJournal& sink){
-    engine=&value;journal=&sink;pilotEnabled=config.placementPilotEnabled;instance=config.Identity().displayId;
+    engine=&value;baseEngine=&value;configuredLimits=config.limits;quotaEngine.reset();quotaActive=false;quotaRecords.clear();
+    quotaSteam.clear();quotaBlueprint.clear();quotaOwner.clear();quotaMode.clear();
+    quotaLimits=Configuration{};quotaLicenseExpiry=0;
+    journal=&sink;pilotEnabled=config.placementPilotEnabled;instance=config.Identity().displayId;
     pending.clear();provenBlueprints.clear();trial=Trial{};denied=committed=cancelled=bypassed=0;
+    runtimeTestLicenses.clear();lastAttemptNotice.clear();retentionNoticeSent=false;
+    enforcementPrepared=false;automaticRetention=false;enforcementBlueprint.clear();enforcementProofSteam.clear();enforcementWaitReason.clear();
     suspendedReason="inventory_not_validated";
     installed=true;
     ArkApi::GetCommands().AddOnTickCallback("StructureLimitsPlacement",&Tick);
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Pilot",&PilotCommand);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Quota",&QuotaCommand);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Enforcement",&EnforceCommand);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.License",&LicenseCommand);
 }
 void SuspendPlacementRuntime(const std::string& reason){
     suspendedReason=reason;
     if(engine){engine->SuspendEnforcement();for(const auto& [key,value]:pending)engine->CancelPlacement(value.reservation);}
     pending.clear();if(trial.state=="armed"||trial.state=="observing_item")trial.state="suspended";
+    if(quotaActive){
+        quotaActive=false;engine=baseEngine;quotaEngine.reset();quotaRecords.clear();
+        quotaLicenseExpiry=0;
+        if(auto* player=Player(quotaSteam))ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"Piloto de cota suspenso para reconciliar o inventario. Nenhuma estrutura foi removida.");
+    }
     if(reason=="world_cleanup"||reason=="stopped")provenBlueprints.clear();
 }
 void StopPlacementRuntime(){
     SuspendPlacementRuntime("stopped");
-    if(installed){ArkApi::GetCommands().RemoveOnTickCallback("StructureLimitsPlacement");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Pilot");installed=false;}
-    engine=nullptr;journal=nullptr;pilotEnabled=false;
+    if(installed)ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.License");
+    if(installed){ArkApi::GetCommands().RemoveOnTickCallback("StructureLimitsPlacement");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Pilot");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Quota");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Enforcement");installed=false;}
+    engine=nullptr;baseEngine=nullptr;journal=nullptr;pilotEnabled=false;
+}
+bool ReloadPlacementConfiguration(Configuration limits){
+    if(!baseEngine||!pending.empty()||trial.state=="observing_item")return false;
+    // Prepare the copy before touching any active configuration.
+    auto prepared=limits;
+    if(quotaActive&&quotaMode=="enforced"){
+        auto active=limits;
+        if(!quotaEngine->ReloadConfiguration(std::move(active)))return false;
+        if(!baseEngine->ReloadConfiguration(std::move(prepared))){SuspendPlacementRuntime("configuration_reload_failed");return false;}
+        quotaLimits=limits;std::swap(configuredLimits,limits);return true;
+    }
+    if(!baseEngine->ReloadConfiguration(std::move(prepared)))return false;
+    if(quotaActive||trial.state=="armed")SuspendPlacementRuntime("configuration_reloaded");
+    std::swap(configuredLimits,limits);
+    return true;
 }
 int CheckPlacementGate(APrimalStructure* structure,APlayerController* player,const FVector& location,bool finalPlacement,int originalResult){
     if(!engine||!journal||!journal->Healthy()||!structure||!finalPlacement||originalResult!=1)return originalResult;
     const auto steam=Steam(player),blueprint=Blueprint(structure->ClassField());if(steam.empty()||blueprint.empty())return originalResult;
     const auto now=Clock::now();
+    if(automaticRetention&&trial.state=="observing_item"&&trial.steam==steam&&trial.blueprint==blueprint){++denied;return 0;}
     if(pilotEnabled&&trial.state=="armed"&&now<trial.expires&&trial.steam==steam&&(trial.blueprint.empty()||trial.blueprint==blueprint)){
         trial.blueprint=blueprint;trial.itemBlueprint=Blueprint(structure->ConsumesPrimalItemField().uClass);
         const auto initial=trial.armedItems.find(trial.itemBlueprint);
@@ -164,6 +408,9 @@ int CheckPlacementGate(APrimalStructure* structure,APlayerController* player,con
         return 0;
     }
     if(!engine->IsEnforcing()){++bypassed;return originalResult;}
+    if(quotaActive&&(blueprint!=quotaBlueprint||(quotaMode!="enforced"&&steam!=quotaSteam)))return originalResult;
+    if(quotaActive){std::string reason;if(!ValidateQuotaRegistry(quotaRecords,structure,reason)){
+        SuspendPlacementRuntime(reason);return originalResult;}}
     // Evidence is scoped to the blueprint actually exercised, never a global JSON bypass.
     if(!provenBlueprints.count(blueprint)){
         SuspendPlacementRuntime("placement_blueprint_not_proven");++bypassed;return originalResult;}
@@ -181,13 +428,15 @@ int CheckPlacementGate(APrimalStructure* structure,APlayerController* player,con
         const auto id=data->TribeIDField();if(id==0||id==-1||id!=shooter->TargetingTeamField()){SuspendPlacementRuntime("player_ownership_conflict");return originalResult;}
         tribe=std::to_string(static_cast<std::uint32_t>(id));
     }else if(state->GetTribeId()>0){SuspendPlacementRuntime("player_tribe_unavailable");return originalResult;}
+    const auto owner=Owner::ForPlayer(tribe,steam);
+    if(quotaActive&&quotaMode!="enforced"&&owner.key!=quotaOwner){SuspendPlacementRuntime("quota_pilot_owner_changed");return originalResult;}
     const auto unixNow=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     const auto decision=engine->ReservePlacement(tribe,steam,blueprint,unixNow);
     if(decision.state==PlacementState::Denied){
         if(!Event("placement_limit_denied",{{"reason",decision.reason},{"blueprint",blueprint},{"actor_steam_id",steam}}))return originalResult;
         ++denied;
-        ArkApi::GetApiUtils().SendChatMessage(shooter,L"ARKLAND",L"Limite de estruturas atingido. Consulte /limites e Minha Area ARKLAND.");return 0;}
-    if(decision.state==PlacementState::Reserved)pending.emplace(key,Pending{decision.reservationId,steam,blueprint,location,now});
+        if(AttemptNotice(steam,blueprint))ArkApi::GetApiUtils().SendChatMessage(shooter,L"ARKLAND",L"Cota de estruturas atingida. Posicionamento recusado. Consulte /limites.");return 0;}
+    if(decision.state==PlacementState::Reserved)pending.emplace(key,Pending{decision.reservationId,steam,blueprint,owner.key,location,now,decision.usesGlobalExtra,decision.usesSpecificExtra});
     return originalResult;
 }
 void CompletePlacementGate(APrimalStructure* structure,APlayerController* player,bool placed){
@@ -195,12 +444,39 @@ void CompletePlacementGate(APrimalStructure* structure,APlayerController* player
     const auto steam=Steam(player),blueprint=placed?Blueprint(structure->ClassField()):std::string();
     if(placed&&trial.state=="observing_item"&&steam==trial.steam&&blueprint==trial.blueprint)++trial.placementCallbacks;
     const Key key{reinterpret_cast<std::uintptr_t>(structure),steam};const auto entry=pending.find(key);
-    if(entry==pending.end()){if(placed&&engine->IsEnforcing())SuspendPlacementRuntime("placement_without_reservation");return;}
-    const auto reservation=entry->second.reservation;pending.erase(entry);
+    if(entry==pending.end()){
+        if(placed&&engine->IsEnforcing()){
+            if(quotaActive&&quotaMode=="enforced"&&blueprint!=quotaBlueprint){
+                const auto record=CaptureQuotaStructure(structure);
+                if(record){
+                    const auto owner=record->tribeId.empty()?Owner::ForPlayer({},record->steamId):Owner{"tribe:"+record->tribeId,record->tribeId,record->steamId};
+                    if(!owner.key.empty()&&engine->TrackObservedPlacement({record->id,owner,record->blueprint})){
+                        quotaRecords[record->id]=*record;return;
+                    }
+                }
+                SuspendPlacementRuntime("unrestricted_placement_owner_unavailable");
+            }else SuspendPlacementRuntime("placement_without_reservation");
+        }
+        return;
+    }
+    const auto request=entry->second;const auto reservation=request.reservation;pending.erase(entry);
     if(!placed){engine->CancelPlacement(reservation);++cancelled;return;}
     const auto id=structure->StructureIDField();
+    const auto record=quotaActive?CaptureQuotaStructure(structure):std::optional<ObservedStructure>();
+    if(quotaActive&&(!record||Owner::ForPlayer(record->tribeId,request.steam).key!=request.owner||
+       (record->tribeId.empty()&&record->steamId!=request.steam))){
+        engine->CancelPlacement(reservation);SuspendPlacementRuntime("placement_committed_owner_unavailable");return;}
     if(!id||!engine->CommitPlacement(reservation,std::to_string(id))){engine->CancelPlacement(reservation);SuspendPlacementRuntime("placement_commit_identity_conflict");return;}
     ++committed;
+    if(quotaActive)quotaRecords[std::to_string(id)]=*record;
+    const auto summary=engine->GetSummary(record?record->tribeId:std::string(),steam);
+    for(const auto& limit:summary.specific)if(limit.blueprint==blueprint){
+        const auto capacity=limit.primary+(engine->HasActiveLicense(steam,UnixNow())?quotaLimits.SpecificExtra(limit.primary):0);
+        if(limit.used==capacity&&AttemptNotice(steam,blueprint))if(auto* target=Player(steam))
+            ArkApi::GetApiUtils().SendChatMessage(target,L"ARKLAND",L"Cota desta estrutura atingida. Novos posicionamentos serao recusados. Consulte /limites.");
+    }
+    if(quotaActive)Event("quota_pilot_placement_committed",{{"actor_steam_id",steam},{"blueprint",blueprint},{"structure_id",std::to_string(id)},
+        {"uses_global_extra",request.globalExtra},{"uses_specific_extra",request.specificExtra},{"temporary_license_until",quotaLicenseExpiry}});
 }
 void RemovePlacementGate(APrimalStructure* structure){
     if(!engine||!structure)return;
@@ -208,15 +484,55 @@ void RemovePlacementGate(APrimalStructure* structure){
         engine->CancelPlacement(it->second.reservation);it=pending.erase(it);++cancelled;
     }else ++it;
 }
-void ReleasePlacementCount(const std::string& structureId){if(engine)engine->ReleaseStructure(structureId);}
+void ReleasePlacementCount(const std::string& structureId){if(engine)engine->ReleaseStructure(structureId);if(quotaActive)quotaRecords.erase(structureId);}
 Json PlacementRuntimeStatus(){
+    const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     return {{"cap_enforcement",engine&&engine->IsEnforcing()},{"suspended_reason",suspendedReason},{"pending_reservations",pending.size()},
         {"denied",denied},{"committed",committed},{"cancelled",cancelled},{"bypassed",bypassed},{"pilot_enabled",pilotEnabled},
         {"pilot_state",trial.state},{"pilot_blueprint",trial.blueprint},{"item_before",trial.before},{"item_after",trial.after},
         {"placement_callbacks_after_veto",trial.placementCallbacks},{"proven_blueprints",provenBlueprints},
+        {"runtime_test_licenses",runtimeTestLicenses},{"denial_notice_cooldown_seconds",2},
+        {"scoped_enforcement",{{"active",ScopedEnforcementActive()},{"prepared",enforcementPrepared},{"blueprint",enforcementBlueprint},{"proof_steam_id",enforcementProofSteam},{"waiting_reason",enforcementWaitReason},{"scope","all_players_selected_blueprint"},{"retention_verification_pending",automaticRetention}}},
+        {"quota_pilot",{{"active",quotaActive&&quotaMode!="enforced"},{"mode",quotaMode},{"actor_steam_id",quotaSteam},{"blueprint",quotaBlueprint},{"scope",quotaMode=="enforced"?"all_players_selected_blueprint":"single_player_single_blueprint"},
+            {"extra_percentage",quotaLimits.extraPercentage},{"global_primary",quotaLimits.globalPrimary},{"global_extra",quotaLimits.GlobalExtra()},
+            {"temporary_license_active",quotaActive&&quotaEngine&&quotaEngine->HasActiveLicense(quotaSteam,now)},
+            {"temporary_license_until",quotaLicenseExpiry},{"license_scope","isolated_pilot_only"}}},
         {"pilot_seconds_remaining",trial.state=="armed"?(std::max)(0LL,std::chrono::duration_cast<std::chrono::seconds>(trial.expires-Clock::now()).count()):0LL}};
 }
 std::string PlacementPilotMessage(const std::string& steam){
     return trial.steam==steam&&trial.state=="armed"?"\nPiloto de veto armado para sua proxima tentativa; verifique a retencao do item.":std::string();
+}
+bool QuotaPilotActive(){return quotaActive&&engine&&engine->IsEnforcing();}
+bool ScopedEnforcementActive(){return quotaActive&&quotaMode=="enforced"&&engine&&engine->IsEnforcing();}
+std::string ScopedEnforcementMessage(){
+    const auto name=configuredLimits.specificNames.count(enforcementBlueprint)?configuredLimits.specificNames.at(enforcementBlueprint):"estrutura selecionada";
+    if(ScopedEnforcementActive())return "Fiscalizacao ativa do LEG: "+name+" (todos os jogadores).\n";
+    if(enforcementPrepared)return "Fiscalizacao preparada para "+name+"; aguardando comprovacao da retencao na primeira tentativa acima da cota.\n";
+    return {};
+}
+std::string QuotaPilotMessage(const std::string& steam){
+    if(ScopedEnforcementActive()){
+        std::string tribe;if(auto* player=Player(steam))if(auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField()))
+            if(auto* data=state->MyTribeDataField())tribe=std::to_string(static_cast<std::uint32_t>(data->TribeIDField()));
+        std::string license;
+        if(runtimeTestLicenses.count(steam)){
+            const auto seconds=runtimeTestLicenses.at(steam)-UnixNow();
+            if(engine->HasActiveLicense(steam,UnixNow())&&quotaLimits.specificPrimary.count(quotaBlueprint)){
+                const auto primary=quotaLimits.specificPrimary.at(quotaBlueprint),extra=quotaLimits.SpecificExtra(primary);
+                license="\nLicenca temporaria de teste: "+std::to_string((std::max)(std::int64_t(0),seconds)/60)+" minutos restantes. LEG "+std::to_string(primary)+" + LEE "+std::to_string(extra)+" = "+std::to_string(primary+extra)+" nesta estrutura.";
+            }else license="\nLicenca temporaria de teste: inativa; vale somente o limite primario.";
+        }
+        return ScopedEnforcementMessage()+FormatPrimaryLimitsMessage(engine->GetSummary(tribe,steam))+license+"\nEstruturas existentes preservadas; outras classes seguem em observacao.";
+    }
+    if(!QuotaPilotActive()||steam!=quotaSteam)return {};
+    const auto tribe=quotaOwner.rfind("tribe:",0)==0?quotaOwner.substr(6):std::string();
+    auto summary=engine->GetSummary(tribe,steam);
+    for(auto& specific:summary.specific)specific.blueprint="estrutura selecionada";
+    const std::string mode=quotaMode=="specific"||quotaMode=="specific-extra"?"especifica":quotaMode=="configured"?"configurada":"global";
+    const bool extras=quotaMode=="global-extra"||quotaMode=="specific-extra";
+    const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string license=extras?(quotaEngine->HasActiveLicense(steam,now)?"\nLicenca temporaria do teste: ativa.":"\nLicenca temporaria do teste: inativa."):std::string();
+    return "Piloto de cota ("+mode+"): apenas voce e a estrutura selecionada.\n"+
+        FormatPrimaryLimitsMessage(summary)+license+"\nValores de teste; bloqueio geral desativado.";
 }
 }

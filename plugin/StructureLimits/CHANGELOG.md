@@ -1,5 +1,47 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.10-dev] — avisos e licença temporária — 28/11/2026
+
+- O aviso de preparação da retenção é emitido uma vez por solicitação, sem repetição a cada expiração/rearme. Recusas de posicionamento têm intervalo de 2 segundos por SteamID e blueprint; o bloqueio continua sendo aplicado a todas as tentativas. A colocação que completa a capacidade emite um aviso, sem notificações periódicas para estruturas já excedidas.
+- `StructureLimits.License grant <SteamID64> [minutos 1..60]` e `expire <SteamID64>` administram uma licença temporária em memória no escopo configurado, inclusive quando preparado para o jogador de comprovação. Usa a licença real do motor, preservando LEG e percentual extra; não cria direito comercial nem cobrança. Após atualizar a DLL, os comandos funcionam com jogadores conectados.
+- `/limites` apresenta o prazo da licença temporária e a composição LEG + LEE da classe fiscalizada. O status publica licenças e intervalo dos avisos. Retenção e LEE humanos devem ser confirmados no jogo após a instalação desta versão.
+
+## [0.9.9-dev — fiscalização do LEG por classe] — 28/11/2026
+
+- Adiciona `StructureLimits.Enforcement prepare <SteamID64 de comprovação> <ator configurado>`: exige certificado independente atual e uma classe de estrutura já observada. Aguarda o jogador atingir o LEG e ter o item correspondente no inventário, recusa a primeira tentativa e confere retenção por dois segundos; só então ativa o limite configurado para todos os jogadores da classe selecionada.
+- A fiscalização ativa não termina com a desconexão do participante. Mantém contagens de outras colocações, remoções e reservas; recarregar a configuração preserva a fiscalização ativa. Falhas de registro/identidade suspendem a operação e ficam expostas no status. Estruturas já acima da cota não são removidas.
+- Censo adiciona fatos de tipo dos objetos/CDOs já residentes, sem carregar assets nem contá-los como estruturas. A passagem inicial usa o mesmo orçamento incremental de 2 ms/512 entradas e não é repetida integralmente a cada censo.
+- Testes do núcleo aprovados, incluindo 13 estruturas diante de LEG 5, contagem idempotente de colocações não restritas e recarga preservando contagens/licenças. Retenção humana do AutoCrafter e LPE/LEE continuam pendentes até comprovação no jogo.
+
+## [0.9.8-dev — nomes legíveis no /limites] — 28/11/2026
+
+- Preserva `Name` do cadastro ao gravar a configuração do plugin e o lê na carga/recarga nativa.
+- `/limites` mostra os nomes cadastrados e um limite específico por linha; usa o nome descritivo de uma estrutura observada quando o cadastro não tem nome. O fallback nunca imprime o caminho completo do blueprint.
+- Alteração somente de apresentação: blueprints, propriedade, cotas e contagens são preservados. Homologação de extras permanece pendente.
+
+## [0.9.7-dev — recarga nativa e consulta por tribo] — 28/11/2026
+
+- `StructureLimits.Reload` lê e valida a configuração fora do game thread e aplica LPG, percentual extra e LEG sem descarregar a DLL ou exigir servidor vazio. Preserva contagens, licenças, execução e certificado; pedidos publicam estados pending/applied/failed e não interrompem uma colocação pendente.
+- Estado observado publica nome das tribos residentes e vínculo dos jogadores conectados. O painel resolve SteamID para tribo e consulta estruturas tribais, com conferência alternativa de perfil ASE e membros da tribo para jogadores offline.
+- Comando confirmado no 05 com a mesma execução e 231 estruturas. LPE/LEE e licença comercial continuam pendentes de homologação; bloqueio geral continua desligado.
+
+## [0.9.6-dev — preparação dos testes de LPE/LEE] — 27/11/2026
+
+- Adiciona perfis isolados `global-extra` e `specific-extra`, com uma vaga primária e extra de 1% para manter a rodada humana curta. O percentual oficial do mapa é preservado. Iniciam sem licença; `StructureLimits.Quota license grant`, `expire` e `renew` afetam somente o núcleo temporário do participante. Não geram cobrança, licença comercial ou persistência no banco.
+- O grant temporário dura dez minutos; renew exercita a renovação acumulada de 30 dias do núcleo e expire permite verificar vencimento sem esperar o prazo real. Desconexão/parada descarrega todo o núcleo temporário. Alterações de licença exigem inventário reconciliado e nenhuma reserva pendente.
+- Journal registra se cada colocação confirmada usou LPE/LEE e a validade da licença temporária. Estado nativo publica a configuração efetivamente carregada, separada de arquivos ou configurações preparadas no site.
+- **Ainda sem homologação humana de cota primária, LPE, LEE, renovação ou vencimento nesta versão. Bloqueio geral continua desligado.**
+
+## [0.9.5-dev — certificação e piloto de cota contínua] — 27/11/2026
+
+- Corrige o relógio da verificação de atores e recompila o runtime com otimização. O orçamento de admissão é de 5 ms, incluindo atualização de proprietários, conforme documentado; relatórios de falha também informam `elapsed_us`. Exceder o orçamento continua suspendendo o piloto, sem aceitar inventário parcial.
+- Certificação administrativa aceita envelope posicional de 15 campos para o transporte RCON nativo. A expansão restaura todos os campos do certificado original antes das mesmas verificações de escopo, hashes e saúde. `tools/rcon_admin.ps1` faz a conversão, limita o comando a 480 bytes e não recebe senha pela linha de comando; o certificado completo continua preservado na auditoria.
+- Separa propriedade comprovadamente ausente de propriedade não resolvida. A auditoria mantém cada ator neutro em uma lista própria, conferindo classe/nome/XYZ, IDs zero nas duas fontes, nomes de proprietário vazios, ausência de vínculo a jogador e de colocação pelo jogador observada. Não presume origem NPC, não atribui cota a um jogador e não usa uma lista manual de classes excluídas.
+- Registra referências fracas dos atores do censo e acompanha `BeginPlay`, colocação e destruição. Antes de cada decisão do piloto, confere todas as construções com dono contra o estado do núcleo; ausência, novo ator com dono, troca de proprietário, conflito ou orçamento excedido suspendem o piloto antes da recusa. O `StructureIDMap` exposto pelo SDK foi observado vazio neste servidor e não é usado como fonte de autoridade.
+- Auditor produz certificado compacto para submissão administrativa autenticada por RCON. A aceitação confere instância, execução, resumo SHA-256 das identidades, fontes do relatório e reconciliação atual. Serialização/dados usam o worker existente; a decisão no jogo não lê arquivos nem faz SQL/rede.
+- `StructureLimits.Quota start <SteamID64> <blueprint de ator> <global|specific|configured>` inicia somente após certificado e prova de retenção do blueprint nesta carga. Os modos global/específico abrem uma vaga temporária no limite correspondente e usam um núcleo isolado; a configuração oficial permanece preservada. Escopo de um jogador/blueprint, parada explícita, desconexão e falhas encerram o piloto. Nunca inicia automaticamente.
+- Liga reserva/commit/remoção ao teste contínuo: colocar uma peça ocupa a vaga, exceder a cota recusa, remover libera a vaga. `/limites` apresenta os valores temporários ao participante. Bloqueio geral continua desativado; a rodada humana de cota é registrada separadamente.
+
 ## [0.9.4-dev — reconciliação por execução] — 27/11/2026
 
 - Identifica cada carga por `run_id` e publica uma revisão monotônica do inventário, sem presumir StructureIDs persistentes entre partidas.

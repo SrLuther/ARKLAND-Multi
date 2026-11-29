@@ -50,13 +50,15 @@ pil_datas, pil_binaries, pil_hiddenimports = collect_all('PIL')
 
 a = Analysis(
     ['plugin/arkshop_web/app.py'],
-    pathex=[str(_project_root)],
+    pathex=[str(_project_root), str(_project_root / 'plugin' / 'arkshop_web' / 'vendor')],
     binaries=[] + flask_binaries + cors_binaries + limiter_binaries + dotenv_binaries + crypto_binaries + discord_binaries + pil_binaries,
     datas=[
         *_collect_webstore_static_datas(),
         ('plugin/arkshop_web/data', 'data'),
         *_catalog_datas,
         ('version.json', '.'),
+        ('plugin/arkshop_web/vendor/arkparser.LICENSE', 'licenses'),
+        ('plugin/arkshop_web/vendor/arkparser.SOURCE', 'licenses'),
     ] + flask_datas + cors_datas + limiter_datas + dotenv_datas + crypto_datas + discord_datas + pil_datas,
     hiddenimports=[
         'flask',
@@ -85,6 +87,7 @@ a = Analysis(
         'chat_arkland_config',
         'chat_arkland_service',
         'chat_arkland_routes',
+        'structure_limits_control',
         'chat_arkland_discord',
         'chat_arkland_mirrors',
         'chat_arkland_emojis',

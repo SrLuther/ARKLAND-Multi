@@ -21,6 +21,7 @@ public:
     void Record(const std::string& id,nlohmann::json payload,std::uint64_t inventoryRevision);
     bool Healthy() const { return healthy_; }
     const std::string& RunId() const { return boot_; }
+    std::string DigestForRevision(std::uint64_t revision) const;
     std::size_t Pending() const;
 private:
     void Run();
@@ -37,5 +38,7 @@ private:
     bool stopping_ = false;
     std::string boot_;
     std::uint64_t sequence_ = 0;
+    std::uint64_t digestRevision_ = ~std::uint64_t(0);
+    std::string publishedDigest_;
 };
 }

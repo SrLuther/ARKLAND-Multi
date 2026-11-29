@@ -363,6 +363,11 @@ class ARKServerManagerApp(ctk.CTk):
         def _worker():
             players_changed = False
             try:
+                # A map can be started externally after the initial boot scan.
+                # Reconcile existing processes before publishing cached states.
+                servers = list(self.asm_config_manager.servers)
+                if any(self.asm_server_manager.get_status(s.id) == ASM_STATUS_STOPPED for s in servers):
+                    self.asm_server_manager.scan_running_servers(servers, log_missing=False)
                 for srv in self.asm_config_manager.servers:
                     rich_key = f"_asm_rich_status_{srv.id}"
                     inst = self.asm_server_manager.get_instance(srv.id)
@@ -1501,7 +1506,7 @@ class ARKServerManagerApp(ctk.CTk):
         """Alias de _asm_persist_server — mantido para compatibilidade interna."""
         return self._asm_persist_server(srv)
 
-    def _asm_start_server(self, srv: AsmServerConfig, no_mods: bool = False) -> None:
+    def _asm_start_server(self, srv: AsmServerConfig, no_mods: bool = False, *, hide_console: bool = False) -> None:
         from tkinter import messagebox
 
         # #region agent log
@@ -1582,6 +1587,7 @@ class ARKServerManagerApp(ctk.CTk):
             cfg.active_mods = []
         self.asm_server_manager.start(
             cfg,
+            hide_console=hide_console,
             on_done=lambda ok, msg: self.after(
                 0, lambda: self._asm_after_server_lifecycle(ok, msg),
             ),

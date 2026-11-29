@@ -91,6 +91,9 @@ def build_server_card(app: "ARKServerManagerApp", parent, srv: "ServerConfig", r
         command=_d_cmd,
     ).pack(side="left", padx=(0, 6))
 
+    from ..ui.server_start_menu import hidden_start_menu
+    hidden_start_menu(btn_row, lambda sid=srv.id: app._start_server(sid, hide_console=True))
+
     ctk.CTkButton(
         btn_row, text="🔄 Restart", width=90, height=32,
         fg_color="#3a3a5a", hover_color="#252540",

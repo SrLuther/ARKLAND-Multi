@@ -17,6 +17,9 @@ function Read-NativeCheckpoint {
     if(!$state.runtime_healthy -or !$state.journal_healthy -or !$state.journal_state_revision_match -or
        $null -eq $state.inventory_revision -or $state.inventory_revision -ne $state.journal_applied_revision -or
        !$state.reconciliation.live_checkpoint_consistent){throw 'Native ledger is not a consistent checkpoint'}
+    if($state.ownership_scope -eq 'player_ownership_and_verified_unowned_v1' -and !$state.quota_registry.valid){
+        throw ('Native ownership registry is not reconciled: '+$state.quota_registry.reason)
+    }
     $age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$state.updated_at_unix
     if($age -lt 0 -or $age -gt 90){throw 'Native state timestamp is stale or in the future'}
     return $state

@@ -21,6 +21,8 @@ from ..shop_integration import (
     install_customshop_to_server,
     install_engramlevel_to_server,
     install_fazendarecursos_to_server,
+    install_chatarkland_to_server,
+    install_structurelimits_to_server,
 )
 from ..ui_constants import (
     _CARD_BG,
@@ -40,6 +42,7 @@ _PLUGINS = _ARKAPI / "Plugins"
 # Plugins ARKLAND com versão sincronizada ao app (instalação embutida)
 _ARKLAND_PLUGINS = frozenset({
     "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos",
+    "ChatArkland", "StructureLimits",
 })
 
 # ── Definição dos plugins oficiais ───────────────────────────────────────────
@@ -155,6 +158,18 @@ _OFFICIAL_PLUGINS = [
         "install_to": lambda d: d / _PLUGINS,
     },
 ]
+
+
+for _native_name, _native_desc in (
+    ("ChatArkland", "Chat entre mapas e comandos de jogadores. Configurações novas começam em observação."),
+    ("StructureLimits", "Contagem e limites de estruturas por tribo. Instalação nova começa desativada; requer configuração e validação."),
+):
+    _OFFICIAL_PLUGINS.append({
+        "name": _native_name, "version": expected_plugin_version(_native_name), "author": "ARKLAND",
+        "tag": "Plugin ARKLAND", "tag_color": "#1a3a4a", "desc": _native_desc, "url": "",
+        "detect": lambda d, name=_native_name: (d / _PLUGINS / name / (name + ".dll")).is_file(),
+        "install_to": lambda d: d / _PLUGINS,
+    })
 
 
 def _is_installed(plugin: dict, install_dir: str) -> bool | None:
@@ -332,6 +347,12 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
                         copied, notes = install_engramlevel_to_server(
                             srv.install_dir, overwrite_dlls=True,
                         )
+                    elif name == "ChatArkland":
+                        asm_cm = getattr(app, "asm_config_manager", None)
+                        kind = "tek" if asm_cm and any(s.id == srv.id for s in asm_cm.servers) else "classic"
+                        copied, notes = install_chatarkland_to_server(srv.install_dir, server_key=f"{kind}:{srv.id}", shop=app.config_manager.config.shop)
+                    elif name == "StructureLimits":
+                        copied, notes = install_structurelimits_to_server(srv.install_dir, map_name=str(getattr(srv, "map_name", "") or srv.name))
                     elif name == "FazendaRecursos":
                         copied, notes = install_fazendarecursos_to_server(
                             srv.install_dir, overwrite_dlls=True,

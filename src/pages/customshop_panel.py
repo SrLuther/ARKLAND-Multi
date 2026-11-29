@@ -58,6 +58,8 @@ from ..shop_integration import (
     install_arkeventhunt_to_server,
     install_engramlevel_to_server,
     install_fazendarecursos_to_server,
+    install_chatarkland_to_server,
+    install_structurelimits_to_server,
     install_customshop_all,
     install_customdino_all,
     install_arkplayer_all,
@@ -2192,12 +2194,15 @@ def _build_webstore_tab(
     _bundled_hunt_ver = get_bundled_plugin_version("ArkEventHunt") or expected_plugin_version("ArkEventHunt")
     _bundled_engram_ver = get_bundled_plugin_version("EngramLevel") or expected_plugin_version("EngramLevel")
     _bundled_fazenda_ver = get_bundled_plugin_version("FazendaRecursos") or expected_plugin_version("FazendaRecursos")
+    _bundled_chat_ver = expected_plugin_version("ChatArkland")
+    _bundled_limits_ver = expected_plugin_version("StructureLimits")
     tk.Label(
         card_srv,
         text=(
             f"Versões esperadas (app): CustomShop v{_bundled_shop_ver} · "
             f"Dino Lab v{_bundled_dino_ver} · ArkPlayer v{_bundled_player_ver} · "
-            f"ArkEventHunt v{_bundled_hunt_ver} · EngramLevel v{_bundled_engram_ver} · Fazenda v{_bundled_fazenda_ver}"
+            f"ArkEventHunt v{_bundled_hunt_ver} · EngramLevel v{_bundled_engram_ver} · Fazenda v{_bundled_fazenda_ver} · "
+            f"Chat Arkland v{_bundled_chat_ver} · StructureLimits v{_bundled_limits_ver}"
         ),
         bg=_INNER, fg="gray50", font=ctk.CTkFont(size=9),
     ).pack(anchor="w", padx=10, pady=(0, 4))
@@ -2222,6 +2227,12 @@ def _build_webstore_tab(
     srv_list.pack(fill="x")
 
     _server_rows: list = []
+
+    def _install_native_for_server(plugin_name: str, kind: str, srv: Any):
+        if plugin_name == "ChatArkland":
+            shop_cfg = app.config_manager.config.shop
+            return install_chatarkland_to_server(srv.install_dir, server_key=f"{kind}:{srv.id}", shop=shop_cfg)
+        return install_structurelimits_to_server(srv.install_dir, map_name=str(getattr(srv, "map_name", "") or srv.name))
 
     def _install_plugins_for_server(kind: str, srv: Any) -> None:
         """Atualiza apenas o servidor escolhido; os demais continuam online."""
@@ -2249,14 +2260,19 @@ def _build_webstore_tab(
             return
 
         shop_cfg = getattr(getattr(app.config_manager, "config", None), "shop", None)
-        installers = (
+        installers = [
             ("CustomShop", lambda: install_customshop_to_server(srv.install_dir, overwrite_dlls=True, shop=shop_cfg)),
             ("Dino Lab", lambda: install_customdino_to_server(srv.install_dir, overwrite_dlls=True)),
             ("ArkPlayer", lambda: install_arkplayer_to_server(srv.install_dir, overwrite_dlls=True)),
             ("ArkEventHunt", lambda: install_arkeventhunt_to_server(srv.install_dir, overwrite_dlls=True)),
             ("EngramLevel", lambda: install_engramlevel_to_server(srv.install_dir, overwrite_dlls=True)),
             ("Fazenda", lambda: install_fazendarecursos_to_server(srv.install_dir, overwrite_dlls=True)),
-        )
+        ]
+        # Pilot plugins are installed explicitly; ordinary updates only replace existing ones.
+        for plugin_name in ("ChatArkland", "StructureLimits"):
+            dest = Path(srv.install_dir) / "ShooterGame/Binaries/Win64/ArkApi/Plugins" / plugin_name
+            if (dest / (plugin_name + ".dll")).is_file():
+                installers.append((plugin_name, lambda p=plugin_name: _install_native_for_server(p, kind, srv)))
         installed, errors = [], []
         for plugin_name, installer in installers:
             try:
@@ -2347,6 +2363,8 @@ def _build_webstore_tab(
             _farm_status, farm_txt = describe_plugin_version(
                 srv.install_dir, "FazendaRecursos", short_label="Fazenda",
             )
+            _chat_status, chat_txt = describe_plugin_version(srv.install_dir, "ChatArkland", short_label="Chat")
+            _limits_status, limits_txt = describe_plugin_version(srv.install_dir, "StructureLimits", short_label="Limites")
             _ver_fg = "#55cc77" if (
                 _shop_status == "match"
                 and _dino_status in ("match", "not_installed")
@@ -2354,6 +2372,8 @@ def _build_webstore_tab(
                 and _hunt_status in ("match", "not_installed")
                 and _engram_status in ("match", "not_installed")
                 and _farm_status in ("match", "not_installed")
+                and _chat_status in ("match", "not_installed")
+                and _limits_status in ("match", "not_installed")
             ) else (
                 "#ccaa55" if (
                     _shop_status in ("outdated", "missing")
@@ -2362,13 +2382,15 @@ def _build_webstore_tab(
                     or _hunt_status in ("outdated", "missing")
                     or _engram_status in ("outdated", "missing")
                     or _farm_status in ("outdated", "missing")
+                    or _chat_status in ("outdated", "missing")
+                    or _limits_status in ("outdated", "missing")
                 ) else "gray55"
             )
             tk.Label(
                 ver_row,
                 text=(
                     f"{shop_txt}  |  {dino_txt}  |  {player_txt}  |  "
-                    f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}"
+                    f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}  |  {chat_txt}  |  {limits_txt}"
                 ),
                 bg="#1a1a30",
                 fg=_ver_fg,
@@ -2599,6 +2621,38 @@ def _build_webstore_tab(
         except AttributeError:
             messagebox.showinfo("Instalar Fazenda", msg)
 
+    def _select_native_plugin_server(plugin_name: str) -> None:
+        targets = list(iter_shop_servers(app.config_manager, getattr(app, "asm_config_manager", None)))
+        if not targets:
+            messagebox.showwarning("Instalar plugin", "Nenhum servidor cadastrado.")
+            return
+        dialog = ctk.CTkToplevel(parent.winfo_toplevel())
+        dialog.title(f"Instalar {plugin_name}")
+        dialog.geometry("610x230")
+        dialog.transient(parent.winfo_toplevel())
+        ctk.CTkLabel(dialog, text=f"Instalar {plugin_name} no servidor selecionado", font=ctk.CTkFont(size=16, weight="bold")).pack(padx=18, pady=(18, 8))
+        labels = [f"{i+1}. {srv.name}" for i, (_, srv) in enumerate(targets)]
+        selection = ctk.CTkOptionMenu(dialog, values=labels, width=540)
+        selection.pack(padx=18, pady=8)
+        ctk.CTkLabel(dialog, text="Pare o mapa selecionado antes de instalar. A configuração existente será preservada.\nChat novo inicia em observação; StructureLimits novo inicia desativado.", wraplength=560).pack(padx=18, pady=8)
+
+        def install_selected():
+            from ..mod_server_bridge import mod_get_status
+            from ..server_config import SERVER_STATUS_STOPPED
+            kind, target = targets[labels.index(selection.get())]
+            if mod_get_status(app, str(target.id)) != SERVER_STATUS_STOPPED:
+                messagebox.showwarning("Mapa em execução", "Pare apenas o servidor selecionado antes de instalar a DLL.", parent=dialog)
+                return
+            copied, notes = _install_native_for_server(plugin_name, kind, target)
+            _rebuild_server_rows()
+            if not copied or notes:
+                messagebox.showwarning("Instalação", "\n".join(notes) or "Instalação não concluída.", parent=dialog)
+                return
+            dialog.destroy()
+            messagebox.showinfo("Plugin instalado", f"{plugin_name} instalado em {target.name}.\nConfiguração existente preservada.\nConfigure e ative instalações novas antes de usar.", parent=parent.winfo_toplevel())
+
+        ctk.CTkButton(dialog, text="Instalar no servidor selecionado", command=install_selected).pack(padx=18, pady=8)
+
     def _reload_customshop_all_servers() -> None:
         if not _validate_shared_shop_requirements():
             return
@@ -2723,6 +2777,12 @@ def _build_webstore_tab(
     ctk.CTkButton(act_row, text="🌾  Instalar Fazenda",
                   height=34, fg_color="#285a36", hover_color="#347548",
                   command=_install_fazenda).pack(side="left", padx=(0, 10))
+    extra_row = tk.Frame(card_srv, bg=_INNER)
+    extra_row.pack(fill="x", padx=10, pady=(0, 8))
+    ctk.CTkButton(extra_row, text="Instalar Chat Arkland", height=34, command=lambda: _select_native_plugin_server("ChatArkland")).pack(side="left", padx=(0, 10))
+    ctk.CTkButton(extra_row, text="Instalar StructureLimits", height=34, command=lambda: _select_native_plugin_server("StructureLimits")).pack(side="left", padx=(0, 10))
+    act_row = tk.Frame(card_srv, bg=_INNER)
+    act_row.pack(fill="x", padx=10, pady=(0, 8))
     ctk.CTkButton(act_row, text="📢  Propagar mestre → mapas + loja",
                   height=34, fg_color="#b45309", hover_color="#c2410c",
                   command=_apply_plugins).pack(side="left", padx=(0, 10))

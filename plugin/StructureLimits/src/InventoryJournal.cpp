@@ -1,14 +1,41 @@
 #include "InventoryJournal.h"
 #include <chrono>
 #include <stdexcept>
+#include <array>
+#include <bit>
 #ifdef _WIN32
 #define NOMINMAX
 #include <Windows.h>
 #include <objbase.h>
+#include <bcrypt.h>
 #endif
 
 namespace StructureLimits {
 namespace {
+std::string Bits(double value){
+    const auto bits=std::bit_cast<std::uint64_t>(value);std::string result(16,'0');
+    for(unsigned i=0;i<16;++i)result[i]="0123456789abcdef"[(bits>>((15-i)*4))&15];return result;
+}
+std::string OwnedDigest(const std::map<std::string,nlohmann::json>& records){
+#ifdef _WIN32
+    auto identities=nlohmann::json::array();
+    for(const auto& [id,r]:records){
+        const bool located=r.at("coordinates_available").get<bool>();
+        identities.push_back(nlohmann::json::array({id,r.at("blueprint"),r.at("targeting_team").get<std::uint32_t>(),
+            r.at("player_data_id").get<std::uint32_t>(),r.at("tribe_id"),r.at("steam_id"),r.at("actor_name"),located,
+            Bits(located?r.at("position").at("x").get<double>():0),
+            Bits(located?r.at("position").at("y").get<double>():0),Bits(located?r.at("position").at("z").get<double>():0)}));
+    }
+    const auto bytes=identities.dump();if(bytes.size()>16*1024*1024)throw std::runtime_error("inventory_digest_capacity");
+    BCRYPT_ALG_HANDLE algorithm=nullptr;std::array<unsigned char,32> digest{};
+    if(BCryptOpenAlgorithmProvider(&algorithm,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)throw std::runtime_error("inventory_digest_provider");
+    const auto status=BCryptHash(algorithm,nullptr,0,reinterpret_cast<PUCHAR>(const_cast<char*>(bytes.data())),static_cast<ULONG>(bytes.size()),digest.data(),32);
+    BCryptCloseAlgorithmProvider(algorithm,0);if(status<0)throw std::runtime_error("inventory_digest_hash");
+    std::string result;for(auto byte:digest){result+="0123456789abcdef"[byte>>4];result+="0123456789abcdef"[byte&15];}return result;
+#else
+    throw std::runtime_error("inventory_digest_requires_windows");
+#endif
+}
 void AtomicState(const std::filesystem::path& path,const std::string& text) {
 #ifdef _WIN32
     const auto temp=std::filesystem::path(path.wstring()+L".tmp");
@@ -52,6 +79,9 @@ void InventoryJournal::Record(const std::string& id,nlohmann::json payload,std::
     recordUpdates_[id]={std::move(payload),inventoryRevision};wake_.notify_all();
 }
 std::size_t InventoryJournal::Pending()const{std::lock_guard lock(mutex_);return events_.size();}
+std::string InventoryJournal::DigestForRevision(std::uint64_t revision)const{
+    std::lock_guard lock(mutex_);return revision==digestRevision_?publishedDigest_:std::string();
+}
 void InventoryJournal::Run(){
     std::map<std::string,nlohmann::json> records;
     std::uint64_t appliedRevision=0;
@@ -70,9 +100,14 @@ void InventoryJournal::Run(){
                 std::lock_guard lock(mutex_);events_.pop_front();}
             if(state){(*state)["structures"]=nlohmann::json::array();
                 (*state)["journal_applied_revision"]=appliedRevision;
-                (*state)["journal_state_revision_match"]=state->value("inventory_revision",std::uint64_t(0))==appliedRevision;
+                const bool coherent=state->value("inventory_revision",std::uint64_t(0))==appliedRevision;
+                (*state)["journal_state_revision_match"]=coherent;
+                const auto digest=coherent&&state->value("ownership_scope",std::string())=="player_ownership_and_verified_unowned_v1"?OwnedDigest(records):std::string();
+                (*state)["inventory_digest"]=digest;
                 for(const auto& [id,value]:records)(*state)["structures"].push_back(value);
-                AtomicState(stateFile_,state->dump());}
+                AtomicState(stateFile_,state->dump());
+                if(!digest.empty()){std::lock_guard lock(mutex_);digestRevision_=appliedRevision;publishedDigest_=digest;}
+            }
         }catch(...){success=false;healthy_=false;
             if(state){std::lock_guard lock(mutex_);if(!state_)state_=std::move(state);}}
         // On an unrecoverable disk failure do not hang Ark's shutdown forever.

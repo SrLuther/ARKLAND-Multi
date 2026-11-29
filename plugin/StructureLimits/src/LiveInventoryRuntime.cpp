@@ -8,6 +8,9 @@
 #include <array>
 #include <algorithm>
 #include <tuple>
+#include <regex>
+#include <set>
+#include <future>
 
 namespace StructureLimits {
 namespace {
@@ -26,7 +29,9 @@ struct ScanReference { AActor* actor; unsigned sources; };
 struct ClassEvidence { std::string blueprint, shortName; bool structure=false, supplyCrate=false; };
 std::unordered_map<std::string,ScanReference> scanIds;
 std::unordered_map<UClass*,ClassEvidence> classEvidence;
+std::map<std::string,std::string> observedStructureNames;
 bool classCatalogOverflow=false;
+bool residentTypeCatalogComplete=false;
 std::array<std::size_t,3> sourceEntries{},sourceStructures{};
 std::unordered_map<ULevel*,int> collectionSizes;
 int initialLevelCount=0,priorStasisSize=-1;
@@ -34,6 +39,16 @@ std::size_t collectionMutations=0;
 Json lastCompletedScan=nullptr;
 std::map<std::string,ObservedStructure> currentStructureScan,lastStructureScan;
 std::uint64_t stableStructureScans=0;
+Json certificate=nullptr;
+Json reloadState={{"state","idle"},{"request_id",0}};
+Json tribeDirectory=Json::object(),playerMemberships=Json::array();
+std::future<PluginConfiguration> reloadFuture;
+std::optional<PluginConfiguration> reloadCandidate;
+std::uint64_t reloadSequence=0;
+std::chrono::steady_clock::time_point reloadDeadline;
+std::set<std::string> playerPlacedWithoutOwner;
+std::map<std::string,TWeakObjectPtr<APrimalStructure>> watchedActors;
+bool actorWatchOverflow=false;
 std::map<std::string,Json> scanExcluded,lastExcluded;
 bool exclusionOverflow=false;
 MapCalibration gpsCalibration;
@@ -47,7 +62,7 @@ std::string ShortName(const std::string& value){const auto split=value.find_last
 const ClassEvidence* Classify(AActor* actor){
     if(!actor||!actor->ClassField())return nullptr;
     auto* cls=actor->ClassField();const auto found=classEvidence.find(cls);if(found!=classEvidence.end())return &found->second;
-    if(classEvidence.size()>=2048){classCatalogOverflow=true;return nullptr;}
+    if(classEvidence.size()>=8192){classCatalogOverflow=true;return nullptr;}
     FString full;cls->GetFullName(&full,nullptr);const auto name=Text(full);
     ClassEvidence value{NormalizeBlueprintKey(name),ShortName(name),actor->IsA(APrimalStructure::GetPrivateStaticClass()),supplyClass&&actor->IsA(supplyClass)};
     return &classEvidence.emplace(cls,std::move(value)).first->second;
@@ -56,6 +71,40 @@ bool DeathCache(APrimalStructure* structure){
     if(!structure||!structure->IsA(APrimalStructureItemContainer::GetPrivateStaticClass()))return false;
     auto* container=static_cast<APrimalStructureItemContainer*>(structure);
     return IsGeneratedDeathCache(container->bUseDeathCacheCharacterID().Get(),static_cast<double>(container->DeathCacheCreationTimeField()));
+}
+std::string ActorName(AActor* actor){FString name;if(actor)actor->GetFullName(&name,nullptr);return Text(name);}
+void WatchActor(APrimalStructure* structure){
+    if(!structure||structure->IsPendingKillPending())return;
+    const auto name=ActorName(structure);
+    if(watchedActors.size()>=65536&&!watchedActors.count(name)){actorWatchOverflow=true;SuspendPlacementRuntime("actor_watch_capacity");return;}
+    watchedActors.insert_or_assign(name,GetWeakReference(structure));
+}
+bool PlayerReference(AActor* actor){
+    // Native wild creatures can have a nonzero NPC team. Query the engine's
+    // tame state and follow both links; never treat an NPC team as a player ID.
+    std::array<AActor*,8> links{};unsigned count=0;if(actor)links[count++]=actor;
+    for(unsigned index=0;index<count;++index){
+        auto* current=links[index];
+        if(current->IsA(AShooterPlayerController::GetPrivateStaticClass())||current->IsA(AShooterCharacter::GetPrivateStaticClass()))return true;
+        if(current->IsA(APrimalDinoCharacter::GetPrivateStaticClass())){
+            auto* dino=static_cast<APrimalDinoCharacter*>(current);
+            if(dino->BPIsTamed()||dino->TamingTeamIDField()!=0)return true;
+        }else if(current->TargetingTeamField()!=0)return true;
+        for(auto* next:{current->OwnerField(),static_cast<AActor*>(current->InstigatorField())})if(next){
+            bool seen=false;for(unsigned prior=0;prior<count;++prior)if(links[prior]==next){seen=true;break;}
+            if(!seen){if(count==links.size())return true;links[count++]=next;}
+        }
+    }
+    return false;
+}
+Json ReferenceEvidence(AActor* actor){
+    if(!actor)return nullptr;
+    Json result={{"targeting_team",actor->TargetingTeamField()}};
+    if(actor->IsA(APrimalDinoCharacter::GetPrivateStaticClass())){
+        auto* dino=static_cast<APrimalDinoCharacter*>(actor);
+        result["is_tamed"]=dino->BPIsTamed();result["taming_team_id"]=dino->TamingTeamIDField();
+    }
+    return result;
 }
 Json PlacementItemEvidence(APrimalStructure* structure){
     Json result={{"item_structure_blueprint",nullptr},{"matches_item_structure",nullptr}};
@@ -87,6 +136,9 @@ auto CensusIdentity(const ObservedStructure& record){
         record.playerId,record.tribeId,record.steamId,record.hasCoordinates,
         record.x,record.y,record.z);
 }
+std::string InventoryDigest(){
+    return journal?journal->DigestForRevision(inventory.Revision()):std::string();
+}
 Json ReconciliationStatus(){
     std::size_t missing=0,changed=0,extra=0,unresolved=0;
     const auto owners=ownerDirectory?ownerDirectory->Snapshot():nullptr;
@@ -110,17 +162,20 @@ Json ReconciliationStatus(){
         if(!tribe&&!solo)++unresolved;
     }
     for(const auto& [id,value]:lastStructureScan)if(!inventory.Records().count(id))++extra;
-    const bool stable=!lastCompletedScan.is_null()&&lastCompletedScan.value("collection_mutations",1u)==0&&
+    const bool collectionsStable=!lastCompletedScan.is_null()&&lastCompletedScan.value("collection_mutations",1u)==0;
+    const bool stable=!lastCompletedScan.is_null()&&
         lastCompletedScan.value("duplicate_ids",1u)==0&&
         lastCompletedScan.value("unique_structures",std::size_t(0))==lastStructureScan.size()&&
-        !classCatalogOverflow&&!exclusionOverflow&&inventory.Conflicts()==0;
+        !classCatalogOverflow&&!exclusionOverflow&&!actorWatchOverflow&&inventory.Conflicts()==0;
     const bool matching=stable&&!missing&&!changed&&!extra;
     return {{"scan_matches_ledger",matching},{"ledger_absent_from_scan",missing},
+        {"scan_collections_stable",collectionsStable},
         {"changed_since_scan",changed},{"scan_absent_from_ledger",extra},{"unresolved_owners",unresolved},
         {"live_checkpoint_consistent",matching&&!unresolved&&runtimeHealthy&&acceptingEvents&&Ready()&&journal&&journal->Healthy()},
-        {"independent_save_audit_required",true},{"cap_activation_available",false}};
+        {"independent_save_audit_required",true},{"cap_activation_available",!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest()}};
 }
 void RefreshOwners(){
+    tribeDirectory=Json::object();playerMemberships=Json::array();
     teamTribes.clear();playerSteam.clear();teamProofs.clear();playerProofs.clear();playerTeams.clear();
     if(ownerDirectory){const auto offline=ownerDirectory->Snapshot();if(offline->valid){
         for(const auto& [id,value]:offline->tribes){teamTribes[static_cast<int>(id)]=value;teamProofs[static_cast<int>(id)]="offline_checkpoint_tribe";}
@@ -131,7 +186,8 @@ void RefreshOwners(){
         // Read only the resident tribe registry; no profile loading or I/O in a callback.
         auto& tribes=*GetNativePointerField<TArray<FTribeData>*>(mode,"AShooterGameMode.TribesData");
         for(auto& entry:tribes){const int id=entry.TribeIDField();
-            if(id!=0&&id!=-1){teamTribes[id]=std::to_string(static_cast<std::uint32_t>(id));teamProofs[id]="native_tribe";}}
+            if(id!=0&&id!=-1){const auto key=std::to_string(static_cast<std::uint32_t>(id));teamTribes[id]=key;teamProofs[id]="native_tribe";
+                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(entry.TribeNameField())}};}}
     }
     for(auto weak:ArkApi::GetApiUtils().GetWorld()->PlayerControllerListField()){
         auto* player=static_cast<AShooterPlayerController*>(weak.Get());if(!player)continue;
@@ -139,7 +195,9 @@ void RefreshOwners(){
         const auto playerId=ArkApi::GetApiUtils().GetPlayerID(player);
         auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());
         if(state){if(auto* tribe=state->MyTribeDataField()){
-            const int id=tribe->TribeIDField();if(id!=0&&id!=-1&&player->TargetingTeamField()==id){teamTribes[id]=std::to_string(static_cast<std::uint32_t>(id));teamProofs[id]="native_tribe";}
+            const int id=tribe->TribeIDField();if(id!=0&&id!=-1&&player->TargetingTeamField()==id){const auto key=std::to_string(static_cast<std::uint32_t>(id));teamTribes[id]=key;teamProofs[id]="native_tribe";
+                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(tribe->TribeNameField())}};
+                if(steam)playerMemberships.push_back({{"steam_id",std::to_string(steam)},{"player_data_id",playerId},{"tribe_id",key},{"tribe_name",Text(tribe->TribeNameField())},{"source","native_connected"}});}
         }else if(state->GetTribeId()<=0&&steam&&playerId&&playerId<0xffffffffULL&&player->TargetingTeamField()!=0&&player->TargetingTeamField()!=-1){
             playerSteam[static_cast<int>(playerId)]=std::to_string(steam);
             playerProofs[static_cast<int>(playerId)]="native_solo";
@@ -155,6 +213,9 @@ std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removi
     value.targetingTeam=structure->TargetingTeamField();value.playerId=structure->OwningPlayerIDField();
     if(value.id=="0"||(!value.targetingTeam&&!value.playerId))return std::nullopt;
     if(const auto* type=Classify(structure))value.blueprint=type->blueprint;
+    const auto displayName=Text(structure->DescriptiveNameField());
+    if(!displayName.empty()&&displayName.size()<=480&&displayName.find_first_of("\r\n<>")==std::string::npos)
+        observedStructureNames[value.blueprint]=displayName;
     else {FString name;structure->ClassField()->GetFullName(&name,nullptr);value.blueprint=NormalizeBlueprintKey(Text(name));}
     FString actorName;structure->GetFullName(&actorName,nullptr);
     value.actorFullName=Text(actorName);value.actorName=ShortName(value.actorFullName);
@@ -178,20 +239,34 @@ std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removi
     return value;
 }
 Json Status(bool includeRecords,bool includeCatalog=false){
-    Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version","0.9.4-dev"},
+    const bool certified=!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest();
+    Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version","0.9.10-dev"},
         {"run_id",journal?journal->RunId():std::string()},{"inventory_revision",inventory.Revision()},
+        {"inventory_digest",InventoryDigest()},{"ownership_scope","player_ownership_and_verified_unowned_v1"},
         {"instance",configuration.Identity().displayId},{"canonical_instance_path",configuration.Identity().canonicalInstancePath},
-        {"complete_inventory",false},{"enforcement",false},{"reason","resident_and_local_stasis_coverage_not_yet_validated"},
+        {"complete_inventory",certified||QuotaPilotActive()},{"enforcement",false},
+        {"inventory_certificate_state",certified?"certified_current":certificate.is_null()?"uncertified":"revision_changed"},
+        {"reason","general_enforcement_disabled; certified_single_player_quota_pilot_available"},
         {"observed_structures",inventory.Records().size()},{"removed_this_boot",inventory.RemovedCount()},
         {"identity_conflicts",inventory.Conflicts()},{"scan_duplicate_ids",duplicates},{"scan_in_progress",scanning},
         {"completed_scans",scans},{"actors_visited",scanned},{"excluded_actors",excluded},
         {"runtime_healthy",runtimeHealthy&&acceptingEvents&&Ready()},{"journal_healthy",journal&&journal->Healthy()},{"journal_pending",journal?journal->Pending():0},
         {"last_completed_scan",lastCompletedScan},{"class_catalog_overflow",classCatalogOverflow},{"known_tribes",teamTribes.size()},
         {"excluded_identity_actors",lastExcluded.size()},{"excluded_identity_overflow",exclusionOverflow},
+        {"actor_watch_count",watchedActors.size()},{"actor_watch_overflow",actorWatchOverflow},
         {"updated_at_unix",std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()}};
     state["class_catalog_count"]=classEvidence.size();
+    state["resident_type_catalog_complete"]=residentTypeCatalogComplete;
+    state["configuration_reload"]=reloadState;
+    state["tribes"]=tribeDirectory;state["player_memberships"]=playerMemberships;
+    state["configuration"]={{"LPG",configuration.limits.globalPrimary},{"ExtraPercentage",configuration.limits.extraPercentage},{"SpecificBlueprints",Json::array()}};
+    for(const auto& [blueprint,primary]:configuration.limits.specificPrimary)
+        state["configuration"]["SpecificBlueprints"].push_back({{"Blueprint",blueprint},{"LEG",primary},{"Name",configuration.limits.specificNames.count(blueprint)?configuration.limits.specificNames.at(blueprint):std::string()}});
+    state["capabilities"]={{"configuration_reload",true},{"isolated_extra_pilot",true},{"persistent_license_sync",false},{"general_enforcement",false}};
     state["placement"]=PlacementRuntimeStatus();
+    state["scoped_enforcement"]=state["placement"]["scoped_enforcement"];
     state["reconciliation"]=ReconciliationStatus();
+    {std::string reason;Json registry;ValidateQuotaRegistry(inventory.Records(),nullptr,reason,&registry);state["quota_registry"]=std::move(registry);}
     if(ownerDirectory){const auto owners=ownerDirectory->Snapshot();
         state["offline_owners"]={{"state",owners->state},{"verified",owners->valid},{"tribes",owners->tribes.size()},
             {"solos",owners->solos.size()},{"sources",owners->sources.size()},{"index_sha256",owners->fingerprint}};}
@@ -207,6 +282,7 @@ Json Status(bool includeRecords,bool includeCatalog=false){
 void ScanActor(AActor* actor,unsigned source){
     ++scanned;++sourceEntries[source];Classify(actor);
     if(!actor||!actor->IsA(APrimalStructure::GetPrivateStaticClass()))return;
+    WatchActor(static_cast<APrimalStructure*>(actor));
     auto record=Capture(static_cast<APrimalStructure*>(actor));
     if(!record){++excluded;
         auto* structure=static_cast<APrimalStructure*>(actor);
@@ -222,6 +298,11 @@ void ScanActor(AActor* actor,unsigned source){
                     {"environment_structure",structure->bIsEnvironmentStructure().Get()},
                     {"is_placing_player_structure",structure->bIsPlacingPlayerStructure().Get()},
                     {"owner_name",Text(structure->OwnerNameField())},
+                    {"owning_player_name",Text(structure->OwningPlayerNameField())},
+                    {"has_player_owner_reference",PlayerReference(structure->OwnerField())||PlayerReference(structure->InstigatorField())},
+                    {"owner_reference_evidence",ReferenceEvidence(structure->OwnerField())},
+                    {"instigator_reference_evidence",ReferenceEvidence(structure->InstigatorField())},
+                    {"player_placement_observed",playerPlacedWithoutOwner.count(name)!=0},
                     {"owner_actor_blueprint",[&]{const auto* type=Classify(structure->OwnerField());return type?type->blueprint:std::string();}()},
                     {"instigator_blueprint",[&]{const auto* type=Classify(structure->InstigatorField());return type?type->blueprint:std::string();}()},
                     {"original_creation_time",static_cast<double>(structure->OriginalCreationTimeField())},
@@ -253,9 +334,49 @@ void ScanActor(AActor* actor,unsigned source){
     if(change==ObservedInventory::Change::Added||change==ObservedInventory::Change::Updated){
         journal->Record(record->id,Record(inventory.Records().at(record->id)),inventory.Revision());dirty=true;}
 }
+void PollConfigurationReload(){
+    if(reloadState.value("state",std::string())!="pending")return;
+    try{
+        if(!reloadCandidate){
+            if(!reloadFuture.valid()||reloadFuture.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+            reloadCandidate=reloadFuture.get();
+            const auto& c=*reloadCandidate;
+            if(std::tie(c.enabled,c.observationProbeEnabled,c.lifecycleObservationEnabled,c.lifecycleBeginPlayObservationEnabled,c.residentInventoryProbeEnabled,c.liveInventoryEnabled,c.placementPilotEnabled,c.enforcementRequiresValidatedInventory,c.mapName,c.instancePath,c.localSnapshotFile,c.localOutboxDirectory,c.offlineOwnersFile)!=
+               std::tie(configuration.enabled,configuration.observationProbeEnabled,configuration.lifecycleObservationEnabled,configuration.lifecycleBeginPlayObservationEnabled,configuration.residentInventoryProbeEnabled,configuration.liveInventoryEnabled,configuration.placementPilotEnabled,configuration.enforcementRequiresValidatedInventory,configuration.mapName,configuration.instancePath,configuration.localSnapshotFile,configuration.localOutboxDirectory,configuration.offlineOwnersFile))
+                throw std::runtime_error("Only LPG, ExtraPercentage and SpecificBlueprints can be reloaded; identity, storage and hook changes require a plugin update");
+        }
+        if(!journal||!journal->Healthy())throw std::runtime_error("Journal is not healthy; previous configuration preserved");
+        if(!ReloadPlacementConfiguration(reloadCandidate->limits)){
+            if(std::chrono::steady_clock::now()>reloadDeadline)throw std::runtime_error("Placement still in progress; previous configuration preserved, retry later");
+            return;
+        }
+        std::swap(configuration.limits,reloadCandidate->limits);
+        reloadState["state"]="applied";reloadState["error"]="";
+        journal->Event({{"type","configuration_reloaded"},{"request_id",reloadSequence},{"LPG",configuration.limits.globalPrimary},{"ExtraPercentage",configuration.limits.extraPercentage}});
+        reloadCandidate.reset();dirty=true;nextPublish={};
+    }catch(const std::exception& error){reloadCandidate.reset();reloadState["state"]="failed";reloadState["error"]=error.what();dirty=true;nextPublish={};}
+}
+void RconReload(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
+    Json response;
+    try{
+        if(!runtimeHealthy||!acceptingEvents||!Ready())throw std::runtime_error("Runtime is not ready");
+        if(reloadState.value("state",std::string())=="pending")throw std::runtime_error("A reload request is already pending");
+        const auto path=std::filesystem::u8path(ArkApi::Tools::GetCurrentDir()+"/ArkApi/Plugins/StructureLimits/config.json");
+        reloadFuture=std::async(std::launch::async,[path]{
+            if(std::filesystem::file_size(path)>2*1024*1024)throw std::runtime_error("Configuration exceeds 2 MiB");
+            return LoadPluginConfiguration(path);
+        });
+        reloadCandidate.reset();++reloadSequence;reloadDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        reloadState={{"state","pending"},{"request_id",reloadSequence},{"error",""}};
+        response={{"accepted",true},{"request_id",reloadSequence},{"run_id",journal->RunId()}};
+        dirty=true;
+    }catch(const std::exception& error){response={{"accepted",false},{"error",error.what()}};}
+    FString text(ArkApi::Tools::Utf8Decode(response.dump()).c_str());connection->SendMessageW(packet->Id,0,&text);
+}
 void TickBody(){
     if(!journal||!acceptingEvents||!Ready())return;
     auto* world=ArkApi::GetApiUtils().GetWorld();if(!world)return;
+    PollConfigurationReload();
     const auto now=std::chrono::steady_clock::now();
     if(!scanning&&now>=nextScan){
         RefreshOwners();scanning=true;stage=0;levelIndex=0;actorIndex=0;scanned=0;excluded=0;duplicates=0;scanIds.clear();
@@ -263,7 +384,8 @@ void TickBody(){
         currentStructureScan.clear();
         initialLevelCount=GetNativePointerField<TArray<ULevel*>*>(world,"UWorld.Levels")->Num();
     }
-    const auto deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(2);
+    const auto started=std::chrono::steady_clock::now();
+    const auto deadline=started+std::chrono::milliseconds(2);
     for(int budget=0;scanning&&budget<512&&std::chrono::steady_clock::now()<deadline;++budget){
         if(stage==0){
             auto* level=world->PersistentLevelField();
@@ -283,9 +405,26 @@ void TickBody(){
             if(actorIndex>=actors.Num()){++levelIndex;actorIndex=0;continue;}
             ScanActor(actors[actorIndex++],1);
         }else{
-            auto& stasis=world->LocalStasisActorsField();
-            if(priorStasisSize>=0&&priorStasisSize!=stasis.Num())++collectionMutations;priorStasisSize=stasis.Num();
-            if(actorIndex>=stasis.Num()){
+            if(stage==2){
+                auto& stasis=world->LocalStasisActorsField();
+                if(priorStasisSize>=0&&priorStasisSize!=stasis.Num())++collectionMutations;priorStasisSize=stasis.Num();
+                if(actorIndex<stasis.Num()){ScanActor(stasis[actorIndex++].Get(),2);continue;}
+                stage=3;actorIndex=0;
+            }
+            // Include SDK type facts from already-resident objects/CDOs. A save
+            // can retain a creature whose last live instance has despawned;
+            // no actor is added to ownership/counts by this metadata pass.
+            auto& objects=Globals::GUObjectArray()().ObjObjects;
+            if(!residentTypeCatalogComplete&&actorIndex<objects.NumElements){
+                auto* slot=objects.GetObjectPtr(actorIndex++);
+                if(slot&&slot->Object&&slot->Object->IsA(AActor::GetPrivateStaticClass())){
+                    auto* actor=static_cast<AActor*>(slot->Object);
+                    if(!actor->IsPendingKillPending())Classify(actor);
+                }
+                continue;
+            }
+            {
+                residentTypeCatalogComplete=true;
                 scanning=false;++scans;nextScan=now+std::chrono::seconds(30);dirty=true;
                 lastExcluded=std::move(scanExcluded);
                 const bool identical=currentStructureScan.size()==lastStructureScan.size()&&
@@ -302,7 +441,6 @@ void TickBody(){
                 Log::GetLog()->info("StructureLimits inventory: observed={} scans={} visited={} excluded={} duplicate_ids={} complete=false enforcement=false",inventory.Records().size(),scans,scanned,excluded,duplicates);
                 break;
             }
-            ScanActor(stasis[actorIndex++].Get(),2);
         }
     }
     if(dirty&&now>=nextPublish){journal->State(Status(false,true));dirty=false;nextPublish=now+std::chrono::seconds(5);}
@@ -320,13 +458,59 @@ void ShowLimits(AShooterPlayerController* player,FString*,bool){
     std::string tribe;const auto found=teamTribes.find(player->TargetingTeamField());if(found!=teamTribes.end())tribe=found->second;
     const auto steam=ArkApi::GetApiUtils().GetSteamIdFromController(player);
     if(!steam)return;
-    const auto summary=inventory.Summary(Owner::ForPlayer(tribe,std::to_string(steam)),configuration.limits);
-    const auto text=std::string("Contagem observada (inventario em validacao; bloqueio por limite desativado).\n")+FormatPrimaryLimitsMessage(summary)+PlacementPilotMessage(std::to_string(steam));
+    auto summary=inventory.Summary(Owner::ForPlayer(tribe,std::to_string(steam)),configuration.limits);
+    for(auto& specific:summary.specific)if(specific.displayName.empty()){
+        if(const auto found=observedStructureNames.find(specific.blueprint);found!=observedStructureNames.end())specific.displayName=found->second;
+    }
+    const auto pilot=QuotaPilotMessage(std::to_string(steam));
+    const auto scopeMessage=ScopedEnforcementMessage();
+    const auto text=pilot.empty()?(scopeMessage.empty()?std::string("Contagem observada (bloqueio geral desativado).\n"):scopeMessage)+FormatPrimaryLimitsMessage(summary)+PlacementPilotMessage(std::to_string(steam)):pilot;
     ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"{}",ArkApi::Tools::Utf8Decode(text).c_str());
 }
 void RconStatus(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
-    const auto text=ArkApi::Tools::Utf8Decode(Status(false).dump());FString response(text.c_str());
+    std::string result;
+    try{result=Status(false).dump();}
+    catch(const std::exception& error){SuspendPlacementRuntime("status_validation_error");result=Json({{"error",error.what()}}).dump();}
+    const auto text=ArkApi::Tools::Utf8Decode(result);FString response(text.c_str());
     connection->SendMessageW(packet->Id,0,&response);
+}
+void CertifyInventory(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
+    std::string response;
+    try{
+        if(!configuration.placementPilotEnabled||!journal)throw std::runtime_error("Placement pilot is not enabled");
+        const auto body=packet->Body.ToString();const auto split=body.find(' ');
+        if(split==std::string::npos||body.size()>8192)throw std::runtime_error("Expected one compact audit certificate, maximum 8192 bytes");
+        std::vector<std::set<std::string>> keys;bool duplicate=false;
+        auto proof=Json::parse(body.substr(split+1),[&](int,Json::parse_event_t event,Json& value){
+            if(event==Json::parse_event_t::object_start)keys.emplace_back();
+            else if(event==Json::parse_event_t::key&&!keys.back().insert(value.get<std::string>()).second)duplicate=true;
+            else if(event==Json::parse_event_t::object_end)keys.pop_back();return true;});
+        // The native RCON transport rejects the verbose certificate envelope.
+        // A positional envelope carries exactly the same verified fields.
+        if(proof.is_array()){
+            constexpr std::array<const char*,15> fields{"format","instance","canonical_instance_path","run_id","inventory_revision","inventory_digest","ownership_scope","owned_count","verified_unowned_count","checkpoint_matches","run_scoped_checkpoint","issues_clear","parser_commit","save_sha256","report_sha256"};
+            if(proof.size()!=fields.size())throw std::runtime_error("Compact audit certificate field count mismatch");
+            auto expanded=Json::object();
+            for(std::size_t index=0;index<fields.size();++index)expanded[fields[index]]=proof[index];
+            proof=std::move(expanded);
+        }
+        if(duplicate||proof.at("format")!="arkland-inventory-certificate-v1"||
+           proof.at("ownership_scope")!="player_ownership_and_verified_unowned_v1"||
+           proof.at("instance")!=configuration.Identity().displayId||
+           proof.at("canonical_instance_path")!=configuration.Identity().canonicalInstancePath||
+           proof.at("run_id")!=journal->RunId()||!proof.at("inventory_revision").is_number_unsigned()||proof.at("inventory_revision").get<std::uint64_t>()>inventory.Revision()||
+           proof.at("inventory_digest")!=InventoryDigest()||proof.at("owned_count")!=inventory.Records().size()||
+           proof.at("checkpoint_matches")!=true||proof.at("run_scoped_checkpoint")!=true||proof.at("issues_clear")!=true||
+           proof.at("parser_commit")!="1d9a3e2b1a8052fdfc187174edfc920ca53216f3")throw std::runtime_error("Audit certificate scope or digest mismatch");
+        for(const auto* key:{"save_sha256","report_sha256"})if(!std::regex_match(proof.at(key).get<std::string>(),std::regex("[0-9a-f]{64}")))throw std::runtime_error("Audit source digest is invalid");
+        if(!ReconciliationStatus().at("live_checkpoint_consistent").get<bool>())throw std::runtime_error("Live census is not reconciled");
+        std::string reason;if(!ValidateQuotaRegistry(inventory.Records(),nullptr,reason))throw std::runtime_error(reason);
+        auto event=proof;event["type"]="inventory_certified";
+        if(!journal->Event(std::move(event)))throw std::runtime_error("Journal unavailable");
+        certificate=std::move(proof);dirty=true;
+        response="Inventory certified for this run/revision. General enforcement remains off; quota pilot may now be prepared.";
+    }catch(const std::exception& error){response=std::string("Inventory certification refused: ")+error.what();}
+    FString text(ArkApi::Tools::Utf8Decode(response).c_str());connection->SendMessageW(packet->Id,0,&text);
 }
 }
 void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,LimitEngine& engine){
@@ -339,26 +523,114 @@ void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,
     ArkApi::GetCommands().AddOnTickCallback("StructureLimitsLiveInventory",&Tick);
     ArkApi::GetCommands().AddChatCommand(L"/limites",&ShowLimits);
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Status",&RconStatus);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Certify",&CertifyInventory);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Reload",&RconReload);
+    reloadState={{"state","idle"},{"request_id",0}};reloadSequence=0;
     scanning=false;scans=0;nextScan={};nextPublish={};dirty=true;lastCompletedScan=nullptr;
     currentStructureScan.clear();lastStructureScan.clear();stableStructureScans=0;
-    classEvidence.clear();classCatalogOverflow=false;scanExcluded.clear();lastExcluded.clear();exclusionOverflow=false;
-    Log::GetLog()->info("StructureLimits 0.9.4-dev: run-scoped census reconciliation and actor provenance; cap enforcement=false");
+    certificate=nullptr;
+    playerPlacedWithoutOwner.clear();
+    watchedActors.clear();actorWatchOverflow=false;
+    classEvidence.clear();observedStructureNames.clear();classCatalogOverflow=false;residentTypeCatalogComplete=false;scanExcluded.clear();lastExcluded.clear();exclusionOverflow=false;
+    Log::GetLog()->info("StructureLimits 0.9.10-dev: certified inventory and scoped primary/extra quota pilots; extras not yet homologated; general enforcement=false");
 }
 void StopLiveInventory(){
-    acceptingEvents=false;
+    acceptingEvents=false;certificate=nullptr;
     StopPlacementRuntime();
     ownerDirectory.reset();
     if(installed){ArkApi::GetCommands().RemoveOnTickCallback("StructureLimitsLiveInventory");
-        ArkApi::GetCommands().RemoveChatCommand(L"/limites");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Status");installed=false;}
+        ArkApi::GetCommands().RemoveChatCommand(L"/limites");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Status");
+        ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Certify");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Reload");installed=false;}
+    if(reloadFuture.valid())reloadFuture.wait();reloadCandidate.reset();
     if(journal)journal->State(Status(false,true));
-    journal.reset();inventory=ObservedInventory();scanIds.clear();teamTribes.clear();playerSteam.clear();classEvidence.clear();collectionSizes.clear();scanExcluded.clear();lastExcluded.clear();
+    journal.reset();inventory=ObservedInventory();scanIds.clear();teamTribes.clear();playerSteam.clear();classEvidence.clear();collectionSizes.clear();scanExcluded.clear();lastExcluded.clear();watchedActors.clear();
 }
 void SuspendLiveInventory(){
-    acceptingEvents=false;SuspendPlacementRuntime("world_cleanup");
+    acceptingEvents=false;certificate=nullptr;SuspendPlacementRuntime("world_cleanup");
     if(journal)journal->State(Status(false,true));
+}
+std::optional<ObservedStructure> CaptureQuotaStructure(APrimalStructure* structure){RefreshOwners();return Capture(structure);}
+std::string ObservedPlacementItemBlueprint(const std::string& actorBlueprint){
+    for(auto& [name,weak]:watchedActors)if(auto* actor=weak.Get()){
+        if(actor->IsPendingKillPending())continue;
+        const auto* type=Classify(actor);if(!type||type->blueprint!=actorBlueprint)continue;
+        if(auto* item=actor->ConsumesPrimalItemField().uClass){FString full;item->GetFullName(&full,nullptr);return NormalizeBlueprintKey(Text(full));}
+    }
+    return {};
+}
+void ObserveLiveSpawn(APrimalStructure* structure){
+    if(!journal||!acceptingEvents||!Ready())return;
+    WatchActor(structure);
+}
+bool ValidateQuotaRegistry(const std::map<std::string,ObservedStructure>& expected,APrimalStructure* pendingPreview,std::string& reason,Json* statistics){
+    const auto started=std::chrono::steady_clock::now();
+    reason.clear();std::size_t owned=0,neutral=0,visited=0;std::set<std::string> seen;
+    auto fail=[&](const std::string& why){reason=why;if(statistics)*statistics={{"valid",false},{"reason",why},{"source","weak_actor_lifecycle"},{"visited",visited},{"owned",owned},{"unowned",neutral},
+        {"elapsed_us",std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()}};return false;};
+    if(!runtimeHealthy||!acceptingEvents||!Ready()||!journal||!journal->Healthy())return fail("quota_registry_runtime_unavailable");
+    if(actorWatchOverflow)return fail("quota_registry_watch_capacity");
+    RefreshOwners();
+    const auto deadline=started+std::chrono::milliseconds(5);
+    for(auto iterator=watchedActors.begin();iterator!=watchedActors.end();){
+        ++visited;if(std::chrono::steady_clock::now()>deadline)return fail("quota_registry_time_budget");
+        auto* structure=iterator->second.Get();
+        if(!structure){iterator=watchedActors.erase(iterator);continue;}
+        const auto& watchedName=iterator->first;
+        ++iterator;
+        const auto id=std::to_string(structure->StructureIDField());
+        if(structure==pendingPreview&&!expected.count(id))continue;
+        if(structure->bIsPreviewStructure().Get()||structure->IsPendingKillPending()||(supplyClass&&structure->IsA(supplyClass))||DeathCache(structure))continue;
+        if(!structure->TargetingTeamField()&&!structure->OwningPlayerIDField()){
+            if(!structure->OwnerNameField().IsEmpty()||!structure->OwningPlayerNameField().IsEmpty()||structure->bIsPlacingPlayerStructure().Get()||
+               PlayerReference(structure->OwnerField())||PlayerReference(structure->InstigatorField())||
+               (!playerPlacedWithoutOwner.empty()&&playerPlacedWithoutOwner.count(ActorName(structure))))return fail("quota_registry_unresolved_unowned_actor");
+            ++neutral;continue;
+        }
+        const auto found=expected.find(id);
+        if(found==expected.end())return fail("quota_registry_untracked_owned_actor");
+        if(!seen.insert(id).second)return fail("quota_registry_identity_conflict");
+        const auto& old=found->second;const auto* type=Classify(structure);
+        if(!type||type->blueprint!=old.blueprint||watchedName!=old.actorFullName||
+           structure->TargetingTeamField()!=old.targetingTeam||structure->OwningPlayerIDField()!=old.playerId)return fail("quota_registry_owner_or_identity_changed");
+        if(!old.tribeId.empty()){
+            const auto owner=teamTribes.find(old.targetingTeam);
+            if(owner==teamTribes.end()||owner->second!=old.tribeId)return fail("quota_registry_tribe_unresolved");
+        }else{
+            const auto owner=playerSteam.find(old.playerId),team=playerSteam.end();
+            if(owner==team||owner->second!=old.steamId||!playerTeams.count(old.playerId)||playerTeams.at(old.playerId)!=old.targetingTeam)return fail("quota_registry_solo_unresolved");
+        }
+        ++owned;
+    }
+    if(owned!=expected.size())return fail("quota_registry_missing_owned_actor");
+    if(statistics)*statistics={{"valid",true},{"source","weak_actor_lifecycle"},{"visited",visited},{"owned",owned},{"unowned",neutral},
+        {"elapsed_us",std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()}};
+    return true;
+}
+bool BuildCertifiedQuotaSnapshot(WorldSnapshot& snapshot,std::map<std::string,ObservedStructure>& records,std::string& reason){
+    if(certificate.is_null()||certificate.value("inventory_digest",std::string())!=InventoryDigest()){
+        reason="A current independent audit certificate is required";return false;}
+    if(!ReconciliationStatus().at("live_checkpoint_consistent").get<bool>()||!ValidateQuotaRegistry(inventory.Records(),nullptr,reason)){
+        if(reason.empty())reason="Live inventory is no longer reconciled";return false;}
+    snapshot={};snapshot.map=configuration.Identity();snapshot.complete=true;snapshot.validated=true;
+    // The caller separately proves the hook for the exact pilot blueprint.
+    snapshot.placementHookValidated=false;records=inventory.Records();
+    for(const auto& [id,r]:records){
+        Owner owner=r.tribeId.empty()?Owner::ForPlayer({},r.steamId):Owner{"tribe:"+r.tribeId,r.tribeId,r.steamId};
+        if(owner.key.empty()){reason="Certified structure owner unavailable";return false;}
+        snapshot.structures.push_back({id,std::move(owner),r.blueprint});
+    }
+    return true;
 }
 void ObserveCompletedPlacement(APrimalStructure* structure,APlayerController* player){
     if(!journal||!acceptingEvents||!Ready())return;
+    WatchActor(structure);
+    if(structure&&player&&player->IsA(AShooterPlayerController::GetPrivateStaticClass())&&
+       !structure->TargetingTeamField()&&!structure->OwningPlayerIDField()){
+        playerPlacedWithoutOwner.insert(ActorName(structure));
+        SuspendPlacementRuntime("player_structure_without_owner");
+        journal->Event({{"type","player_structure_without_owner"},{"instance",configuration.Identity().displayId}});
+        dirty=true;return;
+    }
     RefreshOwners();auto value=Capture(structure);if(!value)return;value->placementConfirmed=true;value->observedSources=8;
     const auto prior=inventory.Records().find(value->id);
     const bool alreadyConfirmed=prior!=inventory.Records().end()&&prior->second.placementConfirmed;
@@ -374,6 +646,8 @@ void ObserveCompletedPlacement(APrimalStructure* structure,APlayerController* pl
 }
 void ObserveLiveDestruction(APrimalStructure* structure){
     if(!journal||!acceptingEvents||!Ready())return;
+    if(structure)watchedActors.erase(ActorName(structure));
+    if(structure&&!playerPlacedWithoutOwner.empty())playerPlacedWithoutOwner.erase(ActorName(structure));
     auto value=Capture(structure,true);if(!value)return;
     const auto existing=inventory.Records().find(value->id);
     if(existing!=inventory.Records().end()&&existing->second.blueprint!=value->blueprint)return;

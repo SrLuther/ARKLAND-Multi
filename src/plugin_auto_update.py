@@ -25,6 +25,8 @@ def _bundled_files_by_plugin() -> dict[str, Callable[[], dict[str, Path]]]:
         bundled_customshop_files,
         bundled_engramlevel_files,
         bundled_fazendarecursos_files,
+        bundled_chatarkland_files,
+        bundled_structurelimits_files,
     )
 
     return {
@@ -34,6 +36,8 @@ def _bundled_files_by_plugin() -> dict[str, Callable[[], dict[str, Path]]]:
         "ArkEventHunt": bundled_arkeventhunt_files,
         "EngramLevel": bundled_engramlevel_files,
         "FazendaRecursos": bundled_fazendarecursos_files,
+        "ChatArkland": bundled_chatarkland_files,
+        "StructureLimits": bundled_structurelimits_files,
     }
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+import struct
 
 PARSER_COMMIT = "1d9a3e2b1a8052fdfc187174edfc920ca53216f3"
 
@@ -30,10 +31,25 @@ def coordinates(value):
     return result
 
 
+def inventory_digest(live):
+    identities = []
+    for row in sorted(live["structures"], key=lambda item: item["structure_id"]):
+        position = row.get("position", {})
+        identities.append([row["structure_id"], row["blueprint"], u32(row["targeting_team"]),
+            u32(row["player_data_id"]), row.get("tribe_id", ""), row.get("steam_id", ""),
+            row["actor_name"], row["coordinates_available"],
+            *(struct.pack(">d", float(position.get(key, 0))).hex() for key in ("x", "y", "z"))])
+    return hashlib.sha256(json.dumps(identities, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
 def compare(saved, live, *, parse_errors=(), tolerance=0.05):
     """Pure comparison, retaining ambiguous identities instead of guessing a winner."""
     if not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError("Invalid position tolerance")
+    saved = list(saved)
+    relevant_classes = {class_key(row["class_name"]) for row in saved}
+    relevant_classes.update(class_key(row["blueprint"]) for row in live.get("structures", ()))
+    unused_catalog_collisions = []
     catalog = defaultdict(list)
     for row in live.get("class_catalog", ()):
         catalog[class_key(row["class_name"])].append(row)
@@ -44,7 +60,10 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
         decisions = {(r["is_structure"], r["is_supply_crate"]) for r in rows}
         countable = any(structure and not crate for structure, crate in decisions)
         if len(decisions) != 1 or (countable and len({r["blueprint"] for r in rows}) != 1):
-            issues["class_collisions"].append(key)
+            # Resident CDOs can include unused variants from other expansions.
+            # Preserve the ambiguity in diagnostics; it blocks certification
+            # whenever that short name occurs in the save or owned ledger.
+            (issues["class_collisions"] if key in relevant_classes else unused_catalog_collisions).append(key)
     excluded_index = defaultdict(list)
     for row in live.get("excluded_structure_actors", ()):
         excluded_index[(class_key(row["class_name"]), row["actor_name"])].append(row)
@@ -71,6 +90,7 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
     confirmed_map_actors = 0
     excluded_identity_actors = 0
     confirmed_death_caches = 0
+    verified_unowned = []
     for identity, rows in candidates.items():
         signatures = {(u32(r["targeting_team"]), u32(r["player_data_id"]), coordinates(r["xyz"])) for r in rows}
         if len(signatures) != 1:
@@ -99,6 +119,18 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
                 confirmed_death_caches += 1
             elif row["from_data_file"] and owner == (0, 0):
                 confirmed_map_actors += 1
+            elif (owner == (0, 0) and evidence.get("is_placing_player_structure") is False
+                    and evidence.get("owner_name") == "" and evidence.get("owning_player_name") == ""
+                    and evidence.get("has_player_owner_reference") is False and evidence.get("player_placement_observed") is False
+                    and not row.get("owner_name", "") and not row.get("owning_player_name", "")
+                    and live.get("ownership_scope") == "player_ownership_and_verified_unowned_v1"):
+                # Known absence of a quota owner is distinct from an unresolved
+                # player identity. Retain every actor as evidence, never infer its
+                # origin or blacklist its class. Native registry guards recheck
+                # ownership before every quota decision.
+                verified_unowned.append({"actor": row["names"][0], "blueprint": evidence["blueprint"],
+                    "structure_id": evidence["structure_id"], "xyz": row["xyz"],
+                    "ownership": "verified_none", "counted_for_player_quota": False})
             else:
                 issues["unresolved_actor_classification"].append({"class": identity[0], "actor": row["names"][0],
                     "reason": evidence["reason"], "structure_id": evidence["structure_id"],
@@ -108,7 +140,7 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
                         "blueprint", "environment_structure", "is_placing_player_structure", "consumed_item_blueprint",
                         "loaded_from_save", "net_startup", "owner_name", "owner_actor_blueprint",
                         "instigator_blueprint", "original_creation_time", "item_structure_blueprint",
-                        "matches_item_structure") if key in evidence}})
+                        "matches_item_structure", "has_player_owner_reference", "player_placement_observed") if key in evidence}})
             continue
         unique.append(row)
     saved_index, live_index = defaultdict(list), defaultdict(list)
@@ -145,7 +177,10 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
     if live.get("class_catalog_overflow") or live.get("excluded_identity_overflow") or live.get("identity_conflicts"):
         health.append("catalog_or_identity_conflict")
     last_scan = live.get("last_completed_scan") or {}
-    if not last_scan or last_scan.get("duplicate_ids") or last_scan.get("collection_mutations"):
+    lifecycle_registry = (live.get("ownership_scope") == "player_ownership_and_verified_unowned_v1"
+        and (live.get("quota_registry") or {}).get("source") == "weak_actor_lifecycle"
+        and (live.get("quota_registry") or {}).get("valid") is True)
+    if not last_scan or last_scan.get("duplicate_ids") or (last_scan.get("collection_mutations") and not lifecycle_registry):
         health.append("completed_scan_not_stable")
     if last_scan.get("unique_structures") != len(live["structures"]):
         health.append("scan_and_ledger_disagree")
@@ -163,6 +198,11 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
                 raise ValueError("Invalid inventory revision")
             if live.get("journal_state_revision_match") is not True or type(live.get("journal_applied_revision")) is not int or live["journal_applied_revision"] != revision:
                 raise ValueError("Journal contains records from a different revision")
+            if live.get("ownership_scope") == "player_ownership_and_verified_unowned_v1":
+                if live.get("inventory_digest") != inventory_digest(live):
+                    raise ValueError("Native inventory identity digest mismatch")
+                if (live.get("quota_registry") or {}).get("valid") is not True:
+                    raise ValueError("Native ownership registry does not cover the census")
             if not isinstance(reconciliation, dict) or reconciliation.get("live_checkpoint_consistent") is not True:
                 raise ValueError("Census not reconciled")
             if reconciliation.get("scan_matches_ledger") is not True or any(
@@ -188,14 +228,19 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
     return {"format": "arkland-structure-save-audit-v1", "checkpoint_matches": not parse_errors and not any(issues.values()),
         "tracked_structures_match": tracked_matches,
         "run_id": run_id, "inventory_revision": live.get("inventory_revision"),
+        "inventory_digest": live.get("inventory_digest"), "ownership_scope": live.get("ownership_scope"),
         "run_scoped_checkpoint": scoped_checkpoint, "activation_blockers": blockers,
+        "actor_collection_mutations": last_scan.get("collection_mutations"),
+        "coverage_method": "save_comparison_and_lifecycle_actor_registry" if lifecycle_registry else "resident_scan_only",
         "unresolved_actor_groups": dict(sorted(unresolved_groups.items())),
         "complete_inventory": False, "enforcement": False, "saved_actor_records": len(saved),
         "save_structure_records": sum(len(rows) for rows in candidates.values()), "save_unique_structures": len(unique),
         "duplicate_save_records_collapsed": duplicate_records, "live_structures": len(live["structures"]),
+        "unused_class_catalog_collisions": unused_catalog_collisions,
         "matched": matched, "classified_non_countable_actor_records": excluded,
         "confirmed_static_map_actors": confirmed_map_actors, "excluded_identity_actors_compared": excluded_identity_actors,
         "confirmed_generated_death_caches": confirmed_death_caches,
+        "verified_unowned_actor_count": len(verified_unowned), "verified_unowned_actors": verified_unowned,
         "maximum_xyz_delta": maximum_delta, "parser_error_count": len(parse_errors),
         "issues": issues, "limitation": "One checkpoint comparison; not proof of every lifecycle, mod or pre-consumption veto."}
 
@@ -211,10 +256,44 @@ def read_saved_actors(save):
             "from_data_file": obj.from_data_file, "data_file_index": obj.data_file_index,
             "targeting_team": obj.get_property_value("TargetingTeam"),
             "player_data_id": obj.get_property_value("OwningPlayerID"),
+            "owner_name": obj.get_property_value("OwnerName") or "",
+            "owning_player_name": obj.get_property_value("OwningPlayerName") or "",
             "xyz": [obj.location.x, obj.location.y, obj.location.z]})
         if getattr(obj, "_lazy_source", None) is not None:
             obj.evict_properties()
     return actors
+
+
+def same_process_non_structure_evidence(live, prior_path, continuity_path, live_path):
+    """Reuse only SDK type facts, never actor identities or ownership, across a DLL reload."""
+    prior = json.loads(prior_path.read_text(encoding="utf-8-sig"))
+    proof = json.loads(continuity_path.read_text(encoding="utf-8-sig"))
+    hashes = {"prior_sha256": hashlib.sha256(prior_path.read_bytes()).hexdigest(),
+              "current_sha256": hashlib.sha256(live_path.read_bytes()).hexdigest()}
+    if (proof.get("format") != "arkland-same-process-class-evidence-v1" or
+            any(proof.get(k, "").lower() != v for k, v in hashes.items()) or
+            proof.get("prior_run_id") != prior.get("run_id") or
+            proof.get("current_run_id") != live.get("run_id") or
+            prior.get("instance") != live.get("instance") or
+            ntpath.normcase(prior.get("canonical_instance_path", "")) != ntpath.normcase(live["canonical_instance_path"]) or
+            not proof.get("before_processes") or proof["before_processes"] != proof.get("after_processes")):
+        raise ValueError("Class evidence lacks verified same-process reload continuity")
+    # IsA facts about an exact class are immutable during this process. Do not
+    # import historical structures, owners, totals, certificates, or exclusions.
+    current = {row["blueprint"]: row for row in live["class_catalog"]}
+    added = []
+    for row in prior.get("class_catalog", ()):
+        if row.get("is_structure") is not False or row.get("is_supply_crate") is not False:
+            continue
+        if row["blueprint"] in current:
+            if current[row["blueprint"]] != row:
+                raise ValueError("SDK class evidence conflicts across the reload")
+            continue
+        current[row["blueprint"]] = row
+        added.append(row)
+    return {**live, "class_catalog": list(current.values())}, {
+        **hashes, "continuity_sha256": hashlib.sha256(continuity_path.read_bytes()).hexdigest(),
+        "source_run_id": prior["run_id"], "reused_non_structure_classes": added}
 
 
 def main(argv=None):
@@ -225,9 +304,15 @@ def main(argv=None):
     parser.add_argument("--expected-instance", required=True)
     parser.add_argument("--parser-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--certificate-output", type=Path, help="Optional compact certificate for authenticated RCON submission; never activates enforcement")
+    parser.add_argument("--prior-class-evidence", type=Path)
+    parser.add_argument("--reload-continuity", type=Path)
     args = parser.parse_args(argv)
     if args.output.resolve() in {args.save.resolve(), args.live.resolve(), args.manifest.resolve()}:
         raise ValueError("Output must not replace an input")
+    if args.certificate_output and (args.certificate_output.exists() or args.certificate_output.resolve() in {
+            args.save.resolve(), args.live.resolve(), args.manifest.resolve(), args.output.resolve()}):
+        raise ValueError("Certificate output must be new and distinct from all inputs/report")
     commit = subprocess.run(["git", "-C", str(args.parser_root), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     if commit != PARSER_COMMIT:
         raise ValueError("Parser revision does not match the reviewed pinned revision")
@@ -258,7 +343,15 @@ def main(argv=None):
     save = WorldSave.load(args.save, lazy_properties=True)
     if save.is_asa or save.version not in range(5, 13):
         raise ValueError("Audit supports ASE only")
-    result = compare(read_saved_actors(save), live, parse_errors=save.parse_errors)
+    classification_live, classification_provenance = live, None
+    if bool(args.prior_class_evidence) != bool(args.reload_continuity):
+        raise ValueError("Prior class evidence and reload continuity must be supplied together")
+    if args.prior_class_evidence:
+        classification_live, classification_provenance = same_process_non_structure_evidence(
+            live, args.prior_class_evidence, args.reload_continuity, args.live)
+    result = compare(read_saved_actors(save), classification_live, parse_errors=save.parse_errors)
+    if classification_provenance:
+        result["same_process_classification_provenance"] = classification_provenance
     with args.save.open("rb") as handle:
         if hashlib.file_digest(handle, "sha256").hexdigest() != digest:
             raise ValueError("Save copy changed while parsing")
@@ -266,7 +359,19 @@ def main(argv=None):
         "save_object_count": save.object_count, "parser_commit": commit,
         "save_modified_utc": manifest["save_modified_utc"], "runtime_updated_at_unix": live["updated_at_unix"]})
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: value for key, value in result.items() if key != "issues"}, ensure_ascii=False))
+    if args.certificate_output:
+        if not result["checkpoint_matches"] or not result["run_scoped_checkpoint"] or result["activation_blockers"] or live.get("ownership_scope") != "player_ownership_and_verified_unowned_v1":
+            raise ValueError("Checkpoint is not eligible for an inventory certificate; report retains the blockers")
+        report_hash = hashlib.sha256(args.output.read_bytes()).hexdigest()
+        certificate = {"format": "arkland-inventory-certificate-v1", "instance": args.expected_instance,
+            "canonical_instance_path": live["canonical_instance_path"], "run_id": live["run_id"],
+            "inventory_revision": live["inventory_revision"], "inventory_digest": inventory_digest(live),
+            "ownership_scope": live["ownership_scope"], "owned_count": len(live["structures"]),
+            "verified_unowned_count": len(result["verified_unowned_actors"]),
+            "checkpoint_matches": True, "run_scoped_checkpoint": True, "issues_clear": True,
+            "parser_commit": commit, "save_sha256": digest, "report_sha256": report_hash}
+        args.certificate_output.write_text(json.dumps(certificate, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(json.dumps({key: value for key, value in result.items() if key not in {"issues", "verified_unowned_actors"}}, ensure_ascii=False))
     print(json.dumps({key: len(value) for key, value in result["issues"].items()}))
     return 0 if result["checkpoint_matches"] else 2
 

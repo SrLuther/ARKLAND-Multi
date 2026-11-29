@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate de release: plugins com código alterado exigem bump + CHANGELOG.
 
-Para cada plugin oficial registrado, incluindo FazendaRecursos:
+Para cada plugin registrado, incluindo ChatArkland e StructureLimits experimental:
   1. plugin_version.txt, PluginInfo.json (VersionLabel) e plugin_version.h
      têm de estar alinhados.
   2. CHANGELOG.md tem de existir com secção ``## [X.Y.Z]`` da versão actual.
@@ -34,7 +34,7 @@ from src.plugin_versions import (  # noqa: E402
     read_plugin_info_version,
 )
 
-_SEMVER_HEADER = re.compile(r"^##\s*\[(\d+\.\d+\.\d+)\]", re.MULTILINE)
+_SEMVER_HEADER = re.compile(r"^##\s*\[(\d+\.\d+\.\d+(?:-dev)?)\]", re.MULTILINE)
 _VERSION_DEFINE = re.compile(
     r'#\s*define\s+ARKLAND_PLUGIN_VERSION\s+"([^"]+)"'
 )
@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "OK: gate de versão dos plugins "
-            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos)"
+            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + ChatArkland + StructureLimits)"
         )
     return 1 if errors else 0
 

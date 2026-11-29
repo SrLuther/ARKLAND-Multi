@@ -28,10 +28,15 @@
 
 .EXAMPLE
     .\_release.ps1 -Version "1.2.2"
+
+.EXAMPLE
+    .\_release.ps1 -Version "1.12.43" -PrepareOnly
+    Prepara metadados, changelog, executaveis e instalador sem commit/push/publicacao.
 #>
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Version
+    [string]$Version,
+    [switch]$PrepareOnly
 )
 
 Set-StrictMode -Version Latest
@@ -177,13 +182,19 @@ $pluginBuildPaths = [ordered]@{
     CustomShop = "plugin/CustomShop/src"
     CustomDinoDeliver = "plugin/CustomDinoDeliver/src"
     ArkPlayer = "plugin/ArkPlayer/src"
+    ArkEventHunt = "plugin/ArkEventHunt/src"
+    EngramLevel = "plugin/EngramLevel/src"
     FazendaRecursos = "plugin/FazendaRecursos/src"
+    ChatArkland = "plugin/ChatArkland/src"
+    StructureLimits = "plugin/StructureLimits/src"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
     $sourceRoot = $pluginBuildPaths[$pluginName]
-    $changed = @(& git diff --name-only HEAD -- $sourceRoot 2>$null)
-    $changed += @(& git ls-files --others --exclude-standard -- $sourceRoot 2>$null)
+    $changed = @(cmd.exe /d /c "git diff --name-only HEAD -- $sourceRoot 2>nul")
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes de $pluginName" }
+    $changed += @(cmd.exe /d /c "git ls-files --others --exclude-standard -- $sourceRoot 2>nul")
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes novas de $pluginName" }
     if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' }) {
         $pluginsToBuild.Add($pluginName)
     }
@@ -193,6 +204,7 @@ $env:BUILD_PLUGIN_LIST = if ($pluginsToBuild.Count) { $pluginsToBuild -join "," 
 Write-Host "      Plugins recompilados nesta versao: $($env:BUILD_PLUGIN_LIST)"
 # 2>&1 faz o merge de stderr→stdout no nível do cmd, evitando NativeCommandError
 # quando $ErrorActionPreference = Stop e o script está num pipeline (Tee-Object).
+$buildStartedAtUtc = [DateTime]::UtcNow
 cmd /c "build.bat 2>&1"
 $buildExit = $LASTEXITCODE
 if ($null -eq $oldBuildPluginList) { Remove-Item Env:BUILD_PLUGIN_LIST -ErrorAction SilentlyContinue } else { $env:BUILD_PLUGIN_LIST = $oldBuildPluginList }
@@ -201,6 +213,9 @@ if ($buildExit -ne 0) { Write-Fail "build.bat falhou (exit $buildExit)" }
 
 $installer = Join-Path $root "installer\ARKLAND-Multi-Setup-v$Version.exe"
 if (-not (Test-Path $installer)) { Write-Fail "Installer nao encontrado apos build: $installer" }
+if ((Get-Item -LiteralPath $installer).LastWriteTimeUtc -lt $buildStartedAtUtc) {
+    Write-Fail "O instalador nao foi gerado nesta compilacao; nao reutilize um arquivo antigo."
+}
 Write-Ok "Installer: $installer  ($([Math]::Round((Get-Item $installer).Length/1MB,1)) MB)"
 
 # Gate duro: limites ampliados para novas dependencias/modelos, mantendo margem contra
@@ -218,6 +233,14 @@ if ($installerMb -gt 200) {
     Write-Fail "Installer com $installerMb MB (>200 MB). Possivel inclusao excessiva de dependencias/assets - NAO publicar. Corrija ARKLAND-WebStore.spec e rebuild."
 }
 Write-Ok "Size gate OK ($installerMb MB <= 200 MB)"
+
+if ($PrepareOnly) {
+    & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao preparar CHANGELOG.md" }
+    Write-Ok "v$Version preparada: $installer"
+    Write-Host "Metadados e instalador prontos. Nenhum commit, push ou publicacao executado." -ForegroundColor Cyan
+    exit 0
+}
 
 # ── 7) Git commit + push ──────────────────────────────────────────────────────
 Write-Step 4 7 "Commitando alteracoes..."
@@ -349,7 +372,20 @@ $releaseNewFiles = @(
     "plugin/StructureLimits/src/StructureLimitsConfig.h",
     "plugin/StructureLimits/src/StructureLimitsCore.cpp",
     "plugin/StructureLimits/src/StructureLimitsCore.h",
-    "plugin/StructureLimits/tests/core_tests.cpp"
+    "plugin/StructureLimits/tests/core_tests.cpp",
+    "plugin/StructureLimits/build_cl.bat",
+    "plugin/StructureLimits/src/plugin_version.h",
+    "plugin/StructureLimits/tools/rcon_admin.ps1",
+    "plugin/arkshop_web/structure_limits_control.py",
+    "plugin/arkshop_web/static/structure-limits-ui.js",
+    "plugin/arkshop_web/static/structure-limits.css",
+    "plugin/arkshop_web/vendor",
+    "plugin/ChatArkland/src/plugin_version.h",
+    "src/ui/server_start_menu.py",
+    "docs/GUIA_RECARGA_PLUGINS_SEM_REINICIAR_MAPA.md",
+    "docs/RELEASE_1.12.43.md",
+    ".github/instructions/chat-arkland.instructions.md",
+    ".github/instructions/server-lifecycle.instructions.md"
 )
 # Capture Git's CRLF warnings through cmd, as above. PowerShell 7 can surface
 # native stderr as NativeCommandError even when git add succeeds.

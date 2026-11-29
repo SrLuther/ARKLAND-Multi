@@ -157,7 +157,6 @@ def save_global_config_tek(app) -> None:
         if getattr(cfg.db_backup, "use_shared_backup_location", False):
             ensure_backup_destination(shared_db_backup_dir(selected_backup_dir))
     except OSError as exc:
-        from tkinter import messagebox
         messagebox.showerror(
             "Destino de backup indisponível",
             f"Não foi possível gravar no disco/pasta selecionado.\n\n{exc}",

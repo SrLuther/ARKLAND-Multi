@@ -24,7 +24,7 @@ def test_old_saved_default_is_migrated_once_and_can_then_be_disabled(
     config_dir.mkdir()
     config_path = config_dir / "config.json"
     config_path.write_text(
-        json.dumps({"startup_with_windows": False, "remote_agent_token": "test-token"}),
+        json.dumps({"startup_with_windows": False, "remote_agent_token": "test-token", "backup_policy_version": 1}),
         encoding="utf-8",
     )
     monkeypatch.setenv("APPDATA", str(tmp_path))

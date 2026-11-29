@@ -20,10 +20,10 @@ def get_chat_service():
 def register_chat_arkland_routes(app, *, db_ready, session_factory, engine_getter, load_servers,
                                admin_required, api_key_required, actor_getter, license_provider,
                                license_catalog, discord_identity, load_settings, limiter=None,
-                               bootstrap_key=lambda: "", public_url=lambda: "https://arkland.com.br"):
+                               bootstrap_key=lambda: "", public_url=lambda: "https://arkland.com.br", license_listing_provider=None):
     global _SERVICE
     service = ChatArklandService(session_factory, engine_getter, load_servers,
-        license_provider=license_provider, license_catalog=license_catalog, discord_identity=discord_identity)
+        license_provider=license_provider, license_catalog=license_catalog, discord_identity=discord_identity, license_listing_provider=license_listing_provider)
     _SERVICE = service
     limit = limiter.limit if limiter else (lambda *a, **kw: lambda fn: fn)
 

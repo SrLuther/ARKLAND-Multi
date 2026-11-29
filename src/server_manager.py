@@ -1000,7 +1000,7 @@ class ServerManager:
 
     # ── Controle de servidores ────────────────────────────────────────────────
 
-    def start_server(self, server_id: str) -> bool:
+    def start_server(self, server_id: str, *, hide_console: bool = False) -> bool:
         """Inicia o servidor. Retorna False se já rodando ou erro."""
         inst = self._instances.get(server_id)
         if not inst:
@@ -1024,7 +1024,7 @@ class ServerManager:
 
         thread = threading.Thread(
             target=self._start_worker,
-            args=(server_id, str(exe_path)),
+            args=(server_id, str(exe_path), hide_console),
             daemon=True,
             name=f"ARKServer-{cfg.name}",
         )
@@ -1067,7 +1067,7 @@ class ServerManager:
 
     # ── Workers internos ──────────────────────────────────────────────────────
 
-    def _start_worker(self, server_id: str, exe_path: str) -> None:
+    def _start_worker(self, server_id: str, exe_path: str, hide_console: bool = False) -> None:
         inst = self._instances.get(server_id)
         if not inst:
             return
@@ -1190,6 +1190,10 @@ class ServerManager:
         try:
             proc: Any = None
             _startfile_called = False  # flag: startfile foi invocado com sucesso
+            if hide_console and _PSUTIL_OK:
+                existing = _find_server_process(cfg.install_dir, datetime(2000, 1, 1), timeout=2.0)
+                if existing is not None:
+                    proc = _PsutilProcessWrapper(existing)
 
             # ── Tentativa 8: os.startfile() = ShellExecute (igual ao ASM) ────
             # ASM usa UseShellExecute=true; os.startfile() é o equivalente em
@@ -1198,7 +1202,7 @@ class ServerManager:
             # startfile para evitar que o shim DetectorsAppHealth seja propagado
             # para o servidor (veja bloco abaixo). Após o start, usamos psutil
             # para rastrear o processo filho.
-            if _run_server_cmd_path is not None and _PSUTIL_OK:
+            if proc is None and not hide_console and _run_server_cmd_path is not None and _PSUTIL_OK:
                 try:
                     # ── Verificar instância já em execução antes de lançar ───
                     # Evita dupla instância quando um servidor manual ainda está ativo.
@@ -1260,11 +1264,17 @@ class ServerManager:
             # ── Fallback: Popen direto com CREATE_BREAKAWAY_FROM_JOB ──────────
             # Só usa Popen se o startfile NÃO foi invocado (evita dupla instância).
             if proc is None and not _startfile_called:
+                startupinfo = None
+                if hide_console:
+                    startupinfo = subprocess.STARTUPINFO()
+                    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    startupinfo.wShowWindow = subprocess.SW_HIDE
                 proc = subprocess.Popen(
                     full_cmd,
                     cwd=_dbg_cwd,
                     creationflags=subprocess.CREATE_NEW_CONSOLE | _CREATE_BREAKAWAY_FROM_JOB,
                     env=_dbg_env,
+                    startupinfo=startupinfo,
                 )
                 self._emit_log(server_id, f"Servidor iniciado via Popen direto (PID {proc.pid}).", "info")
 

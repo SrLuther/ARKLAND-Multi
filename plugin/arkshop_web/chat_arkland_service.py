@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import calendar
 import json
+import logging
 import math
 import re
 import threading
@@ -23,6 +24,8 @@ from player_monitoring_routes import _ensure_schema as ensure_monitor_schema, in
 from chat_arkland_mirrors import define_mirrors, DiscordMirrorStore
 from chat_arkland_emojis import normalize_emojis
 from chat_arkland_online import online_table
+
+log = logging.getLogger(__name__)
 
 META = MetaData()
 JSON_TEXT = Text().with_variant(LONGTEXT(), "mysql")
@@ -111,11 +114,12 @@ def ensure_chat_schema(engine):
 
 class ChatArklandService:
     def __init__(self, session_factory, engine_getter, servers, *, license_provider=None,
-                 license_catalog=None, discord_identity=None, clock=None):
+                 license_catalog=None, discord_identity=None, clock=None, license_listing_provider=None):
         self.session_factory = session_factory
         self.engine_getter = engine_getter
         self.servers = servers
         self.license_provider = license_provider or (lambda db, ids: {})
+        self.license_listing_provider = license_listing_provider
         self.license_catalog = license_catalog or (lambda: [])
         self.discord_identity = discord_identity or (lambda db, user_id: None)
         self.clock = clock or datetime.utcnow
@@ -499,6 +503,12 @@ class ChatArklandService:
                 monitor_snapshot = self._sync_players(db, key, server, boot, players, config, previous)
             identities = self._ids(db, players)
             licenses = self.license_provider(db, list(players)) if players else {}
+            license_listing = {}
+            if players and self.license_listing_provider:
+                try:
+                    license_listing = self.license_listing_provider(db, list(players))
+                except Exception as error:
+                    log.warning("Chat license listing unavailable (%s)", type(error).__name__)
             for steam, actor in players.items():
                 actor["active_licenses"] = licenses.get(steam, [])
             accepted, rejected = [], []
@@ -553,7 +563,8 @@ class ChatArklandService:
             response = {"ok": True, "revision": shared["revision"], "observer": observer, "cursor": cursor,
                 "config": config if shared["revision"] != body.get("revision") else None, "accepted": accepted, "rejected": rejected,
                 "players": {steam: {"public_id": str(identity["public_id"]), "notifications": identity["notifications"],
-                            "licenses": license_cache(steam)} for steam, identity in identities.items()}, "deliveries": deliveries}
+                            "licenses": license_cache(steam), "license_listing": license_listing.get(steam, []),
+                            "license_listing_verified": steam in license_listing, "license_listing_at": int(time.time())} for steam, identity in identities.items()}, "deliveries": deliveries}
             self._cleanup(db, config)
             db.commit()
             return response

@@ -25,6 +25,7 @@ struct Configuration {
     std::uint64_t globalPrimary = 0;
     std::uint32_t extraPercentage = 25;
     std::map<std::string, std::uint64_t> specificPrimary;
+    std::map<std::string, std::string> specificNames;
 
     std::uint64_t GlobalExtra() const;
     std::uint64_t GlobalCapacity() const;
@@ -74,6 +75,7 @@ struct SpecificLimitSummary {
     std::uint64_t used = 0;
     std::uint64_t primary = 0;
     std::uint64_t remainingPrimary = 0;
+    std::string displayName;
 };
 
 struct LimitsSummary {
@@ -94,6 +96,8 @@ public:
     bool ActivateFromSnapshot(const WorldSnapshot& snapshot,
                               std::string* error = nullptr);
     void SuspendEnforcement();
+    bool ReloadConfiguration(Configuration config);
+    bool TrackObservedPlacement(const ExistingStructure& structure);
     bool IsEnforcing() const;
 
     void PutLicense(const std::string& steamId,
