@@ -26,10 +26,12 @@ struct Configuration {
     std::uint32_t extraPercentage = 25;
     std::map<std::string, std::uint64_t> specificPrimary;
     std::map<std::string, std::string> specificNames;
+    std::map<std::string, std::uint64_t> specificExtraOverrides;
 
     std::uint64_t GlobalExtra() const;
     std::uint64_t GlobalCapacity() const;
     std::uint64_t SpecificExtra(std::uint64_t primary) const;
+    std::uint64_t SpecificExtraForBlueprint(const std::string& blueprint) const;
     void Validate() const;
 };
 

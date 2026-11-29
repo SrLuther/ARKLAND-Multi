@@ -1,9 +1,16 @@
 # Changelog
 
-<!-- Gerado: 2026-11-29 00:12:09 -->
-<!-- Total de versões: 604 | Primeira: 1.12.43 -->
+<!-- Gerado: 2026-11-29 02:14:25 -->
+<!-- Total de versões: 605 | Primeira: 1.12.44 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.44] - 2026-11-29
+
+### Other
+
+- StructureLimits 0.9.11-dev: mantém o cálculo automático de LEE pelo percentual global (25% por padrão) e permite uma quantidade extra personalizada por estrutura no painel. Campo vazio usa automático, zero desativa o extra e LEG 5 com LEE 5 oferece 100% adicional com licença. Validação, arquivo nativo, recarga, fiscalização e mensagens usam a mesma regra. O LPE e os demais blueprints preservam suas configurações; estruturas existentes não são removidas ao reduzir o extra.
+- Recarga dos limites: normaliza os blueprints da mesma forma na carga inicial e na recarga, preservando contagens e licenças ao alterar o LEE. O instalador inclui a DLL e a Web Store compatíveis; aplicar a DLL nos mapas continua sendo uma operação separada. O componente permanece experimental e o LEE personalizado ainda depende de homologação em jogo.
 
 ## [1.12.43] - 2026-11-28
 

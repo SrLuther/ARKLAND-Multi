@@ -1,5 +1,11 @@
 # ARKLAND Structure Limits
 
+## Evolução — 0.9.11-dev (release 1.12.44, 29/11/2026)
+
+LEE personalizado por blueprint: o painel aceita uma quantidade inteira de vagas extras, inclusive zero. Campo vazio usa `ceil(LEG × ExtraPercentage / 100)` (25% por padrão). Exemplo: LEG 5 e LEE 5 permitem dez estruturas com licença; sem licença o teto permanece cinco. O percentual global/LPE e outras classes permanecem independentes. Salvar e recarregar preserva o modo automático ou personalizado. A DLL precisa suportar `specific_extra_override`; o instalador 1.12.44 distribui os componentes compatíveis. Publicar o instalador não instala automaticamente a DLL no 05; aplicação e teste em jogo permanecem separados.
+
+JSON por estrutura: `{"Blueprint":"/Game/.../Auto.Auto","LEG":5,"LEE":5,"Name":"AutoCrafter"}`. Remova `LEE` ou use null para voltar ao automático. Alterar LEG não recalcula um LEE personalizado; no modo automático, o valor acompanha LEG e percentual.
+
 ## Evolução atual — 0.9.10-dev (28/11/2026)
 
 Avisos automáticos de preparação não repetem a cada rearme; mensagens de recusa respeitam 2 segundos por jogador/estrutura. O veto continua sendo aplicado em todas as tentativas.

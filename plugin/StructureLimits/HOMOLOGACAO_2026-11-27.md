@@ -1,5 +1,24 @@
 # Atribuição offline — StructureLimits 0.9.2-dev
 
+## Confirmação humana — oitavo AutoCrafter — 29/11/2026
+
+### Rodada seguinte — licença vencida
+
+- Ciclo 5 → 4 → 5: administrador confirmou recolhimento, colocação permitida na vaga liberada, retorno a 5/5 e recusa seguinte preservando os 16 itens no inventário. Fecha a rodada humana de liberação/reposição da vaga do AutoCrafter com licença inativa; não amplia a evidência a outras classes ou ao limite global.
+
+- Etapa 6 → 5: novas capturas mostram LPG 231/1000, AutoCrafter 5/5, licença temporária inativa, inventário com 16 AutoCrafters e mensagem de recusa. O administrador confirmou "tudo preservado", complementando a preservação de itens nas tentativas em 6/5 e 5/5. Confirmadas remoção unitária e recusa no teto primário. A imagem única do inventário não é apresentada como medição automática antes/depois; a retenção é sustentada pela confirmação humana.
+
+- Etapa 7 → 6: administrador recolheu um AutoCrafter; captura mostra LPG 232/1000 e AutoCrafter 6/5. A captura seguinte mantém 6/5, licença inativa e mensagem de cota atingida/posicionamento recusado. Confirmadas redução unitária exibida e recusa acima do primário. A preservação do item nesta tentativa específica ainda não foi informada, nem há imagens de inventário antes/depois dessa etapa.
+
+- O administrador enviou capturas de `/limites` com AutoCrafter 7/5, licença temporária inativa e indicação de preservação das estruturas existentes; inventário com 14 AutoCrafters e mensagem de posicionamento recusado. Confirmou expressamente que não permite colocar e não consome o item. Há uma captura de inventário, portanto a igualdade antes/depois é confirmação humana, não comparação de duas imagens.
+- RCON na mesma execução `61420480-4928-4162-B169-69C1CB485EF8`, versão 0.9.10-dev: recusas passaram de 4 para 5; colocações confirmadas permaneceram em 2, nenhuma reserva pendente, runtime/journal saudáveis e fiscalização do AutoCrafter ativa. O par antigo 16/16 do piloto de retenção não é usado como quantidade desta tentativa, que mostra 14 no inventário.
+- Uma leitura de status retornou `quota_registry_time_budget` (5.011 µs), com registro de cotas inválido naquele instante. Essa ocorrência deve ser acompanhada; não foi omitida nem tratada como prova de inventário continuamente válido.
+- A leitura seguinte voltou a `quota_registry.valid=true` em 2.816 µs; recusas/colocações mantidas em 5/2, zero reservas, fiscalização ativa sem motivo de suspensão. A recuperação foi observada, sem alteração de configuração ou recarga do plugin.
+
+- O administrador confirmou nesta sessão que a tentativa de colocar o oitavo AutoCrafter foi recusada, o item permaneceu no inventário e nenhuma estrutura foi criada.
+- Essa confirmação complementa a rodada de LEG 5 + LEE 2. O horário exato da tentativa e as quantidades de itens antes/depois não foram informados; não se atribui automaticamente a essa tentativa um registro RCON anterior de retenção.
+- Próxima rodada: conferir a contagem atual e a licença, testar recusa após vencimento preservando estruturas existentes e validar remoção/liberação de vaga. Licença renovada, LPE e homologação geral permanecem pendentes.
+
 ## Retomada — inventário certificado e rodada de cota preparada (0.9.5-dev)
 
 - O impedimento real em produção era `quota_registry_time_budget`: a verificação integral encerrava aos 2 ms e mantinha o piloto inativo. Corrigido o relógio ausente na build pendente, compilado com otimização e separado o orçamento de admissão (5 ms, incluindo proprietários) da varredura incremental (2 ms/512 entradas por tick). Exceder o orçamento continua recusando prontidão; não foi removida a conferência integral.

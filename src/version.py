@@ -4,13 +4,21 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.43"
-BUILD_DATE: str = "2026-11-28"
+APP_VERSION: str = "1.12.44"
+BUILD_DATE: str = "2026-11-29"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.44",
+        "date": "2026-11-29",
+        "changes": [
+            "StructureLimits 0.9.11-dev: mantém o cálculo automático de LEE pelo percentual global (25% por padrão) e permite uma quantidade extra personalizada por estrutura no painel. Campo vazio usa automático, zero desativa o extra e LEG 5 com LEE 5 oferece 100% adicional com licença. Validação, arquivo nativo, recarga, fiscalização e mensagens usam a mesma regra. O LPE e os demais blueprints preservam suas configurações; estruturas existentes não são removidas ao reduzir o extra.",
+            "Recarga dos limites: normaliza os blueprints da mesma forma na carga inicial e na recarga, preservando contagens e licenças ao alterar o LEE. O instalador inclui a DLL e a Web Store compatíveis; aplicar a DLL nos mapas continua sendo uma operação separada. O componente permanece experimental e o LEE personalizado ainda depende de homologação em jogo.",
+        ],
+    },
     {
         "version": "1.12.43",
         "date": "2026-11-28",

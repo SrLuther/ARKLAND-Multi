@@ -19,7 +19,7 @@
 [data-myarea-panel="limits"] .sl-specific-row label{display:block;font-size:11px;color:var(--text2);min-width:0}
 [data-myarea-panel="limits"] .sl-specific-row input{width:100%;margin-top:5px;min-width:0}
 [data-myarea-panel="limits"] .sl-specific-row input{background:var(--bg,#071118);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 10px;font:inherit}
-[data-myarea-panel="limits"] .sl-specific-row output{display:block;margin-top:5px;padding:8px 0;color:var(--text);font-size:14px}
+[data-myarea-panel="limits"] .sl-specific-row small{display:block;margin-top:5px;color:var(--text2);font-size:11px;line-height:1.4}
 [data-myarea-panel="limits"] .sl-section-title{justify-content:space-between;margin-top:18px}
 [data-myarea-panel="limits"] .sl-section-title h3{margin:0}
 [data-myarea-panel="limits"] .sl-search{display:grid;grid-template-columns:2fr 1.2fr auto;gap:8px;align-items:center}

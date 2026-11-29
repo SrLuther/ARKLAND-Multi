@@ -237,7 +237,7 @@ void QuotaCommand(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
             if(globalUsed>(std::numeric_limits<std::uint64_t>::max)()-2||specificUsed==(std::numeric_limits<std::uint64_t>::max)())throw std::runtime_error("Pilot limit overflow");
             const bool extraMode=mode=="global-extra"||mode=="specific-extra";
             const bool specificMode=mode=="specific"||mode=="specific-extra";
-            limits.extraPercentage=extraMode?1:0;limits.specificPrimary.clear();
+            limits.extraPercentage=extraMode?1:0;limits.specificPrimary.clear();limits.specificExtraOverrides.clear();
             limits.globalPrimary=globalUsed+(specificMode?2:1);
             if(specificMode){
                 const auto primary=specificUsed+1;
@@ -471,7 +471,7 @@ void CompletePlacementGate(APrimalStructure* structure,APlayerController* player
     if(quotaActive)quotaRecords[std::to_string(id)]=*record;
     const auto summary=engine->GetSummary(record?record->tribeId:std::string(),steam);
     for(const auto& limit:summary.specific)if(limit.blueprint==blueprint){
-        const auto capacity=limit.primary+(engine->HasActiveLicense(steam,UnixNow())?quotaLimits.SpecificExtra(limit.primary):0);
+        const auto capacity=limit.primary+(engine->HasActiveLicense(steam,UnixNow())?quotaLimits.SpecificExtraForBlueprint(limit.blueprint):0);
         if(limit.used==capacity&&AttemptNotice(steam,blueprint))if(auto* target=Player(steam))
             ArkApi::GetApiUtils().SendChatMessage(target,L"ARKLAND",L"Cota desta estrutura atingida. Novos posicionamentos serao recusados. Consulte /limites.");
     }
@@ -518,7 +518,7 @@ std::string QuotaPilotMessage(const std::string& steam){
         if(runtimeTestLicenses.count(steam)){
             const auto seconds=runtimeTestLicenses.at(steam)-UnixNow();
             if(engine->HasActiveLicense(steam,UnixNow())&&quotaLimits.specificPrimary.count(quotaBlueprint)){
-                const auto primary=quotaLimits.specificPrimary.at(quotaBlueprint),extra=quotaLimits.SpecificExtra(primary);
+                const auto primary=quotaLimits.specificPrimary.at(quotaBlueprint),extra=quotaLimits.SpecificExtraForBlueprint(quotaBlueprint);
                 license="\nLicenca temporaria de teste: "+std::to_string((std::max)(std::int64_t(0),seconds)/60)+" minutos restantes. LEG "+std::to_string(primary)+" + LEE "+std::to_string(extra)+" = "+std::to_string(primary+extra)+" nesta estrutura.";
             }else license="\nLicenca temporaria de teste: inativa; vale somente o limite primario.";
         }

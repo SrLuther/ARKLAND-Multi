@@ -1,5 +1,12 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.11-dev] — LEE personalizado por estrutura — 29/11/2026
+
+- Mantém `ceil(LEG × ExtraPercentage / 100)` como padrão e aceita `LEE` inteiro opcional em cada `SpecificBlueprints`. Ausente/null usa o automático; zero desativa o extra da classe; LEG 5 com LEE 5 permite até dez com licença ativa.
+- Painel permite editar a quantidade extra, mostra o cálculo automático e o total com licença e preserva a escolha ao salvar, recarregar e conferir a configuração nativa. LPE e demais blueprints mantêm o percentual global.
+- Núcleo, recarga e mensagens do jogo usam a mesma configuração. Exige DLL compatível; a publicação do aplicativo 1.12.43 não inclui esta alteração posterior. Implantação e homologação em jogo permanecem pendentes.
+- Testes: núcleo C++ aprovado com extra de 100%, exigência de licença, teto de dez, zero, retorno ao automático, overflow e recarga preservando contagem/licença; 11 testes Python e dois testes JavaScript aprovados. Carga inicial e recarga normalizam os mesmos blueprints.
+
 ## [0.9.10-dev] — avisos e licença temporária — 28/11/2026
 
 - O aviso de preparação da retenção é emitido uma vez por solicitação, sem repetição a cada expiração/rearme. Recusas de posicionamento têm intervalo de 2 segundos por SteamID e blueprint; o bloqueio continua sendo aplicado a todas as tentativas. A colocação que completa a capacidade emite um aviso, sem notificações periódicas para estruturas já excedidas.

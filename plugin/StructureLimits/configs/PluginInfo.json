@@ -2,7 +2,7 @@
   "FullName": "ARKLAND Structure Limits (piloto de posicionamento)",
   "Version": 0.99,
   "MinApiVersion": 3.54,
-  "VersionLabel": "0.9.10-dev",
+  "VersionLabel": "0.9.11-dev",
   "Description": "Piloto de cotas primárias e extras com licença temporária isolada; homologação dos extras pendente e bloqueio geral desligado",
   "Dependencies": []
 }

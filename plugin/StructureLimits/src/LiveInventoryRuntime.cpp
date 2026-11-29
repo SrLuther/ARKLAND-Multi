@@ -260,10 +260,14 @@ Json Status(bool includeRecords,bool includeCatalog=false){
     state["configuration_reload"]=reloadState;
     state["tribes"]=tribeDirectory;state["player_memberships"]=playerMemberships;
     state["configuration"]={{"LPG",configuration.limits.globalPrimary},{"ExtraPercentage",configuration.limits.extraPercentage},{"SpecificBlueprints",Json::array()}};
-    for(const auto& [blueprint,primary]:configuration.limits.specificPrimary)
+    for(const auto& [blueprint,primary]:configuration.limits.specificPrimary){
         state["configuration"]["SpecificBlueprints"].push_back({{"Blueprint",blueprint},{"LEG",primary},{"Name",configuration.limits.specificNames.count(blueprint)?configuration.limits.specificNames.at(blueprint):std::string()}});
+        if (configuration.limits.specificExtraOverrides.count(blueprint))
+            state["configuration"]["SpecificBlueprints"].back()["LEE"] = configuration.limits.specificExtraOverrides.at(blueprint);
+    }
     state["capabilities"]={{"configuration_reload",true},{"isolated_extra_pilot",true},{"persistent_license_sync",false},{"general_enforcement",false}};
     state["placement"]=PlacementRuntimeStatus();
+    state["capabilities"]["specific_extra_override"]=true;
     state["scoped_enforcement"]=state["placement"]["scoped_enforcement"];
     state["reconciliation"]=ReconciliationStatus();
     {std::string reason;Json registry;ValidateQuotaRegistry(inventory.Records(),nullptr,reason,&registry);state["quota_registry"]=std::move(registry);}

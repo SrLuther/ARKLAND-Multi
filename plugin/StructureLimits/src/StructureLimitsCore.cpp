@@ -197,6 +197,13 @@ std::uint64_t Configuration::SpecificExtra(std::uint64_t primary) const {
     return CalculateExtra(primary, extraPercentage);
 }
 
+std::uint64_t Configuration::SpecificExtraForBlueprint(const std::string& blueprint) const {
+    const auto key = NormalizeBlueprintKey(blueprint);
+    const auto override = specificExtraOverrides.find(specificExtraOverrides.count(key) ? key : blueprint);
+    return override != specificExtraOverrides.end() ? override->second
+        : SpecificExtra(specificPrimary.at(specificPrimary.count(key) ? key : blueprint));
+}
+
 void Configuration::Validate() const {
     if (globalPrimary == 0)
         throw std::invalid_argument("LPG must be greater than zero");
@@ -206,10 +213,13 @@ void Configuration::Validate() const {
             throw std::invalid_argument("Specific limit blueprint cannot be empty");
         if (primary == 0)
             throw std::invalid_argument("LEG must be greater than zero");
-        const auto extra = SpecificExtra(primary);
+        const auto extra = SpecificExtraForBlueprint(blueprint);
         if (primary > (std::numeric_limits<std::uint64_t>::max)() - extra)
             throw std::overflow_error("Specific capacity overflows uint64");
     }
+    for (const auto& [blueprint, extra] : specificExtraOverrides)
+        if (!specificPrimary.count(blueprint))
+            throw std::invalid_argument("LEE override requires a configured LEG");
 }
 
 Owner Owner::ForPlayer(const std::string& tribeId, const std::string& steamId) {
@@ -239,16 +249,28 @@ std::string FormatPrimaryLimitsMessage(const LimitsSummary& summary) {
     return message.str();
 }
 
+namespace {
+Configuration NormalizeConfiguration(Configuration config) {
+    const auto normalize = [](const auto& source) {
+        auto result = source;
+        result.clear();
+        for (const auto& [blueprint, value] : source) {
+            const auto key = NormalizeBlueprintKey(blueprint);
+            if (key.empty() || !result.emplace(key, value).second)
+                throw std::invalid_argument("Specific blueprint keys collide after normalization");
+        }
+        return result;
+    };
+    config.specificPrimary = normalize(config.specificPrimary);
+    config.specificExtraOverrides = normalize(config.specificExtraOverrides);
+    config.specificNames = normalize(config.specificNames);
+    config.Validate();
+    return config;
+}
+}
+
 LimitEngine::LimitEngine(Configuration config, MapIdentity map)
-    : config_(std::move(config)), map_(std::move(map)) {
-    std::map<std::string, std::uint64_t> normalizedBlueprints;
-    for (const auto& [blueprint, primary] : config_.specificPrimary) {
-        const auto key = NormalizeBlueprintKey(blueprint);
-        if (key.empty() || !normalizedBlueprints.emplace(key, primary).second)
-            throw std::invalid_argument("Specific blueprint keys collide after normalization");
-    }
-    config_.specificPrimary = std::move(normalizedBlueprints);
-    config_.Validate();
+    : config_(NormalizeConfiguration(std::move(config))), map_(std::move(map)) {
     if (map_.displayId.empty() || map_.canonicalInstancePath.empty())
         throw std::invalid_argument("Complete map identity is required");
 }
@@ -309,7 +331,7 @@ void LimitEngine::SuspendEnforcement() {
 }
 
 bool LimitEngine::ReloadConfiguration(Configuration config) {
-    config.Validate();
+    config = NormalizeConfiguration(std::move(config));
     std::lock_guard<std::mutex> lock(mutex_);
     if (!reservations_.empty()) return false;
     decltype(specificCounts_) specific;
@@ -415,7 +437,7 @@ PlacementDecision LimitEngine::ReservePlacement(
     if (specific) {
         const auto primary = config_.specificPrimary.at(blueprintKey);
         const auto used = EffectiveSpecificCount(owner.key, blueprintKey);
-        const auto extra = config_.SpecificExtra(primary);
+        const auto extra = config_.SpecificExtraForBlueprint(blueprintKey);
         if (used >= primary + extra)
             return {PlacementState::Denied,
                     "Blueprint-specific capacity exhausted", {}, false, false};

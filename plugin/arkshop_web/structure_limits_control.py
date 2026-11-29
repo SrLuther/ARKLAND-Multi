@@ -141,7 +141,10 @@ def validate_configuration(body):
             raise ValueError("O nome da estrutura deve ter até 120 caracteres.")
         if any(c in name for c in "\r\n<>"):
             raise ValueError("O nome da estrutura deve ser texto simples em uma única linha.")
-        specific.append({"Blueprint": bp, "LEG": _integer(row.get("LEG"), "LEG", 1), "Name": name})
+        entry = {"Blueprint": bp, "LEG": _integer(row.get("LEG"), "LEG", 1), "Name": name}
+        if row.get("LEE") is not None:
+            entry["LEE"] = _integer(row["LEE"], "LEE", 0)
+        specific.append(entry)
     return {"LPG": primary, "ExtraPercentage": percentage, "SpecificBlueprints": specific}
 
 
@@ -295,7 +298,7 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
                     backup = root / ("config.before-web-" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f") + ".json")
                     _atomic(backup, native_config)
                     changed = json.loads(json.dumps(native_config))
-                    changed["StructureLimits"].update({**config, "SpecificBlueprints": [{"Blueprint": b["Blueprint"], "LEG": b["LEG"], "Name": b["Name"]} for b in config["SpecificBlueprints"]]})
+                    changed["StructureLimits"].update({**config, "SpecificBlueprints": [{k: b[k] for k in ("Blueprint", "LEG", "Name", "LEE") if k in b} for b in config["SpecificBlueprints"]]})
                     if _revision(_read(root / "config.json")) != _revision(native_config):
                         return jsonify({"ok": False, "error": "O arquivo do plugin mudou durante a gravação. Atualize e tente novamente."}), 409
                     _atomic(root / "config.json", changed)
@@ -398,5 +401,5 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
 
 def _blueprints_equal(left, right):
     def pairs(config):
-        return sorted((_blueprint(row.get("Blueprint"), actor_only=False), int(row.get("LEG", 0)), str(row.get("Name") or "")) for row in config.get("SpecificBlueprints", []))
+        return sorted((_blueprint(row.get("Blueprint"), actor_only=False), int(row.get("LEG", 0)), str(row.get("Name") or ""), row.get("LEE")) for row in config.get("SpecificBlueprints", []))
     return pairs(left) == pairs(right)

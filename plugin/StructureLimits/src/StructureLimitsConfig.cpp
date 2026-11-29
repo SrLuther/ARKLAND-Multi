@@ -129,6 +129,8 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
             if(name.size()>480||name.find_first_of("\r\n<>")!=std::string::npos)
                 throw std::invalid_argument("Specific structure Name is invalid");
             if(!name.empty())result.limits.specificNames.emplace(blueprint,name);
+            if (item.contains("LEE") && !item.at("LEE").is_null())
+                result.limits.specificExtraOverrides.emplace(blueprint, ReadUnsigned(item, "LEE", 0));
         }
     }
 

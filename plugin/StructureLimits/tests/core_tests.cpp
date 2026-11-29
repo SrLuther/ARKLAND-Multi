@@ -602,7 +602,44 @@ void TestConfiguredFivePlusTwoAndExpiry(){
     assert(engine->ReservePlacement("BOT",steam,bp,201).state==PlacementState::Reserved);
 }
 
+void TestSpecificExtraOverrideAndReload() {
+    const std::string bp="bp/autocrafter", other="bp/other", steam="76561198171864983";
+    Configuration config{1000,25,{{bp,5},{other,5}}};
+    assert(config.SpecificExtraForBlueprint(bp)==2);
+    config.specificExtraOverrides[bp]=5;
+    assert(config.SpecificExtraForBlueprint(bp)==5);
+    assert(config.SpecificExtraForBlueprint(other)==2&&config.GlobalExtra()==250);
+    std::vector<ExistingStructure> placed;
+    for(int i=1;i<=5;++i)placed.push_back({std::to_string(i),Owner::ForPlayer("BOT",steam),bp});
+    auto engine=ReadyEngine(config,placed);
+    assert(engine->ReservePlacement("BOT",steam,bp,100).state==PlacementState::Denied);
+    engine->PutLicense(steam,200);
+    for(int i=6;i<=10;++i){
+        const auto request=engine->ReservePlacement("BOT",steam,bp,100);
+        assert(request.state==PlacementState::Reserved&&request.usesSpecificExtra);
+        assert(engine->CommitPlacement(request.reservationId,std::to_string(i)));
+    }
+    assert(engine->ReservePlacement("BOT",steam,bp,100).state==PlacementState::Denied);
+    config.specificExtraOverrides[bp]=0;
+    assert(engine->ReloadConfiguration(config));
+    assert(engine->HasActiveLicense(steam,100)&&engine->GetSummary("BOT",steam).specific.front().used==10);
+    assert(engine->ReservePlacement("BOT",steam,bp,100).state==PlacementState::Denied);
+    config.specificExtraOverrides.clear();
+    assert(engine->ReloadConfiguration(config)&&config.SpecificExtraForBlueprint(bp)==2);
+    auto parsed=ParsePluginConfiguration(R"({"StructureLimits":{"Enabled":false,"SpecificBlueprints":[{"Blueprint":"bp/auto","LEG":5,"LEE":5},{"Blueprint":"bp/zero","LEG":5,"LEE":0},{"Blueprint":"bp/default","LEG":5,"LEE":null}]}})");
+    assert(parsed.limits.SpecificExtraForBlueprint("bp/auto")==5);
+    assert(parsed.limits.SpecificExtraForBlueprint("bp/zero")==0);
+    assert(parsed.limits.SpecificExtraForBlueprint("bp/default")==2);
+    bool rejected=false;
+    try{(void)ParsePluginConfiguration(R"({"StructureLimits":{"Enabled":false,"SpecificBlueprints":[{"Blueprint":"bp/auto","LEG":5,"LEE":-1}]}})");}catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+    config.specificExtraOverrides[bp]=(std::numeric_limits<std::uint64_t>::max)();
+    rejected=false;try{config.Validate();}catch(const std::overflow_error&){rejected=true;}
+    assert(rejected);
+}
+
 int main() {
+    TestSpecificExtraOverrideAndReload();
     TestConfiguredFivePlusTwoAndExpiry();
     TestLiveReloadPreservesCountsAndLicenses();
     TestOwnerDirectoryParsingAndScope();

@@ -75,12 +75,23 @@
   }
   function addRow(value = {}, dirty = true) {
     const row = document.createElement("div"); row.className = "sl-specific-row";
-    row.innerHTML = `<label>Nome da estrutura<input data-sl-name value="${escape(value.Name || "")}" maxlength="120" placeholder="Nome para exibição"></label><label>Blueprint de ator<input data-sl-blueprint value="${escape(value.Blueprint || "")}" maxlength="512" placeholder="/Game/.../Estrutura.Estrutura"></label><label>LEG · primário<input data-sl-leg type="number" min="1" max="1000000000" step="1" value="${escape(value.LEG || 1)}"></label><label>LEE · extra<output data-sl-lee>—</output></label><button type="button" class="btn btn-ghost btn-sm" aria-label="Remover limite desta estrutura">Remover</button>`;
+    row.innerHTML = `<label>Nome da estrutura<input data-sl-name value="${escape(value.Name || "")}" maxlength="120" placeholder="Nome para exibição"></label><label>Blueprint de ator<input data-sl-blueprint value="${escape(value.Blueprint || "")}" maxlength="512" placeholder="/Game/.../Estrutura.Estrutura"></label><label>LEG · primário<input data-sl-leg type="number" min="1" max="1000000000" step="1" value="${escape(value.LEG || 1)}"></label><label>LEE · vagas extras<input data-sl-lee type="number" min="0" max="1000000000" step="1" value="${escape(value.LEE ?? "")}" aria-label="LEE personalizado; vazio usa o percentual automático"><small data-sl-lee-hint></small></label><button type="button" class="btn btn-ghost btn-sm" aria-label="Remover limite desta estrutura">Remover</button>`;
     row.querySelector("button").addEventListener("click", () => {row.remove(); state.dirty = true;});
     row.addEventListener("input", () => {state.dirty = true; updateExtras();});
     $("sl-specific-rows").append(row);
     if (dirty) state.dirty = true;
     updateExtras();
+  }
+  function readSpecificRow(row) {
+    const entry = {Name: row.querySelector("[data-sl-name]").value, Blueprint: row.querySelector("[data-sl-blueprint]").value, LEG: Number(row.querySelector("[data-sl-leg]").value)};
+    const rawExtra = row.querySelector("[data-sl-lee]").value.trim();
+    if (rawExtra !== "") {
+      const extra = Number(rawExtra);
+      if (!Number.isSafeInteger(extra) || extra < 0 || extra > 1000000000)
+        throw new Error("LEE deve ser uma quantidade inteira de vagas extras entre 0 e 1000000000.");
+      entry.LEE = extra;
+    }
+    return entry;
   }
   function updateExtras() {
     const primary = Number($("sl-global").value), percentage = Number($("sl-percent").value);
@@ -89,7 +100,13 @@
     $("sl-max-preview").textContent = valid ? number(primary + Math.ceil(primary * percentage / 100)) : "—";
     document.querySelectorAll(".sl-specific-row").forEach(row => {
       const value = Number(row.querySelector("[data-sl-leg]").value);
-      row.querySelector("[data-sl-lee]").textContent = valid && Number.isSafeInteger(value) && value > 0 ? number(Math.ceil(value * percentage / 100)) : "—";
+      const input = row.querySelector("[data-sl-lee]");
+      const automatic = valid && Number.isSafeInteger(value) && value > 0 ? Math.ceil(value * percentage / 100) : null;
+      input.placeholder = automatic === null ? "Automático" : `Auto: ${number(automatic)}`;
+      const extra = input.value.trim() === "" ? automatic : Number(input.value);
+      row.querySelector("[data-sl-lee-hint]").textContent = Number.isSafeInteger(extra) && extra >= 0 && Number.isSafeInteger(value) && value > 0
+        ? `${input.value.trim() === "" ? "Automático" : "Personalizado"}: ${number(extra)} · total com licença: ${number(value + extra)}. Vazio = automático.`
+        : "Informe vagas extras inteiras ou deixe vazio para automático.";
     });
   }
   async function savePolicy() {
@@ -103,7 +120,7 @@
     const server = state.server; if (!server) return;
     const button = $("sl-config-save"); button.disabled = true;
     try {
-      const config = {LPG: Number($("sl-global").value), ExtraPercentage: Number($("sl-percent").value), SpecificBlueprints: Array.from(document.querySelectorAll(".sl-specific-row"), row => ({Name: row.querySelector("[data-sl-name]").value, Blueprint: row.querySelector("[data-sl-blueprint]").value, LEG: Number(row.querySelector("[data-sl-leg]").value)}))};
+      const config = {LPG: Number($("sl-global").value), ExtraPercentage: Number($("sl-percent").value), SpecificBlueprints: Array.from(document.querySelectorAll(".sl-specific-row"), readSpecificRow)};
       const result = await api(`/api/admin/structure-limits/config/${encodeURIComponent(server.server_id)}`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({config, expected_revision: server.revision, expected_file_revision: server.file_revision, save_plugin_file: $("sl-save-native").checked})});
       state.servers = state.servers.map(s => s.server_id === server.server_id ? result.server : s);
       selectServer(server.server_id); feedback("sl-config-feedback", result.message);

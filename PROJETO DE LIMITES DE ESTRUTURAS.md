@@ -43,7 +43,7 @@ LPE = ceil(LPG × ExtraPercentage / 100)
 LEE = ceil(LEG × ExtraPercentage / 100)
 ```
 
-O valor inicial é 25%. O mesmo percentual vale para LPG e LEG. Reduzir o percentual ou o limite primário não remove estruturas; somente afeta colocações futuras. Valores que causarem overflow, forem negativos ou inválidos devem ser rejeitados, sem substituir a última configuração funcional.
+O valor inicial é 25%. Esse percentual define LPE e o LEE automático. Por decisão do administrador em 29/11/2026, cada estrutura pode ter um `LEE` inteiro personalizado: ausente ou null mantém o automático; zero desativa o extra da classe. LEG 5 com LEE 5 oferece 100% de capacidade extra, totalizando dez com licença ativa. A escolha é por blueprint, compartilhada pela tribo, e não altera LPE nem outras classes. Reduzir o extra ou o limite primário não remove estruturas; somente afeta colocações futuras. Valores que causarem overflow, forem negativos ou inválidos devem ser rejeitados, sem substituir a última configuração funcional.
 
 ## 4. Contabilização e consumo simultâneo
 
