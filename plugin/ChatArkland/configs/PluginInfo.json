@@ -1,8 +1,8 @@
 {
   "FullName": "Chat Arkland",
   "Description": "Comunicação própria do ARKLAND entre mapas, Discord e Lumo. Inicialização segura em modo observacional.",
-  "Version": 0.13,
-  "VersionLabel": "0.1.3",
+  "Version": 0.14,
+  "VersionLabel": "0.1.4",
   "MinApiVersion": 3.54,
   "Dependencies": []
 }

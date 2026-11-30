@@ -20,6 +20,14 @@ function Read-NativeCheckpoint {
     if($state.ownership_scope -eq 'player_ownership_and_verified_unowned_v1' -and !$state.quota_registry.valid){
         throw ('Native ownership registry is not reconciled: '+$state.quota_registry.reason)
     }
+    if($state.quota_registry.diagnostic_only -eq $true){
+        $registryAge=[long]$state.updated_at_unix-[long]$state.quota_registry.checked_at_unix
+        if($null -eq $state.quota_registry.checked_inventory_revision -or
+           $state.quota_registry.checked_inventory_revision -ne $state.inventory_revision -or
+           $registryAge -lt 0 -or $registryAge -gt 5){
+            throw 'Registry validation is stale; request StructureLimits.Status and capture its newly published checkpoint'
+        }
+    }
     $age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-[long]$state.updated_at_unix
     if($age -lt 0 -or $age -gt 90){throw 'Native state timestamp is stale or in the future'}
     return $state

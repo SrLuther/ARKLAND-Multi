@@ -9,6 +9,17 @@ spec.loader.exec_module(audit)
 
 
 class SaveAuditTests(unittest.TestCase):
+    def test_cached_registry_must_match_revision_and_recent_publication(self):
+        live = {"inventory_revision": 42, "updated_at_unix": 1000, "quota_registry": {
+            "source": "weak_actor_lifecycle", "valid": True, "diagnostic_only": True,
+            "checked_inventory_revision": 42, "checked_at_unix": 995}}
+        self.assertTrue(audit.current_lifecycle_registry(live))
+        for field, value in (("checked_inventory_revision", 41), ("checked_at_unix", 994),
+                             ("checked_at_unix", 1001), ("checked_at_unix", None), ("valid", False)):
+            changed = copy.deepcopy(live)
+            changed["quota_registry"][field] = value
+            self.assertFalse(audit.current_lifecycle_registry(changed))
+
     def setUp(self):
         self.saved = [{"class_name": "ModFloor_C", "names": ["ModFloor_C_7"],
             "from_data_file": False, "data_file_index": 0, "targeting_team": 90000,

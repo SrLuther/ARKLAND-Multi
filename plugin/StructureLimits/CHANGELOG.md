@@ -1,5 +1,14 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.15-dev] — orçamento cooperativo de proprietários — 29/11/2026
+
+- Divide a atualização observacional de tribos offline, jogadores solo, tribos residentes e jogadores conectados em até 64 passos por ciclo, com alvo de 500 µs compartilhando o orçamento de 2 ms da varredura de atores. Apenas candidatos completos são publicados; mudanças de array/mundo/fontes descartam o candidato e reiniciam a leitura. Ponteiros de registros nativos não são guardados entre ciclos; o acesso por índice revalida limites e usa o stride refletido do jogo.
+- A publicação periódica não percorre novamente todo o registro de estruturas. Status guarda diagnóstico da última conferência explícita com revisão e horário; validade antiga ou de outra revisão é recusada. RCON Status mantém a conferência explícita e auditoria/checkpoint exigem revisão correspondente e no máximo cinco segundos entre conferência e publicação. Certificação e colocação continuam exigindo a validação completa nesta chamada; nenhum resultado parcial habilita fiscalização.
+- O catálogo de classes segue em deltas JSON por identidade completa para o worker do journal; a lista completa é montada fora da thread do jogo. Não transfere ponteiros do SDK. Teste verifica atualização da mesma classe, cópia independente dos dados e preservação de classes de mods diferentes com o mesmo nome curto.
+- Expõe tempos reais de blocos de proprietários, leitura de atores, atualização síncrona e construção de status, além de progresso/reinícios. Limites são cooperativos: uma operação nativa e a publicação completa ainda podem exceder o alvo; a medição informa isso. O timeout estrito de cotas não foi removido nem considerado resolvido por esta otimização.
+- Corrige acesso a PlayerState ausente durante conexão/desconexão e o caminho de reconhecimento do jogador solo. Compilação nativa e núcleo C++ aprovados; 39 testes Python e três subtestes aprovados. Aplicação experimental somente no 05 vazio por unload/load, sem reinício do mapa; validação de catálogo/varreduras em andamento. 04 mantém 0.9.14-dev durante o teste do administrador, e 01–03 continuam sem StructureLimits.
+- Validação inicial do build com worker: três varreduras saudáveis no 05, 259 estruturas e 6.381 classes; máximo amostrado de construção de status caiu de 41.305 para 5.458 µs, e proprietários cooperativos chegaram a 81 µs. Quatro estruturas solo continuam sem dono comprovado, mantendo a fiscalização indisponível. Não representa homologação geral nem teste de bloqueio no 04.
+
 ## [0.9.14-dev] — travessia da lista nativa de tribos — 29/11/2026
 
 - Corrige a leitura da lista residente `AShooterGameMode.TribesData`: o tipo FTribeData do SDK é opaco e não pode ser percorrido com sizeof(T) pelo iterador C++. Usa GetStructSize<FTribeData>() para o stride real, sem copiar/destruir dados nativos, com limites de tamanho, contagem/capacidade e overflow.

@@ -1,6 +1,7 @@
 #include <API/ARK/Ark.h>
 #include <Logger/Logger.h>
 #include "ChatTransport.h"
+#include "plugin_version.h"
 #include <atomic>
 #include <filesystem>
 #include <set>
@@ -126,7 +127,7 @@ void ShowLicenses(AShooterPlayerController* player){
         }
         if(!lines.empty())lines+='\n';lines+="Licença "+group+" - "+remaining;
     }
-    Notice(player,lines.empty()?"Nenhuma licença ativa encontrada.":lines,0.65f,15.f);
+    Notice(player,lines.empty()?"Nenhuma licença ativa encontrada.":lines,0.65f,15.f,{1.f,0.65f,0.f,1.f});
 }
 bool HandleCommand(AShooterPlayerController* player,FString* text){
     std::vector<std::pair<std::string,std::string>> desired;
@@ -243,7 +244,7 @@ extern "C" __declspec(dllexport) void Plugin_Init(){
         ArkApi::GetCommands().AddOnChatMessageCallback(L"ChatArkland.Chat",OnChat);
         ArkApi::GetCommands().AddConsoleCommand(L"ChatArkland.Status",Status);
         transport->Start();
-        Log::GetLog()->info("Chat Arkland 0.1.3 carregado; aguardando configuração e validação da instância.");
+        Log::GetLog()->info("Chat Arkland {} carregado; aguardando configuração e validação da instância.",ARKLAND_PLUGIN_VERSION);
     }catch(...){Log::GetLog()->error("Chat Arkland não iniciou. Verifique o arquivo config.json; o chat nativo permanece disponível.");}
 }
 extern "C" __declspec(dllexport) void Plugin_Unload(){

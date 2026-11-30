@@ -7,6 +7,7 @@
 #include "InventoryJournal.h"
 #include "OwnerDirectory.h"
 #include "BorrowedNativeArray.h"
+#include "CooperativeBudget.h"
 #include <cstring>
 
 #include <atomic>
@@ -440,6 +441,14 @@ void TestAsynchronousInventoryJournal() {
         journal.Record("123",{{"structure_id","123"},{"latitude",52.5}},1);
         journal.Record("123",nullptr,2);
         journal.Record("456",{{"structure_id","456"},{"latitude",42.3}},3);
+        // Repeated class deltas replace only their exact identity. Classes with
+        // the same short name from different mods must both survive publication.
+        nlohmann::json classValue={{"class_name","Floor_C"},{"blueprint","/a/floor.floor"},{"is_structure",false}};
+        journal.ClassRecord("/a/floor.floor:Floor_C",classValue);
+        classValue["is_structure"]=true;
+        journal.ClassRecord("/a/floor.floor:Floor_C",classValue);
+        classValue["is_structure"]=false; // Cannot mutate the worker's owned copy.
+        journal.ClassRecord("/b/floor.floor:Floor_C",{{"class_name","Floor_C"},{"blueprint","/b/floor.floor"},{"is_structure",true}});
         journal.State({{"complete_inventory",false},{"observed_structures",0}});
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
         while((journal.Pending()||!std::filesystem::exists(path/"observed-inventory.json"))&&std::chrono::steady_clock::now()<deadline)
@@ -449,7 +458,10 @@ void TestAsynchronousInventoryJournal() {
     const auto pending=outbox.Pending();assert(pending.size()==2&&pending[0].eventId!=pending[1].eventId);
     assert(std::filesystem::exists(path/"observed-inventory.json"));
     {std::ifstream file(path/"observed-inventory.json");nlohmann::json state;file>>state;
-        assert(state.at("structures").size()==1&&state.at("structures")[0].at("structure_id")=="456");}
+        assert(state.at("structures").size()==1&&state.at("structures")[0].at("structure_id")=="456");
+        assert(state.at("class_catalog_count")==2&&state.at("class_catalog").size()==2);
+        for(const auto& entry:state.at("class_catalog"))assert(entry.at("is_structure")==true);
+        assert(state.at("class_catalog")[0].at("blueprint")!=state.at("class_catalog")[1].at("blueprint"));}
     std::error_code ec;std::filesystem::remove_all(path,ec);
 }
 
@@ -684,7 +696,38 @@ void TestBorrowedOpaqueNativeArrayUsesGameStride() {
     assert(seen.empty()&&bytes==original);
 }
 
+void TestCooperativeWorkBudgetAndNativeResume(){
+    using Clock=CooperativeBudget::Clock;
+    const auto start=Clock::time_point{};
+    CooperativeBudget elapsed(start+std::chrono::microseconds(500),64);
+    assert(elapsed.Take(start+std::chrono::microseconds(499)));
+    assert(!elapsed.Take(start+std::chrono::microseconds(500)));
+    CooperativeBudget empty(start+std::chrono::seconds(1),0);
+    assert(!empty.Take(start));
+    // Resume an opaque native array over five slices, without skipping or
+    // duplicating entries. Each access revalidates the current array shape.
+    struct Opaque{};
+    std::vector<std::byte> records(257*32);
+    for(int i=0;i<257;++i)std::memcpy(records.data()+i*32,&i,sizeof(i));
+    int cursor=0,slices=0;
+    while(cursor<257){
+        CooperativeBudget budget(start+std::chrono::seconds(1),64);
+        while(cursor<257&&budget.Take(start)){
+            auto* item=BorrowedNativeArrayAt<Opaque>(records.data(),257,257,32,cursor);
+            assert(item);int actual=-1;std::memcpy(&actual,item,sizeof(actual));assert(actual==cursor);++cursor;
+        }
+        assert(budget.Used()<=64);++slices;
+    }
+    assert(slices==5&&cursor==257);
+    assert(!BorrowedNativeArrayAt<Opaque>(records.data(),257,257,32,257));
+    assert(!BorrowedNativeArrayAt<Opaque>(records.data(),257,257,32,-1));
+    assert(!BorrowedNativeArrayAt<Opaque>(records.data(),257,256,32,64));
+    assert(!BorrowedNativeArrayAt<Opaque>(nullptr,257,257,32,64));
+    assert(!BorrowedNativeArrayAt<Opaque>(records.data(),257,257,1,64));
+}
+
 int main() {
+    TestCooperativeWorkBudgetAndNativeResume();
     TestBorrowedOpaqueNativeArrayUsesGameStride();
     TestAutomaticOwnerHelperWithRealCopies();
     TestSpecificExtraOverrideAndReload();

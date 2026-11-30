@@ -12,6 +12,14 @@ BUILD_DATE: str = "2026-11-29"
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
     {
+        "version": "Unreleased",
+        "date": "2026-11-29",
+        "changes": [
+            "StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental somente no 05, com bloqueio desligado. 04 mantém a 0.9.14-dev durante o teste.",
+            "Chat Arkland 0.1.4: listagem de /licencas no HUD em laranja, mantendo escala, duração e validade dos dados. DLL e núcleo aprovados; aplicada em 04/05 por recarga do plugin, preservando os processos dos mapas. Contraste aguarda conferência visual em jogo.",
+        ],
+    },
+    {
         "version": "1.12.45",
         "date": "2026-11-29",
         "changes": [

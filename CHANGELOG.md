@@ -1,9 +1,16 @@
 # Changelog
 
 <!-- Gerado: 2026-11-29 20:09:21 -->
-<!-- Total de versões: 606 | Primeira: 1.12.45 -->
+<!-- Total de versões: 607 | Primeira: Unreleased -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [Unreleased] - 2026-11-29
+
+### Other
+
+- StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas leituras completas e mede tempos reais. Status periódico não repete conferência integral; fiscalização continua exigindo conferência completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental somente no 05, com bloqueio desligado. 04 mantém a 0.9.14-dev durante o teste.
+- Chat Arkland 0.1.4: `/licencas` em laranja no HUD, preservando tamanho, duração e validade dos dados. DLL e núcleo aprovados; aplicada por recarga em 04/05 sem reiniciar os mapas. Contraste aguarda conferência visual em jogo.
 
 ## [1.12.45] - 2026-11-29
 

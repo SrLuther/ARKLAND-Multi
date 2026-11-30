@@ -16,6 +16,19 @@ import struct
 PARSER_COMMIT = "1d9a3e2b1a8052fdfc187174edfc920ca53216f3"
 
 
+def current_lifecycle_registry(live):
+    registry = live.get("quota_registry") or {}
+    if registry.get("source") != "weak_actor_lifecycle" or registry.get("valid") is not True:
+        return False
+    if registry.get("diagnostic_only") is True:
+        revision = registry.get("checked_inventory_revision")
+        checked = registry.get("checked_at_unix")
+        published = live.get("updated_at_unix")
+        return (type(revision) is int and revision == live.get("inventory_revision")
+                and type(checked) is int and type(published) is int and 0 <= published - checked <= 5)
+    return True  # Legacy snapshots performed the validation during publication.
+
+
 def class_key(value):
     return str(value).rsplit("/", 1)[-1].rsplit(".", 1)[-1].casefold().removesuffix("_c")
 
@@ -178,8 +191,7 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
         health.append("catalog_or_identity_conflict")
     last_scan = live.get("last_completed_scan") or {}
     lifecycle_registry = (live.get("ownership_scope") == "player_ownership_and_verified_unowned_v1"
-        and (live.get("quota_registry") or {}).get("source") == "weak_actor_lifecycle"
-        and (live.get("quota_registry") or {}).get("valid") is True)
+        and current_lifecycle_registry(live))
     if not last_scan or last_scan.get("duplicate_ids") or (last_scan.get("collection_mutations") and not lifecycle_registry):
         health.append("completed_scan_not_stable")
     if last_scan.get("unique_structures") != len(live["structures"]):
@@ -201,7 +213,7 @@ def compare(saved, live, *, parse_errors=(), tolerance=0.05):
             if live.get("ownership_scope") == "player_ownership_and_verified_unowned_v1":
                 if live.get("inventory_digest") != inventory_digest(live):
                     raise ValueError("Native inventory identity digest mismatch")
-                if (live.get("quota_registry") or {}).get("valid") is not True:
+                if not current_lifecycle_registry(live):
                     raise ValueError("Native ownership registry does not cover the census")
             if not isinstance(reconciliation, dict) or reconciliation.get("live_checkpoint_consistent") is not True:
                 raise ValueError("Census not reconciled")

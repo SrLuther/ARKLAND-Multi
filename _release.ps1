@@ -380,6 +380,7 @@ $releaseNewFiles = @(
     "tests/test_structurelimits_owner_bundle.py",
     "plugin/StructureLimits/src/plugin_version.h",
     "plugin/StructureLimits/src/BorrowedNativeArray.h",
+    "plugin/StructureLimits/src/CooperativeBudget.h",
     "plugin/StructureLimits/tools/rcon_admin.ps1",
     "plugin/arkshop_web/structure_limits_control.py",
     "plugin/arkshop_web/tests/test_structure_limits_overrides.py",

@@ -19,6 +19,7 @@ public:
     bool Event(nlohmann::json payload);
     void State(nlohmann::json payload);
     void Record(const std::string& id,nlohmann::json payload,std::uint64_t inventoryRevision);
+    void ClassRecord(const std::string& key,nlohmann::json payload);
     bool Healthy() const { return healthy_; }
     const std::string& RunId() const { return boot_; }
     std::string DigestForRevision(std::uint64_t revision) const;
@@ -33,6 +34,7 @@ private:
     std::optional<nlohmann::json> state_;
     struct RecordUpdate { nlohmann::json payload; std::uint64_t revision; };
     std::map<std::string,RecordUpdate> recordUpdates_;
+    std::map<std::string,nlohmann::json> classUpdates_;
     std::thread thread_;
     std::atomic<bool> healthy_{true};
     bool stopping_ = false;

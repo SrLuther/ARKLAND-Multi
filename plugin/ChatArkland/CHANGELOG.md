@@ -1,5 +1,10 @@
 # Changelog — Chat Arkland
 
+## [0.1.4] — destaque das licenças no HUD — 29/11/2026
+
+- A listagem de `/licencas` usa laranja (RGBA 1, 0.65, 0, 1) para destacar o texto sobre fundos claros. Preserva escala 0,65, duração de 15 segundos e critérios de validade das licenças. Demais notificações mantêm suas cores. DLL e testes do núcleo aprovados; aplicada por recarga somente do Chat Arkland em 04/05, preservando PIDs dos mapas. Contraste em jogo depende da conferência visual do administrador.
+- Log de inicialização passa a usar a versão do cabeçalho, evitando texto antigo fixo após atualização.
+
 ## [0.1.3] — leitura de licenças no HUD — 29/11/2026
 
 - Aumenta a escala da listagem de `/licencas` de 0,50 para 0,65 (30%), preservando os 15 segundos de exibição. Demais notificações mantêm suas escalas.

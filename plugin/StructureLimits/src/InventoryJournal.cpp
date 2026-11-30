@@ -79,19 +79,29 @@ void InventoryJournal::Record(const std::string& id,nlohmann::json payload,std::
     recordUpdates_[id]={std::move(payload),inventoryRevision};wake_.notify_all();
 }
 std::size_t InventoryJournal::Pending()const{std::lock_guard lock(mutex_);return events_.size();}
+void InventoryJournal::ClassRecord(const std::string& key,nlohmann::json payload){
+    std::lock_guard lock(mutex_);
+    if(classUpdates_.size()>=8192&&!classUpdates_.count(key)){healthy_=false;return;}
+    classUpdates_[key]=std::move(payload);wake_.notify_all();
+}
 std::string InventoryJournal::DigestForRevision(std::uint64_t revision)const{
     std::lock_guard lock(mutex_);return revision==digestRevision_?publishedDigest_:std::string();
 }
 void InventoryJournal::Run(){
-    std::map<std::string,nlohmann::json> records;
+    std::map<std::string,nlohmann::json> records,classes;
     std::uint64_t appliedRevision=0;
     for(;;){
         std::optional<OutboxEvent> event;std::optional<nlohmann::json> state;bool stopping;
         std::map<std::string,RecordUpdate> updates;
-        {std::unique_lock lock(mutex_);wake_.wait(lock,[&]{return stopping_||!events_.empty()||state_.has_value()||!recordUpdates_.empty();});
-         stopping=stopping_;if(!events_.empty())event=events_.front();if(state_)state=std::move(state_);state_.reset();updates.swap(recordUpdates_);}
+        std::map<std::string,nlohmann::json> classUpdates;
+        {std::unique_lock lock(mutex_);wake_.wait(lock,[&]{return stopping_||!events_.empty()||state_.has_value()||!recordUpdates_.empty()||!classUpdates_.empty();});
+         stopping=stopping_;if(!events_.empty())event=events_.front();if(state_)state=std::move(state_);state_.reset();updates.swap(recordUpdates_);classUpdates.swap(classUpdates_);}
         bool success=true;
         try{
+            for(auto& [key,value]:classUpdates){
+                if(classes.size()>=8192&&!classes.count(key))throw std::runtime_error("class_catalog_capacity");
+                classes[key]=std::move(value);
+            }
             for(auto& [id,value]:updates){
                 if(value.payload.is_null())records.erase(id);else records[id]=std::move(value.payload);
                 if(value.revision>appliedRevision)appliedRevision=value.revision;
@@ -99,6 +109,14 @@ void InventoryJournal::Run(){
             if(event){std::string error;if(!outbox_.Enqueue(event->eventId,event->payload,&error))throw std::runtime_error(error);
                 std::lock_guard lock(mutex_);events_.pop_front();}
             if(state){(*state)["structures"]=nlohmann::json::array();
+                // Values only: no engine pointers or SDK access on this worker.
+                // Merge class deltas once and assemble the large catalog here,
+                // rather than rebuilding it on Ark's main thread every 5 s.
+                if(!classes.empty()){
+                    (*state)["class_catalog"]=nlohmann::json::array();
+                    for(const auto& [key,value]:classes)(*state)["class_catalog"].push_back(value);
+                    (*state)["class_catalog_count"]=classes.size();
+                }
                 (*state)["journal_applied_revision"]=appliedRevision;
                 const bool coherent=state->value("inventory_revision",std::uint64_t(0))==appliedRevision;
                 (*state)["journal_state_revision_match"]=coherent;
@@ -112,7 +130,7 @@ void InventoryJournal::Run(){
             if(state){std::lock_guard lock(mutex_);if(!state_)state_=std::move(state);}}
         // On an unrecoverable disk failure do not hang Ark's shutdown forever.
         // The last durable state remains a candidate, never authoritative.
-        if(stopping){std::lock_guard lock(mutex_);if(!success||(events_.empty()&&!state_&&recordUpdates_.empty()))break;}
+        if(stopping){std::lock_guard lock(mutex_);if(!success||(events_.empty()&&!state_&&recordUpdates_.empty()&&classUpdates_.empty()))break;}
         if(!success){std::unique_lock lock(mutex_);wake_.wait_for(lock,std::chrono::seconds(2),[&]{return stopping_;});}
     }
 }

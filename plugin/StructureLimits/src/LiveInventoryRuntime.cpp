@@ -4,6 +4,7 @@
 #include "PlacementRuntime.h"
 #include "plugin_version.h"
 #include "BorrowedNativeArray.h"
+#include "CooperativeBudget.h"
 #include <chrono>
 #include <immintrin.h>
 #include <unordered_map>
@@ -59,6 +60,41 @@ std::string ownerSnapshotStamp;
 std::unordered_map<int,std::string> teamProofs,playerProofs;
 std::unordered_map<int,int> playerTeams;
 std::chrono::steady_clock::time_point nextScan,nextPublish;
+struct WorkTiming {
+    std::uint64_t slices=0,lastUs=0,maxUs=0;
+    void Record(std::chrono::steady_clock::time_point start){
+        lastUs=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();
+        maxUs=(std::max)(maxUs,lastUs);++slices;
+    }
+    Json Status() const{return {{"calls",slices},{"last_us",lastUs},{"max_us",maxUs}};}
+};
+struct TimedWork {
+    WorkTiming& timing;std::chrono::steady_clock::time_point start=std::chrono::steady_clock::now();
+    ~TimedWork(){timing.Record(start);}
+};
+WorkTiming ownerSliceTiming,ownerImmediateTiming,actorSliceTiming,statusTiming;
+Json lastQuotaRegistryStatistics={{"valid",false},{"reason","not_checked"},{"diagnostic_only",true}};
+struct OwnerCandidate {
+    Json tribes=Json::object(),memberships=Json::array();
+    std::unordered_map<int,std::string> teams,players,teamProofs,playerProofs;
+    std::unordered_map<int,int> playerTeams;
+};
+struct OwnerNativeShape {
+    void *world=nullptr,*mode=nullptr,*tribes=nullptr,*players=nullptr;
+    int count=0,capacity=0,stride=0,playerCount=0;
+    bool operator==(const OwnerNativeShape&) const=default;
+};
+struct OwnerRefreshWork {
+    OwnerCandidate candidate;
+    std::shared_ptr<const OwnerDirectory> offline;
+    std::map<std::uint32_t,std::string>::const_iterator tribe,solo;
+    OwnerNativeShape shape;
+    std::string stamp,reason="not_started";
+    bool active=false;
+    int phase=0,index=0;
+    std::uint64_t completed=0,restarted=0,entries=0,lastSliceEntries=0;
+} ownerRefresh;
+std::chrono::steady_clock::time_point nextOwnerRefresh;
 bool Ready(){return ArkApi::GetApiUtils().GetStatus()==ArkApi::ServerStatus::Ready;}
 std::string Text(const FString& value){return value.IsEmpty()?"":value.ToString();}
 std::string ShortName(const std::string& value){const auto split=value.find_last_of('.');return split==std::string::npos?value:value.substr(split+1);}
@@ -68,6 +104,8 @@ const ClassEvidence* Classify(AActor* actor){
     if(classEvidence.size()>=8192){classCatalogOverflow=true;return nullptr;}
     FString full;cls->GetFullName(&full,nullptr);const auto name=Text(full);
     ClassEvidence value{NormalizeBlueprintKey(name),ShortName(name),actor->IsA(APrimalStructure::GetPrivateStaticClass()),supplyClass&&actor->IsA(supplyClass)};
+    if(journal)journal->ClassRecord(value.blueprint+":"+value.shortName,
+        {{"class_name",value.shortName},{"blueprint",value.blueprint},{"is_structure",value.structure},{"is_supply_crate",value.supplyCrate}});
     return &classEvidence.emplace(cls,std::move(value)).first->second;
 }
 bool DeathCache(APrimalStructure* structure){
@@ -177,44 +215,127 @@ Json ReconciliationStatus(){
         {"live_checkpoint_consistent",matching&&!unresolved&&runtimeHealthy&&acceptingEvents&&Ready()&&journal&&journal->Healthy()},
         {"independent_save_audit_required",true},{"cap_activation_available",!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest()}};
 }
-void RefreshOwners(){
-    tribeDirectory=Json::object();playerMemberships=Json::array();
-    teamTribes.clear();playerSteam.clear();teamProofs.clear();playerProofs.clear();playerTeams.clear();
-    if(ownerDirectory){const auto offline=ownerDirectory->Snapshot();
-        const auto stamp=offline->fingerprint+offline->state+offline->automaticRefresh;
-        if(stamp!=ownerSnapshotStamp){dirty=true;ownerSnapshotStamp=stamp;}
-        if(offline->valid){
-        for(const auto& [id,value]:offline->tribes){teamTribes[static_cast<int>(id)]=value;teamProofs[static_cast<int>(id)]="offline_checkpoint_tribe";
-            tribeDirectory[value]={{"tribe_id",value},{"tribe_name",offline->tribeNames.count(id)?offline->tribeNames.at(id):std::string()}};}
-        for(const auto& [id,value]:offline->solos){playerSteam[static_cast<int>(id)]=value;playerProofs[static_cast<int>(id)]="offline_checkpoint_solo";playerTeams[static_cast<int>(id)]=static_cast<int>(id);}
-    }}
-    auto* world=ArkApi::GetApiUtils().GetWorld();
+bool ReadOwnerShape(OwnerNativeShape& shape){
+    auto* world=ArkApi::GetApiUtils().GetWorld();if(!world)return false;
+    shape={};shape.world=world;
+    auto& players=world->PlayerControllerListField();
+    if(players.Num()<0||players.Num()>65536||players.Max()<players.Num()||
+       (players.Num()&&!players.GetData()))return false;
+    shape.players=players.GetData();shape.playerCount=players.Num();
     if(auto* mode=static_cast<AShooterGameMode*>(world->AuthorityGameModeField())){
-        // Read only the resident tribe registry; no profile loading or I/O in a callback.
+        shape.mode=mode;
         auto& tribes=*GetNativePointerField<TArray<FTribeData>*>(mode,"AShooterGameMode.TribesData");
-        const int stride=GetStructSize<FTribeData>();
-        const bool traversed=VisitBorrowedNativeArray<FTribeData>(tribes.GetData(),tribes.Num(),tribes.Max(),stride,[&](FTribeData* entry){
-            const int id=entry->TribeIDField();
-            if(id!=0&&id!=-1){const auto key=std::to_string(static_cast<std::uint32_t>(id));teamTribes[id]=key;teamProofs[id]="native_tribe";
-                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(entry->TribeNameField())}};}
-        });
-        if(!traversed)Log::GetLog()->warn("StructureLimits: resident tribe array rejected (count={}, capacity={}, stride={}); verified offline/player sources retained",tribes.Num(),tribes.Max(),stride);
+        shape.tribes=tribes.GetData();shape.count=tribes.Num();shape.capacity=tribes.Max();shape.stride=GetStructSize<FTribeData>();
+        if(!ValidBorrowedNativeArray<FTribeData>(shape.tribes,shape.count,shape.capacity,shape.stride))return false;
     }
-    for(auto weak:ArkApi::GetApiUtils().GetWorld()->PlayerControllerListField()){
-        auto* player=static_cast<AShooterPlayerController*>(weak.Get());if(!player)continue;
-        const auto steam=ArkApi::GetApiUtils().GetSteamIdFromController(player);
-        const auto playerId=ArkApi::GetApiUtils().GetPlayerID(player);
-        auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());
-        if(state){if(auto* tribe=state->MyTribeDataField()){
-            const int id=tribe->TribeIDField();if(id!=0&&id!=-1&&player->TargetingTeamField()==id){const auto key=std::to_string(static_cast<std::uint32_t>(id));teamTribes[id]=key;teamProofs[id]="native_tribe";
-                tribeDirectory[key]={{"tribe_id",key},{"tribe_name",Text(tribe->TribeNameField())}};
-                if(steam)playerMemberships.push_back({{"steam_id",std::to_string(steam)},{"player_data_id",playerId},{"tribe_id",key},{"tribe_name",Text(tribe->TribeNameField())},{"source","native_connected"}});}
-        }else if(state->GetTribeId()<=0&&steam&&playerId&&playerId<0xffffffffULL&&player->TargetingTeamField()!=0&&player->TargetingTeamField()!=-1){
-            playerSteam[static_cast<int>(playerId)]=std::to_string(steam);
-            playerProofs[static_cast<int>(playerId)]="native_solo";
-            playerTeams[static_cast<int>(playerId)]=player->TargetingTeamField();
-        }}
+    return true;
+}
+std::string OwnerStamp(const std::shared_ptr<const OwnerDirectory>& offline){
+    return offline?offline->fingerprint+"/"+offline->state+"/"+offline->automaticRefresh:"disabled";
+}
+void AddNativeTribe(OwnerCandidate& result,FTribeData* tribe){
+    if(!tribe)return;const int id=tribe->TribeIDField();if(id==0||id==-1)return;
+    const auto key=std::to_string(static_cast<std::uint32_t>(id));
+    result.teams[id]=key;result.teamProofs[id]="native_tribe";
+    result.tribes[key]={{"tribe_id",key},{"tribe_name",Text(tribe->TribeNameField())}};
+}
+void AddConnectedOwner(OwnerCandidate& result,AShooterPlayerController* player){
+    if(!player)return;
+    auto* state=static_cast<AShooterPlayerState*>(player->PlayerStateField());
+    if(!state)return; // PlayerState can be absent during connection/disconnection.
+    const auto steam=ArkApi::GetApiUtils().GetSteamIdFromController(player);
+    const auto playerId=ArkApi::GetApiUtils().GetPlayerID(player);
+    if(auto* tribe=state->MyTribeDataField()){
+        const int id=tribe->TribeIDField();
+        if(id!=0&&id!=-1&&player->TargetingTeamField()==id){
+            AddNativeTribe(result,tribe);
+            if(steam)result.memberships.push_back({{"steam_id",std::to_string(steam)},{"player_data_id",playerId},
+                {"tribe_id",std::to_string(static_cast<std::uint32_t>(id))},{"tribe_name",Text(tribe->TribeNameField())},{"source","native_connected"}});
+            return;
+        }
     }
+    if(state->GetTribeId()<=0&&steam&&playerId&&playerId<0xffffffffULL&&player->TargetingTeamField()!=0&&player->TargetingTeamField()!=-1){
+        result.players[static_cast<int>(playerId)]=std::to_string(steam);
+        result.playerProofs[static_cast<int>(playerId)]="native_solo";
+        result.playerTeams[static_cast<int>(playerId)]=player->TargetingTeamField();
+    }
+}
+bool BeginOwnerRefresh(){
+    OwnerNativeShape shape;
+    if(!ReadOwnerShape(shape)){
+        ownerRefresh.active=false;ownerRefresh.reason="native_array_unavailable";
+        nextOwnerRefresh=std::chrono::steady_clock::now()+std::chrono::seconds(1);dirty=true;return false;
+    }
+    if(ownerRefresh.active)++ownerRefresh.restarted;
+    ownerRefresh.candidate=OwnerCandidate();ownerRefresh.shape=shape;
+    ownerRefresh.offline=ownerDirectory?ownerDirectory->Snapshot():nullptr;
+    ownerRefresh.stamp=OwnerStamp(ownerRefresh.offline);
+    ownerRefresh.phase=2;ownerRefresh.index=0;ownerRefresh.entries=0;
+    if(ownerRefresh.offline&&ownerRefresh.offline->valid){
+        ownerRefresh.tribe=ownerRefresh.offline->tribes.begin();ownerRefresh.solo=ownerRefresh.offline->solos.begin();ownerRefresh.phase=0;
+    }
+    ownerRefresh.active=true;ownerRefresh.reason="refresh_in_progress";return true;
+}
+bool OwnerInputsUnchanged(){
+    OwnerNativeShape current;
+    return ReadOwnerShape(current)&&current==ownerRefresh.shape&&
+        OwnerStamp(ownerDirectory?ownerDirectory->Snapshot():nullptr)==ownerRefresh.stamp;
+}
+void AdvanceOwnerRefresh(std::chrono::steady_clock::time_point deadline,std::size_t limit){
+    if(limit==64)ownerRefresh.lastSliceEntries=0;
+    if(!ownerRefresh.active)return;
+    if(!OwnerInputsUnchanged()){
+        ownerRefresh.active=false;ownerRefresh.reason="inputs_changed";++ownerRefresh.restarted;
+        nextOwnerRefresh={};dirty=true;return;
+    }
+    CooperativeBudget budget(deadline,limit);
+    auto& result=ownerRefresh.candidate;
+    while(ownerRefresh.active&&budget.Take()){
+        ++ownerRefresh.entries;
+        if(ownerRefresh.phase==0){
+            if(ownerRefresh.tribe==ownerRefresh.offline->tribes.end()){ownerRefresh.phase=1;continue;}
+            const auto& [id,key]=*ownerRefresh.tribe++;
+            result.teams[static_cast<int>(id)]=key;result.teamProofs[static_cast<int>(id)]="offline_checkpoint_tribe";
+            result.tribes[key]={{"tribe_id",key},{"tribe_name",ownerRefresh.offline->tribeNames.count(id)?ownerRefresh.offline->tribeNames.at(id):std::string()}};
+        }else if(ownerRefresh.phase==1){
+            if(ownerRefresh.solo==ownerRefresh.offline->solos.end()){ownerRefresh.phase=2;continue;}
+            const auto& [id,key]=*ownerRefresh.solo++;
+            result.players[static_cast<int>(id)]=key;result.playerProofs[static_cast<int>(id)]="offline_checkpoint_solo";
+            result.playerTeams[static_cast<int>(id)]=static_cast<int>(id);
+        }else if(ownerRefresh.phase==2){
+            if(ownerRefresh.index>=ownerRefresh.shape.count){ownerRefresh.phase=3;ownerRefresh.index=0;continue;}
+            // No native record pointer survives this entry. The shape is checked
+            // again on every slice, including before publishing a complete result.
+            AddNativeTribe(result,BorrowedNativeArrayAt<FTribeData>(ownerRefresh.shape.tribes,ownerRefresh.shape.count,
+                ownerRefresh.shape.capacity,ownerRefresh.shape.stride,ownerRefresh.index++));
+        }else if(ownerRefresh.phase==3){
+            if(ownerRefresh.index>=ownerRefresh.shape.playerCount){ownerRefresh.phase=4;continue;}
+            auto* world=ArkApi::GetApiUtils().GetWorld();
+            auto weak=world->PlayerControllerListField()[ownerRefresh.index++];
+            AddConnectedOwner(result,static_cast<AShooterPlayerController*>(weak.Get()));
+        }else{
+            if(!OwnerInputsUnchanged()){
+                ownerRefresh.active=false;ownerRefresh.reason="inputs_changed";++ownerRefresh.restarted;nextOwnerRefresh={};dirty=true;break;
+            }
+            // Only complete candidates become visible. A cancelled refresh
+            // preserves the last published observational directory.
+            tribeDirectory.swap(result.tribes);playerMemberships.swap(result.memberships);
+            teamTribes.swap(result.teams);playerSteam.swap(result.players);
+            teamProofs.swap(result.teamProofs);playerProofs.swap(result.playerProofs);playerTeams.swap(result.playerTeams);
+            ownerSnapshotStamp=ownerRefresh.stamp;ownerRefresh.active=false;ownerRefresh.reason="complete";
+            ++ownerRefresh.completed;nextOwnerRefresh=std::chrono::steady_clock::now()+std::chrono::seconds(5);dirty=true;
+        }
+    }
+    if(limit==64)ownerRefresh.lastSliceEntries=budget.Used();
+}
+bool RefreshOwners(){
+    // Enforcement and explicit player queries still require a fresh complete
+    // directory in this invocation. Never authorize a placement with a partial
+    // or merely cached observational refresh.
+    TimedWork timer{ownerImmediateTiming};
+    if(!BeginOwnerRefresh())return false;
+    AdvanceOwnerRefresh((std::chrono::steady_clock::time_point::max)(),(std::numeric_limits<std::size_t>::max)());
+    return ownerRefresh.reason=="complete";
 }
 std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removing=false){
     if(!structure||!structure->ClassField()||structure->bIsPreviewStructure().Get()||
@@ -250,6 +371,7 @@ std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removi
     return value;
 }
 Json Status(bool includeRecords,bool includeCatalog=false){
+    TimedWork timer{statusTiming};
     const bool certified=!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest();
     Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version",ARKLAND_PLUGIN_VERSION},
         {"run_id",journal?journal->RunId():std::string()},{"inventory_revision",inventory.Revision()},
@@ -281,15 +403,29 @@ Json Status(bool includeRecords,bool includeCatalog=false){
     state["capabilities"]["specific_extra_override"]=true;
     state["scoped_enforcement"]=state["placement"]["scoped_enforcement"];
     state["reconciliation"]=ReconciliationStatus();
-    {std::string reason;Json registry;ValidateQuotaRegistry(inventory.Records(),nullptr,reason,&registry);state["quota_registry"]=std::move(registry);}
+    // Status must not trigger a full native registry walk. These are historical
+    // diagnostics from an actual validation, never authority for enforcement.
+    state["quota_registry"]=lastQuotaRegistryStatistics;
+    const auto validationAge=state["updated_at_unix"].get<std::int64_t>()-lastQuotaRegistryStatistics.value("checked_at_unix",std::int64_t(0));
+    if(lastQuotaRegistryStatistics.value("valid",false)&&
+       (validationAge<0||validationAge>5||lastQuotaRegistryStatistics.value("checked_inventory_revision",std::uint64_t(0))!=inventory.Revision())){
+        state["quota_registry"]["valid"]=false;state["quota_registry"]["reason"]="validation_not_current";
+    }
+    state["owner_refresh"]={{"in_progress",ownerRefresh.active},{"state",ownerRefresh.reason},
+        {"completed",ownerRefresh.completed},{"restarts",ownerRefresh.restarted},{"entries",ownerRefresh.entries},
+        {"last_slice_entries",ownerRefresh.lastSliceEntries},{"entry_limit",64},{"target_us",500},
+        {"publication","complete_candidates_only"}};
+    state["work_timings"]={{"owners_cooperative",ownerSliceTiming.Status()},
+        {"owners_synchronous",ownerImmediateTiming.Status()},{"actor_slice",actorSliceTiming.Status()},
+        {"status_build",statusTiming.Status()},{"shared_scan_target_us",2000},{"cooperative_not_preemptive",true}};
     if(ownerDirectory){const auto owners=ownerDirectory->Snapshot();
         state["offline_owners"]={{"state",owners->state},{"verified",owners->valid},{"tribes",owners->tribes.size()},
             {"solos",owners->solos.size()},{"sources",owners->sources.size()},{"index_sha256",owners->fingerprint},{"automatic_refresh",owners->automaticRefresh}};}
     state["gps_calibration"]={{"latitude_scale",gpsCalibration.latitudeScale},{"longitude_scale",gpsCalibration.longitudeScale},
         {"latitude_origin",gpsCalibration.latitudeOrigin},{"longitude_origin",gpsCalibration.longitudeOrigin},{"rounded",false}};
-    if(includeCatalog){state["class_catalog"]=Json::array();for(const auto& [cls,value]:classEvidence)
-        state["class_catalog"].push_back({{"class_name",value.shortName},{"blueprint",value.blueprint},
-            {"is_structure",value.structure},{"is_supply_crate",value.supplyCrate}});
+    if(includeCatalog){
+        // The journal worker assembles class_catalog from immutable deltas.
+        state["class_catalog"]=Json::array();
         state["excluded_structure_actors"]=Json::array();for(const auto& [name,value]:lastExcluded)state["excluded_structure_actors"].push_back(value);}
     if(includeRecords){state["structures"]=Json::array();for(const auto& [id,value]:inventory.Records())state["structures"].push_back(Record(value));}
     return state;
@@ -393,15 +529,25 @@ void TickBody(){
     auto* world=ArkApi::GetApiUtils().GetWorld();if(!world)return;
     PollConfigurationReload();
     const auto now=std::chrono::steady_clock::now();
+    const auto deadline=now+std::chrono::milliseconds(2);
+    if(ownerRefresh.active||now>=nextOwnerRefresh){
+        TimedWork timer{ownerSliceTiming};
+        if(!ownerRefresh.active)BeginOwnerRefresh();
+        if(ownerRefresh.active)AdvanceOwnerRefresh(now+std::chrono::microseconds(500),64);
+    }
+    if(!ownerRefresh.completed){
+        if(dirty&&now>=nextPublish){journal->State(Status(false,true));dirty=false;nextPublish=now+std::chrono::seconds(5);}
+        return;
+    }
     if(!scanning&&now>=nextScan){
-        RefreshOwners();scanning=true;stage=0;levelIndex=0;actorIndex=0;scanned=0;excluded=0;duplicates=0;scanIds.clear();
+        scanning=true;stage=0;levelIndex=0;actorIndex=0;scanned=0;excluded=0;duplicates=0;scanIds.clear();
         sourceEntries={};sourceStructures={};collectionSizes.clear();collectionMutations=0;priorStasisSize=-1;scanExcluded.clear();
         currentStructureScan.clear();
         initialLevelCount=GetNativePointerField<TArray<ULevel*>*>(world,"UWorld.Levels")->Num();
     }
-    const auto started=std::chrono::steady_clock::now();
-    const auto deadline=started+std::chrono::milliseconds(2);
-    for(int budget=0;scanning&&budget<512&&std::chrono::steady_clock::now()<deadline;++budget){
+    {
+    TimedWork timer{actorSliceTiming};
+    for(CooperativeBudget budget(deadline,512);scanning&&budget.Take();){
         if(stage==0){
             auto* level=world->PersistentLevelField();
             if(!level){stage=1;actorIndex=0;continue;}
@@ -458,6 +604,7 @@ void TickBody(){
             }
         }
     }
+    }
     if(dirty&&now>=nextPublish){journal->State(Status(false,true));dirty=false;nextPublish=now+std::chrono::seconds(5);}
 }
 void Tick(float){
@@ -484,7 +631,10 @@ void ShowLimits(AShooterPlayerController* player,FString*,bool){
 }
 void RconStatus(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
     std::string result;
-    try{result=Status(false).dump();}
+    try{
+        std::string reason;ValidateQuotaRegistry(inventory.Records(),nullptr,reason);
+        dirty=true;result=Status(false).dump();
+    }
     catch(const std::exception& error){SuspendPlacementRuntime("status_validation_error");result=Json({{"error",error.what()}}).dump();}
     const auto text=ArkApi::Tools::Utf8Decode(result);FString response(text.c_str());
     connection->SendMessageW(packet->Id,0,&response);
@@ -548,6 +698,9 @@ void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Reload",&RconReload);
     reloadState={{"state","idle"},{"request_id",0}};reloadSequence=0;
     scanning=false;scans=0;nextScan={};nextPublish={};dirty=true;lastCompletedScan=nullptr;
+    ownerRefresh=OwnerRefreshWork();nextOwnerRefresh={};ownerSnapshotStamp.clear();
+    ownerSliceTiming={};ownerImmediateTiming={};actorSliceTiming={};statusTiming={};
+    lastQuotaRegistryStatistics={{"valid",false},{"reason","not_checked"},{"diagnostic_only",true}};
     currentStructureScan.clear();lastStructureScan.clear();stableStructureScans=0;
     certificate=nullptr;
     playerPlacedWithoutOwner.clear();
@@ -570,7 +723,7 @@ void SuspendLiveInventory(){
     acceptingEvents=false;certificate=nullptr;SuspendPlacementRuntime("world_cleanup");
     if(journal)journal->State(Status(false,true));
 }
-std::optional<ObservedStructure> CaptureQuotaStructure(APrimalStructure* structure){RefreshOwners();return Capture(structure);}
+std::optional<ObservedStructure> CaptureQuotaStructure(APrimalStructure* structure){if(!RefreshOwners())return std::nullopt;return Capture(structure);}
 std::string ObservedPlacementItemBlueprint(const std::string& actorBlueprint){
     for(auto& [name,weak]:watchedActors)if(auto* actor=weak.Get()){
         if(actor->IsPendingKillPending())continue;
@@ -586,11 +739,17 @@ void ObserveLiveSpawn(APrimalStructure* structure){
 bool ValidateQuotaRegistry(const std::map<std::string,ObservedStructure>& expected,APrimalStructure* pendingPreview,std::string& reason,Json* statistics){
     const auto started=std::chrono::steady_clock::now();
     reason.clear();std::size_t owned=0,neutral=0,visited=0;std::set<std::string> seen;
-    auto fail=[&](const std::string& why){reason=why;if(statistics)*statistics={{"valid",false},{"reason",why},{"source","weak_actor_lifecycle"},{"visited",visited},{"owned",owned},{"unowned",neutral},
-        {"elapsed_us",std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()}};return false;};
+    auto record=[&](bool valid,const std::string& why){
+        lastQuotaRegistryStatistics={{"valid",valid},{"reason",why},{"source","weak_actor_lifecycle"},{"visited",visited},{"owned",owned},{"unowned",neutral},
+            {"elapsed_us",std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()},
+            {"diagnostic_only",true},{"checked_inventory_revision",inventory.Revision()},
+            {"checked_at_unix",std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()}};
+        if(statistics)*statistics=lastQuotaRegistryStatistics;
+    };
+    auto fail=[&](const std::string& why){reason=why;record(false,why);return false;};
     if(!runtimeHealthy||!acceptingEvents||!Ready()||!journal||!journal->Healthy())return fail("quota_registry_runtime_unavailable");
     if(actorWatchOverflow)return fail("quota_registry_watch_capacity");
-    RefreshOwners();
+    if(!RefreshOwners())return fail("quota_registry_owner_refresh_unavailable");
     const auto deadline=started+std::chrono::milliseconds(5);
     for(auto iterator=watchedActors.begin();iterator!=watchedActors.end();){
         ++visited;if(std::chrono::steady_clock::now()>deadline)return fail("quota_registry_time_budget");
@@ -623,8 +782,7 @@ bool ValidateQuotaRegistry(const std::map<std::string,ObservedStructure>& expect
         ++owned;
     }
     if(owned!=expected.size())return fail("quota_registry_missing_owned_actor");
-    if(statistics)*statistics={{"valid",true},{"source","weak_actor_lifecycle"},{"visited",visited},{"owned",owned},{"unowned",neutral},
-        {"elapsed_us",std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()}};
+    record(true,"");
     return true;
 }
 bool BuildCertifiedQuotaSnapshot(WorldSnapshot& snapshot,std::map<std::string,ObservedStructure>& records,std::string& reason){
