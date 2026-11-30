@@ -8,7 +8,7 @@
 ; ============================================================
 
 ; Atualizado automaticamente por _release.ps1
-#define ReleaseVersion "1.12.45"
+#define ReleaseVersion "1.12.46"
 
 [Setup]
 AppName=ARKLAND - Server Manager

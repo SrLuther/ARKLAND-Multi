@@ -222,7 +222,7 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
         policy = {**_DEFAULT_LICENSE, **value.get("license_policy", {})}
         return {**policy, "revision": _revision(value.get("license_policy", _DEFAULT_LICENSE)),
                 "sale_available": False, "homologation": {"primary_quota": "pending", "lpe": "pending", "lee": "pending", "license_expiry": "pending"},
-                "unavailable_reason": "Contratação indisponível durante a homologação dos extras e da integração de licenças com o jogo."}
+                "unavailable_reason": "Contratação em preparação: a licença de 30 dias ainda não pode ser ativada nos mapas. Nenhum valor será cobrado enquanto a ativação não estiver disponível."}
 
     def save(value, actor, action):
         value.setdefault("audit", []).append({"at": datetime.now(timezone.utc).isoformat(), "actor": str(actor), "action": action})
@@ -232,6 +232,33 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
     def error(exc):
         app.logger.warning("structure_limits_control: %s", type(exc).__name__)
         return jsonify({"ok": False, "error": str(exc) if isinstance(exc, ValueError) else "Não foi possível carregar ou salvar os limites."}), 400 if isinstance(exc, ValueError) else 503
+
+    @app.get("/api/player/structure-limits")
+    @login_required
+    def player_structure_limits():
+        from structure_limits_player import player_map
+        sid = str(actor_getter() or "").strip()
+        if not re.fullmatch(r"[0-9]{17}", sid):
+            return jsonify({"ok": False, "error": "SteamID da sessão ausente."}), 401
+        try:
+            value = state()
+        except Exception as exc:
+            return error(exc)
+        maps = []
+        for key, server in registry().items():
+            try:
+                root, config, observed = native(server)
+                fallback = value["servers"].get(key, {}).get("config") or (config or {}).get("StructureLimits", {})
+                maps.append(player_map(server, fallback, observed, sid,
+                                       str(root.parents[5]) if root else None))
+            except Exception as exc:
+                app.logger.warning("structure_limits_player %s: %s", key, type(exc).__name__)
+                maps.append(player_map(server, {}, None, sid, None))
+        response = jsonify({"ok": True, "integration": "native_observation", "maps": maps,
+                            "license": None, "events": [], "history_available": False,
+                            "limitations": {"license_sync": "pending", "history": "pending"}})
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     @app.get("/api/player/structure-limits/policy")
     @login_required
@@ -393,7 +420,7 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
             return error(exc)
 
     if limiter is not None:
-        for endpoint in ("structure_limits_policy_get", "structure_limits_control_get", "structure_limits_structures_get"):
+        for endpoint in ("player_structure_limits", "structure_limits_policy_get", "structure_limits_control_get", "structure_limits_structures_get"):
             app.view_functions[endpoint] = limiter.limit("30 per minute")(app.view_functions[endpoint])
         for endpoint in ("structure_limits_policy_put", "structure_limits_config_put", "structure_limits_reload_post"):
             app.view_functions[endpoint] = limiter.limit("20 per hour")(app.view_functions[endpoint])

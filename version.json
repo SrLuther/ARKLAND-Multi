@@ -1,13 +1,12 @@
 {
-    "version": "1.12.45",
+    "version": "1.12.46",
     "date": "2026-11-29",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.45/ARKLAND-Multi-Setup-v1.12.45.exe",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.46/ARKLAND-Multi-Setup-v1.12.46.exe",
     "changelog": [
-        "StructureLimits 0.9.14-dev: corrige travessia da lista nativa de tribos usando o tamanho real informado pelo jogo em vez do tamanho do tipo opaco do SDK. Regressão para múltiplas tribos e buffers inválidos; compilação e testes do núcleo aprovados. Aplicação controlada somente nos mapas 04 e 05; mantém observação sem bloqueio.",
-        "Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.",
-        "StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.",
-        "StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.",
-        "Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.",
-        "Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado."
+        "Minha Área / Limites de estruturas: substitui a consulta SQL ainda não integrada pela leitura dos inventários nativos. Identifica a tribo do SteamID autenticado pela lista nativa recente e separa estruturas solo explicitamente vinculadas. Exibe LPG, LPE, LEG e LEE personalizado; dados observados, incompletos, antigos ou indisponíveis têm estados distintos, sem inventar zero ou atribuição de autoria.",
+        "Limites do jogador: resposta privada sem cache, sem aceitar SteamID informado na URL; testes de isolamento entre contas/tribos, origem por instância, validade, saúde do journal e formatação do painel. Licença comercial persistente e histórico ainda não estão integrados; contratação continua sem cobrança, embora preço/política estejam configurados.",
+        "Operação dos limites: StructureLimits 0.9.15-dev e ChatArkland 0.1.4 conferidos em 03/04/05 durante parada autorizada, com backups e pilotos/bloqueio geral desligados. LPG persistido em 2.500 para os cinco servidores no painel e nos arquivos nativos existentes; blueprints e extras específicos preservados.",
+        "StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental inicial no 05; aplicada posteriormente durante parada autorizada em 03/04/05, com bloqueio desligado.",
+        "Chat Arkland 0.1.4: listagem de /licencas no HUD em laranja, mantendo escala, duração e validade dos dados. DLL e núcleo aprovados; aplicada em 04/05 por recarga do plugin, preservando os processos dos mapas. Contraste aguarda conferência visual em jogo."
     ]
 }

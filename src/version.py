@@ -4,7 +4,7 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.45"
+APP_VERSION: str = "1.12.46"
 BUILD_DATE: str = "2026-11-29"
 
 # Cada entrada: version, date, changes (lista de strings)
@@ -12,10 +12,13 @@ BUILD_DATE: str = "2026-11-29"
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
     {
-        "version": "Unreleased",
+        "version": "1.12.46",
         "date": "2026-11-29",
         "changes": [
-            "StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental somente no 05, com bloqueio desligado. 04 mantém a 0.9.14-dev durante o teste.",
+            "Minha Área / Limites de estruturas: substitui a consulta SQL ainda não integrada pela leitura dos inventários nativos. Identifica a tribo do SteamID autenticado pela lista nativa recente e separa estruturas solo explicitamente vinculadas. Exibe LPG, LPE, LEG e LEE personalizado; dados observados, incompletos, antigos ou indisponíveis têm estados distintos, sem inventar zero ou atribuição de autoria.",
+            "Limites do jogador: resposta privada sem cache, sem aceitar SteamID informado na URL; testes de isolamento entre contas/tribos, origem por instância, validade, saúde do journal e formatação do painel. Licença comercial persistente e histórico ainda não estão integrados; contratação continua sem cobrança, embora preço/política estejam configurados.",
+            "Operação dos limites: StructureLimits 0.9.15-dev e ChatArkland 0.1.4 conferidos em 03/04/05 durante parada autorizada, com backups e pilotos/bloqueio geral desligados. LPG persistido em 2.500 para os cinco servidores no painel e nos arquivos nativos existentes; blueprints e extras específicos preservados.",
+            "StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental inicial no 05; aplicada posteriormente durante parada autorizada em 03/04/05, com bloqueio desligado.",
             "Chat Arkland 0.1.4: listagem de /licencas no HUD em laranja, mantendo escala, duração e validade dos dados. DLL e núcleo aprovados; aplicada em 04/05 por recarga do plugin, preservando os processos dos mapas. Contraste aguarda conferência visual em jogo.",
         ],
     },

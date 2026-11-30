@@ -309,3 +309,11 @@ Fiscalização do AutoCrafter preparada, ainda aguardando comprovação de reten
 ### Teste humano LEE em andamento — 28/11/2026 23:54 UTC
 
 Jogador confirmou e mostrou sete AutoCrafters. RCON confirma fiscalização ativa, BOT com 233 estruturas e AutoCrafter 7 (LEG 5 + LEE 2, percentual 25% sem alteração do primário). A retenção da nova DLL foi comprovada: item 16 antes/16 depois, zero callbacks de colocação após veto; duas colocações posteriores foram commitadas. Licença temporária renovada até 29/11 00:14:07 UTC. Ainda falta confirmar com o jogador o veto do oitavo sem consumo e testar retirada/expiração da licença. O chat da captura usou `/licenca`, mas o comando implementado e registrado é `/licencas`; singular permanece texto comum.
+
+### Painel pessoal por observação nativa — 29/11/2026
+
+A visão autenticada de limites deixa de depender das tabelas SQL de inventário ainda não alimentadas. Usa os arquivos nativos dos servidores registrados, vincula a instância pelo caminho canônico e só expõe contagem tribal quando a lista nativa recente confirma a filiação do SteamID da sessão. Sem filiação, apenas estruturas solo explicitamente vinculadas podem aparecer; ausência de prova não equivale a zero. Inventários antigos, sem varredura concluída, com conflitos/overflow ou journal indisponível não fornecem contagens.
+
+Contagem observada e certificação integral são estados separados. O sinal complete_inventory de um piloto não basta para mostrar inventário validado: também é necessário certified_current. Resposta privada/no-store; SteamID passado por query não seleciona outro jogador. LEE explícito preservado. Histórico e licença comercial permanecem indisponíveis, sem presumir licença inativa ou inventar eventos. A configuração comercial existente é 2.500 Âmbares por 30 dias, habilitada administrativamente, mas a DLL 0.9.15-dev declara persistent_license_sync=false e oferece apenas licença temporária de teste; não há cobrança nesta entrega.
+
+Validação local: 29 testes Python e quatro JavaScript aprovados. Projeção de cópia real do 04 confirmou TheMoon com 1.787 estruturas observadas, VisousBOX Especial 20 e Default 5, sem expor atores de outras tribos. Publicação Web Store 1.12.46 em preparação; não representa homologação da contratação.

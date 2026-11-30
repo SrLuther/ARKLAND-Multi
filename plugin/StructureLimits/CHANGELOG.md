@@ -9,6 +9,8 @@
 - Corrige acesso a PlayerState ausente durante conexão/desconexão e o caminho de reconhecimento do jogador solo. Compilação nativa e núcleo C++ aprovados; 39 testes Python e três subtestes aprovados. Aplicação experimental somente no 05 vazio por unload/load, sem reinício do mapa; validação de catálogo/varreduras em andamento. 04 mantém 0.9.14-dev durante o teste do administrador, e 01–03 continuam sem StructureLimits.
 - Validação inicial do build com worker: três varreduras saudáveis no 05, 259 estruturas e 6.381 classes; máximo amostrado de construção de status caiu de 41.305 para 5.458 µs, e proprietários cooperativos chegaram a 81 µs. Quatro estruturas solo continuam sem dono comprovado, mantendo a fiscalização indisponível. Não representa homologação geral nem teste de bloqueio no 04.
 
+- Instalação durante parada autorizada: StructureLimits 0.9.15-dev conferido por SHA-256 em 03 (Alps Omega), 04 (Valguero Omega) e 05 (The Island), incluindo auxiliar de proprietários e avisos de licença. ChatArkland 0.1.4 também conferido nos três. Backups preservados; mapas deixados desligados para ajuste do VisousBOX pelo administrador. Bloqueio/pilotos/probes permanecem desligados; observação habilitada. LPG preservado: 03=1000, 04/05=2500; regras Omega 15+15/10+10. Conferência do runtime após essa parada ainda pendente; 01/02 fora desta aplicação.
+
 ## [0.9.14-dev] — travessia da lista nativa de tribos — 29/11/2026
 
 - Corrige a leitura da lista residente `AShooterGameMode.TribesData`: o tipo FTribeData do SDK é opaco e não pode ser percorrido com sizeof(T) pelo iterador C++. Usa GetStructSize<FTribeData>() para o stride real, sem copiar/destruir dados nativos, com limites de tamanho, contagem/capacidade e overflow.
