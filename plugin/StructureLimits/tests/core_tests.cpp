@@ -8,7 +8,15 @@
 #include "OwnerDirectory.h"
 #include "BorrowedNativeArray.h"
 #include "CooperativeBudget.h"
+#include "PersistentLicenses.h"
+#include "PlacementDenialMonitor.h"
 #include <cstring>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -31,6 +39,34 @@ MapIdentity Map() {
     return MakeMapIdentity("Ragnarok", "E:/Mapas/04/");
 }
 
+void TestContinuousDenialAuditsAreBoundedAndVerifyRealBoundaries(){
+    PlacementDenialMonitor monitor;
+    assert(!monitor.Arm("a","bp","item",-1,10,0));
+    assert(!monitor.Arm("a","bp","item",10,9,0));
+    assert(monitor.Arm("a","bp","item",10,10,100));
+    assert(monitor.Arm("a","bp","item",10,10,1900));
+    assert(monitor.Arm("a","bp-alternate","item",10,10,1950));
+    assert(monitor.PendingCount()==1);
+    assert(monitor.Check(2099,[](auto&,auto&){assert(false);return 0;}).empty());
+    const auto ok=monitor.Check(2100,[](auto&,auto&){return 10;});
+    assert(ok.size()==1&&ok[0].preserved&&monitor.Verified()==1);
+    assert(!monitor.Pending("a","item"));
+    assert(monitor.Arm("a","bp","item",10,10,3000));
+    monitor.Placed("other","bp");
+    const auto changed=monitor.Check(5000,[](auto&,auto&){return 9;});
+    assert(changed.size()==1&&!changed[0].preserved&&monitor.Failed()==1);
+    assert(monitor.Arm("a","bp","item",10,10,6000));
+    assert(monitor.Arm("a","bp-alternate","item",10,10,6200));
+    monitor.Placed("a","bp-alternate");
+    assert(!monitor.Arm("a","bp","item",10,10,6500));
+    assert(!monitor.Check(8000,[](auto&,auto&){return 10;})[0].preserved);
+    assert(monitor.Arm("a","bp","item",10,10,9000));
+    assert(!monitor.Check(11000,[](auto&,auto&){return -1;})[0].preserved);
+    PlacementDenialMonitor bounded;
+    for(int i=0;i<1024;++i)assert(bounded.Arm(std::to_string(i),"bp","item",1,1,0));
+    assert(!bounded.Arm("overflow","bp","item",1,1,0));
+}
+
 std::unique_ptr<LimitEngine> ReadyEngine(Configuration config,
                         std::vector<ExistingStructure> structures = {}) {
     auto engine = std::make_unique<LimitEngine>(std::move(config), Map());
@@ -39,6 +75,51 @@ std::unique_ptr<LimitEngine> ReadyEngine(Configuration config,
     assert(engine->ActivateFromSnapshot(snapshot, &error));
     assert(error.empty());
     return engine;
+}
+
+void TestContinuousMultiClassQuotasAtSeventyFivePercent(){
+    Configuration config{4,75,{{"bp/a",2},{"bp/b",2}}};
+    auto engine=ReadyEngine(config,{{"a1",Owner::ForPlayer("t","p"),"bp/a"},
+        {"a2",Owner::ForPlayer("t","p"),"bp/a"},{"b1",Owner::ForPlayer("t","p"),"bp/b"},
+        {"b2",Owner::ForPlayer("t","p"),"bp/b"}});
+    assert(config.GlobalExtra()==3&&config.SpecificExtra(2)==2);
+    assert(engine->ReservePlacement("t","p","bp/a",100).state==PlacementState::Denied);
+    engine->PutLicense("p",200);
+    auto third=engine->ReservePlacement("t","p","bp/a",100);
+    assert(third.state==PlacementState::Reserved&&third.usesGlobalExtra&&third.usesSpecificExtra);
+    assert(engine->CommitPlacement(third.reservationId,"a3"));
+    assert(engine->ReservePlacement("t","unlicensed","bp/b",100).state==PlacementState::Denied);
+    engine->PutLicense("q",200);
+    auto fourth=engine->ReservePlacement("t","q","bp/a",100);
+    assert(fourth.state==PlacementState::Reserved&&engine->CommitPlacement(fourth.reservationId,"a4"));
+    assert(engine->ReservePlacement("t","p","bp/a",100).state==PlacementState::Denied);
+    auto last=engine->ReservePlacement("t","q","bp/new-class",100);
+    assert(last.state==PlacementState::Reserved&&engine->CommitPlacement(last.reservationId,"n1"));
+    assert(engine->ReservePlacement("t","p","bp/b",100).state==PlacementState::Denied);
+    assert(engine->GetSummary("t","p").globalUsed==7);
+    engine->PutLicense("p",0);
+    assert(engine->ReleaseStructure("n1"));
+    assert(engine->ReservePlacement("t","p","bp/b",100).state==PlacementState::Denied);
+    assert(engine->ReservePlacement("t","q","bp/b",200).state==PlacementState::Denied);
+    engine->PutLicense("q",300);
+    auto resumed=engine->ReservePlacement("t","q","bp/b",201);
+    assert(resumed.state==PlacementState::Reserved);
+    assert(engine->CancelPlacement(resumed.reservationId));
+    assert(engine->GetSummary("t","p").globalUsed==6);
+}
+
+void TestGeneralConfigurationCannotEnableTemporaryPilotsOrSkipPrerequisites(){
+    const auto base=nlohmann::json::parse(R"({"StructureLimits":{"Enabled":true,"MapName":"TheIsland","InstancePath":"E:/Mapas/05","LPG":2500,"ExtraPercentage":75,"GeneralEnforcementEnabled":true,"LiveInventoryEnabled":true,"PersistentLicensesEnabled":true,"PersistentLicensesFile":"E:/licenses.json","LicenseOfflinePolicy":"confirmed_until_expiry","LocalSnapshotFile":"E:/snapshot.json","LocalOutboxDirectory":"E:/outbox"}})");
+    const auto valid=ParsePluginConfiguration(base.dump());
+    assert(valid.generalEnforcementEnabled&&!valid.placementPilotEnabled);
+    for(const auto* key:{"Enabled","LiveInventoryEnabled","PersistentLicensesEnabled"}){
+        auto value=base;value["StructureLimits"][key]=false;bool rejected=false;
+        try{ParsePluginConfiguration(value.dump());}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    }
+    auto value=base;value["StructureLimits"]["PlacementPilotEnabled"]=true;bool rejected=false;
+    try{ParsePluginConfiguration(value.dump());}catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
 }
 
 void TestExtraRoundingAndValidation() {
@@ -465,6 +546,32 @@ void TestAsynchronousInventoryJournal() {
     std::error_code ec;std::filesystem::remove_all(path,ec);
 }
 
+void TestJournalRecoversAfterProjectionReaderReleasesFile(){
+#ifdef _WIN32
+    const auto root=std::filesystem::temp_directory_path()/("arkland-journal-reader-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    DurableOutbox outbox(root);outbox.Initialize();const auto path=root/"state.json";
+    {
+        InventoryJournal journal(outbox,path);
+        journal.State({{"marker",1}});
+        const auto initial=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        while(!std::filesystem::exists(path)&&std::chrono::steady_clock::now()<initial)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(std::filesystem::exists(path));
+        const auto reader=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+        assert(reader!=INVALID_HANDLE_VALUE);
+        journal.State({{"marker",2}});
+        const auto failure=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        while(!journal.IoFailures()&&std::chrono::steady_clock::now()<failure)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(journal.IoFailures()>0&&!journal.Healthy()&&!journal.LastError().empty());
+        CloseHandle(reader);
+        const auto recovered=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(!journal.Healthy()&&std::chrono::steady_clock::now()<recovered)std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        assert(journal.Healthy());
+        std::ifstream file(path);nlohmann::json state;file>>state;assert(state.at("marker")==2);
+    }
+    std::error_code ec;std::filesystem::remove_all(root,ec);
+#endif
+}
+
 void TestObservedActorIdentityAndSources() {
     StructureLimits::ObservedInventory inventory;
     using Change=StructureLimits::ObservedInventory::Change;
@@ -726,7 +833,49 @@ void TestCooperativeWorkBudgetAndNativeResume(){
     assert(!BorrowedNativeArrayAt<Opaque>(records.data(),257,257,1,64));
 }
 
+void TestPersistentLicenseSnapshotAndRecovery(){
+    const std::string initial=R"({"canonical_instance_path":"D:/Maps/05","format":"arkland-structure-licenses-v1","licenses":{"76561198000000001":2000000000},"revision":1,"digest":"e63eb7898bc2b855cf8dc1fa1f2931b327a8dc4932552e6c9e0282fc4826e5d8"})";
+    const std::string revoked=R"({"canonical_instance_path":"D:/Maps/05","format":"arkland-structure-licenses-v1","licenses":{"76561198000000001":0},"revision":2,"digest":"aa5e84bbc3b0f0cb11ccaa75f3cad37539283a6aaa22cbb01a107e3d749845ad"})";
+    const std::string steam="76561198000000001";
+    const auto snapshot=ParseLicenseSnapshot(initial,"d:\\maps\\05\\");
+    assert(snapshot.healthy&&snapshot.Expiry(steam)==2000000000&&snapshot.Expiry("76561198000000002")==0);
+    for(const auto& invalid:{std::string("{}"),initial.substr(0,40),initial+"garbage"}){
+        bool threw=false;try{ParseLicenseSnapshot(invalid,"D:/Maps/05");}catch(...){threw=true;}assert(threw);
+    }
+    bool threw=false;try{ParseLicenseSnapshot(initial,"D:/Maps/04");}catch(...){threw=true;}assert(threw);
+    auto tampered=initial;tampered.replace(tampered.find("2000000000"),10,"2000000001");
+    threw=false;try{ParseLicenseSnapshot(tampered,"D:/Maps/05");}catch(...){threw=true;}assert(threw);
+    threw=false;try{ParsePluginConfiguration(R"({"StructureLimits":{"PersistentLicensesEnabled":true,"PersistentLicensesFile":"D:/Maps/05/licenses.json"}})");}catch(...){threw=true;}assert(threw);
+    const auto folder=std::filesystem::temp_directory_path()/("arkland-license-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(folder);const auto path=folder/"licenses.json";
+    auto write=[&](const std::string& bytes){std::ofstream out(path,std::ios::binary|std::ios::trunc);out<<bytes;out.close();assert(out.good());};
+    write(initial);
+    {
+        PersistentLicenses source(path,"D:/Maps/05");
+        auto wait=[&](auto predicate){for(int i=0;i<80;++i){if(predicate(source.Snapshot()))return;std::this_thread::sleep_for(std::chrono::milliseconds(50));}assert(false);};
+        wait([](auto state){return state->healthy&&state->revision==1;});
+        auto engine=ReadyEngine(Configuration{1,100,{{"bp/x",1}}},{{"existing",Owner::ForPlayer({},steam),"bp/x"}});
+        engine->PutLicense(steam,source.Snapshot()->Expiry(steam));
+        const auto allowed=engine->ReservePlacement({},steam,"bp/x",1900000000);
+        assert(allowed.state==PlacementState::Reserved&&engine->CommitPlacement(allowed.reservationId,"extra"));
+        write(revoked);wait([](auto state){return state->healthy&&state->revision==2;});
+        engine->PutLicense(steam,source.Snapshot()->Expiry(steam));
+        assert(engine->ReservePlacement({},steam,"bp/x",1900000000).state==PlacementState::Denied);
+        assert(engine->GetSummary({},steam).globalUsed==2); // Revocation preserves the world.
+        write(initial);wait([](auto state){return !state->healthy&&state->error=="license_snapshot_rollback";});
+        write(revoked);wait([](auto state){return state->healthy&&state->revision==2;});
+    }
+    {PersistentLicenses restarted(path,"D:/Maps/05");for(int i=0;i<80&&!restarted.Snapshot()->healthy;++i)std::this_thread::sleep_for(std::chrono::milliseconds(50));assert(restarted.Snapshot()->healthy&&restarted.Snapshot()->Expiry(steam)==0);}
+    std::filesystem::remove_all(folder);
+}
+
 int main() {
+    TestContinuousDenialAuditsAreBoundedAndVerifyRealBoundaries();
+    TestContinuousMultiClassQuotasAtSeventyFivePercent();
+    TestGeneralConfigurationCannotEnableTemporaryPilotsOrSkipPrerequisites();
+    std::cerr << "Testing persistent license snapshots\n";
+    try {TestPersistentLicenseSnapshotAndRecovery();}
+    catch(const std::exception& error){std::cerr<<"Persistent license test exception: "<<error.what()<<"\n";return 1;}
     TestCooperativeWorkBudgetAndNativeResume();
     TestBorrowedOpaqueNativeArrayUsesGameStride();
     TestAutomaticOwnerHelperWithRealCopies();
@@ -741,6 +890,7 @@ int main() {
     TestPreciseGpsAndNativeDeathCacheMarkers();
     TestObservedActorIdentityAndSources();
     TestAsynchronousInventoryJournal();
+    TestJournalRecoversAfterProjectionReaderReleasesFile();
     TestObservedLedgerIdempotencyAndPartialCoverage();
     TestObservedLedgerOwnershipAndConflict();
     TestExtraRoundingAndValidation();

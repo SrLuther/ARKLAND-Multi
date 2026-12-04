@@ -24,6 +24,8 @@ public:
     const std::string& RunId() const { return boot_; }
     std::string DigestForRevision(std::uint64_t revision) const;
     std::size_t Pending() const;
+    std::string LastError() const;
+    std::uint64_t IoFailures() const {return ioFailures_.load();}
 private:
     void Run();
     DurableOutbox& outbox_;
@@ -37,6 +39,9 @@ private:
     std::map<std::string,nlohmann::json> classUpdates_;
     std::thread thread_;
     std::atomic<bool> healthy_{true};
+    std::atomic<std::uint64_t> ioFailures_{0};
+    bool fatal_=false; // protected by mutex_; dropped data cannot self-recover
+    std::string lastError_;
     bool stopping_ = false;
     std::string boot_;
     std::uint64_t sequence_ = 0;

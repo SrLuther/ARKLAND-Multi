@@ -4,13 +4,42 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.46"
-BUILD_DATE: str = "2026-11-29"
+APP_VERSION: str = "1.12.50"
+BUILD_DATE: str = "2026-12-04"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {"version": "1.12.50", "date": "2026-12-04", "changes": [
+        "Libera a venda autorizada da licença global: uma contratação e um vencimento de 30 dias compartilhados pelos cinco mapas. Pendências de distribuição são informativas e não bloqueiam a venda nem exigem novas compras ou repetição de testes nos demais mapas. Preserva débito transacional, idempotência e confirmação da projeção por servidor.",
+        "Gerenciador inclui StructureLimits 0.9.20-dev e OwnerIndexer 1.0.1 para instalação/atualização pelos controles existentes. Mantém configurações de limites já salvas. Validados no mapa 5: extras com licença, recusa após expiração, retenção de itens e preservação das nove estruturas; limite temporário de teste já restaurado.",
+    ]},
+    {
+        "version": "1.12.49",
+        "date": "2026-12-04",
+        "changes": [
+            "Limites de estruturas: substitui a cópia da origem bruta por consulta de destino próximo no jogo. Exige administrador conectado a pé, piso conferido e espaço livre para o personagem; falhas e DLLs sem suporte não fornecem comando. Não executa teleporte nem promete impedir falhas do cliente. StructureLimits 0.9.20-dev adiciona consulta RCON somente de leitura.",
+        ],
+    },
+    {
+        "version": "1.12.48",
+        "date": "2026-12-04",
+        "changes": [
+            "Minha Área / Limites de estruturas: adiciona menu suspenso de mapas e exibe apenas os limites do servidor escolhido, preservando a seleção ao atualizar. Mantém autenticação, consulta privada e os estados reais de licença e inventário.",
+        ],
+    },
+    {
+        "version": "1.12.47",
+        "date": "2026-12-03",
+        "changes": [
+            "Atendimento: espelha o robô para olhar à esquerda, preserva a leitura da placa e compensa o movimento das pupilas para acompanhar o cursor.",
+            "StructureLimits 0.9.17-dev (experimental): adiciona licença persistente de 30 dias, renovação acumulada, revogação e débito/recibo/ledger na mesma transação, sem cobrança duplicada. Integra projeção por mapa e consumo por worker da DLL; o painel distingue validade registrada de confirmação pelo jogo e lista os impedimentos para contratar. A venda depende da política offline, certificação atual e fiscalização geral homologada; não ativa bloqueio geral.",
+            "Atualização remota: distribuição direta por SSH com backup do executável e do banco, migração explícita das tabelas de licenças e troca da DLL sem reiniciar os processos dos mapas. Servidores com jogadores aguardam ficar vazios antes da aplicação. Preserva configurações, cotas e estruturas existentes.",
+            "Validação de StructureLimits (experimental): corrige o runner dos testes C++ para detectar também encerramento anormal com código negativo, evitando aprovação falsa. Adiciona cobertura de licença persistente, revogação sem remover estruturas, reinício, integridade da projeção e concorrência/rollback financeiro.",
+            "StructureLimits 0.9.16-dev: separa a frase de capacidades extras (LPE/LEE) e licença em uma linha própria, abaixo de todos os limites específicos de /limites, preservando os valores e as regras de capacidade.",
+        ],
+    },
     {
         "version": "1.12.46",
         "date": "2026-11-29",

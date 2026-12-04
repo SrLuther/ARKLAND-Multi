@@ -98,8 +98,18 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
         section, "ResidentInventoryProbeEnabled", false);
     result.liveInventoryEnabled = ReadBoolean(section,"LiveInventoryEnabled",false);
     result.placementPilotEnabled = ReadBoolean(section,"PlacementPilotEnabled",false);
+    result.generalEnforcementEnabled = ReadBoolean(section,"GeneralEnforcementEnabled",false);
+    result.persistentLicensesEnabled = ReadBoolean(section,"PersistentLicensesEnabled",false);
+    result.persistentLicensesFile = PathFromUtf8(ReadString(section,"PersistentLicensesFile"));
+    if(result.persistentLicensesEnabled&&(!result.persistentLicensesFile.is_absolute()||
+       ReadString(section,"LicenseOfflinePolicy")!="confirmed_until_expiry"))
+        throw std::invalid_argument("Persistent licenses require an absolute file and explicit confirmed_until_expiry policy");
     if(result.placementPilotEnabled&&!result.liveInventoryEnabled)
         throw std::invalid_argument("PlacementPilotEnabled requires LiveInventoryEnabled");
+    if(result.generalEnforcementEnabled&&(!result.enabled||!result.liveInventoryEnabled||!result.persistentLicensesEnabled))
+        throw std::invalid_argument("GeneralEnforcementEnabled requires enabled live inventory and persistent licenses");
+    if(result.generalEnforcementEnabled&&result.placementPilotEnabled)
+        throw std::invalid_argument("General enforcement and temporary pilots are mutually exclusive");
     result.enforcementRequiresValidatedInventory =
         ReadBoolean(section, "EnforcementRequiresValidatedInventory", true);
     if (!result.enforcementRequiresValidatedInventory)

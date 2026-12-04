@@ -8,17 +8,35 @@
   const api = async (path, options = {}) => {
     const response = await fetch((typeof API === "string" ? API : "") + path, {credentials: "same-origin", cache: "no-store", ...options});
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || !body.ok) throw new Error(body.error || "Não foi possível concluir a operação.");
+    if (!response.ok || !body.ok) {const error = new Error(body.error || "Não foi possível concluir a operação."); error.status = response.status; throw error;}
     return body;
   };
   const feedback = (id, text, error = false) => { const el = $(id); if (el) {el.textContent = text; el.classList.toggle("is-error", error);} };
   const isAdmin = () => typeof _auth !== "undefined" && Boolean(_auth?.is_admin);
   function renderPolicy(policy) {
+    if (state.policy?.actor_steam_id !== policy.actor_steam_id) licenseRequest = null;
     state.policy = policy;
+    if (!licenseRequest && !licensePurchasePending) {
+      try {licenseRequest = JSON.parse(sessionStorage.getItem(licensePendingKey()) || "null");}
+      catch (_) {licenseRequest = null;}
+    }
     $("sl-license-price").textContent = policy.price > 0 ? `${number(policy.price)} Âmbares` : "Preço ainda não definido";
     $("sl-license-reason").textContent = policy.unavailable_reason || "Extras em homologação.";
-    // No purchase endpoint is offered before actual game license synchronization exists.
-    $("sl-license-buy").disabled = true;
+    let pending = $("sl-license-blockers");
+    if (!pending) {
+      pending = document.createElement("details"); pending.id = "sl-license-blockers";
+      const summary = document.createElement("summary"); summary.textContent = "Situação da contratação e implantação";
+      pending.append(summary, document.createElement("ul"));
+      $("sl-license-reason").after(pending);
+    }
+    const list = pending.querySelector("ul"); list.replaceChildren();
+    for (const item of [...(policy.blockers || []), ...(policy.deployment_pending || [])]) {
+      const row = document.createElement("li"); row.textContent = (item.server_label ? `${item.server_label}: ` : "") + item.message; list.append(row);
+    }
+    pending.hidden = !(policy.blockers || []).length && !(policy.deployment_pending || []).length;
+    const badge = $("sl-license-badge"); if (badge) badge.textContent = policy.sale_available ? "Licença global · 5 mapas" : "Contratação indisponível";
+    $("sl-license-buy").disabled = licensePurchasePending || (!licenseRequest && !policy.sale_available);
+    $("sl-license-buy").textContent = licenseRequest ? "Consultar contratação pendente" : policy.sale_available ? "Contratar / renovar por 30 dias" : "Contratação indisponível";
     if (isAdmin() && !state.policyDirty) {
       $("sl-policy-price").value = String(policy.price || 0);
       $("sl-policy-enabled").checked = Boolean(policy.enabled);
@@ -26,9 +44,45 @@
   }
   window.renderStructureLicenseState = license => {
     const status = $("sl-license-status"); if (!status) return;
-    status.textContent = license ? (license.active ? "Licença ativa" : "Sem licença ativa") : "Status indisponível";
+    status.textContent = license ? (license.active ? "Licença global ativa · 5 mapas" : "Sem licença ativa") : "Status indisponível";
+    let sync = $("sl-license-sync");
+    if (!sync) {sync = document.createElement("small"); sync.id = "sl-license-sync"; status.after(sync);}
+    const targets = license?.activation_maps || [];
+    const confirmed = targets.filter(map => map.state === "confirmed").length;
+    sync.textContent = license?.active && targets.length ? `Uma licença compartilhada. Sincronização confirmada em ${confirmed}/${targets.length} mapas${confirmed < targets.length ? "; os demais seguem em implantação, sem nova compra" : ""}.` : "";
     $("sl-license-expiry").textContent = license?.valid_until ? `Válida até ${new Date(license.valid_until).toLocaleString("pt-BR")}` : "";
   };
+  let licenseRequest = null, licensePurchasePending = false;
+  function licensePendingKey() {return `arkland:structure-license:pending:${state.policy?.actor_steam_id || ""}`;}
+  function saveLicenseRequest(value) {
+    if (value) sessionStorage.setItem(licensePendingKey(), JSON.stringify(value));
+    else sessionStorage.removeItem(licensePendingKey());
+    licenseRequest = value;
+  }
+  async function purchaseStructureLicense() {
+    if (licenseRequest && licenseRequest.actor_steam_id !== state.policy?.actor_steam_id) licenseRequest = null;
+    if (licensePurchasePending || (!licenseRequest && !state.policy?.sale_available)) return;
+    if (!licenseRequest && !window.confirm(`Contratar ou renovar a licença por 30 dias por ${number(state.policy.price)} Âmbares? O prazo restante será somado.`)) return;
+    try {if (!licenseRequest) saveLicenseRequest({request_id: crypto.randomUUID(), expected_revision: state.policy.revision, actor_steam_id: state.policy.actor_steam_id});}
+    catch (_) {$("sl-license-reason").textContent = "Não foi possível guardar o identificador da contratação nesta aba. Habilite o armazenamento do navegador antes de contratar."; return;}
+    licensePurchasePending = true;
+    $("sl-license-buy").disabled = true;
+    try {
+      const result = await api("/api/player/structure-limits/license", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(licenseRequest)});
+      saveLicenseRequest(null);
+      $("sl-license-reason").textContent = result.message;
+      await window.loadStructureLimitsControls(true);
+      if (typeof window.loadStructureLimits === "function") await window.loadStructureLimits(true);
+    } catch (error) {
+      // Keep the same request after an uncertain outcome; retry cannot debit twice.
+      if (error.status >= 400 && error.status < 500) saveLicenseRequest(null);
+      $("sl-license-reason").textContent = error.message + (licenseRequest ? " Ao tentar novamente, será consultada a mesma contratação." : "");
+    } finally {
+      licensePurchasePending = false;
+      $("sl-license-buy").disabled = !licenseRequest && !state.policy?.sale_available;
+      $("sl-license-buy").textContent = licenseRequest ? "Consultar contratação pendente" : state.policy?.sale_available ? "Contratar / renovar por 30 dias" : "Contratação indisponível";
+    }
+  }
   window.loadStructureLimitsControls = async force => {
     if (!$("sl-admin-card") || typeof _auth === "undefined" || !_auth.authenticated) return;
     $("sl-admin-card").classList.toggle("hidden", !isAdmin());
@@ -126,26 +180,35 @@
       selectServer(server.server_id); feedback("sl-config-feedback", result.message);
     } catch (error) {feedback("sl-config-feedback", error.message, true);} finally {button.disabled = false;}
   }
-  function structureTeleportCommand(row) {
-    if (row.coordinates_available === false) return "";
-    const position = row.position || row.xyz;
-    const values = Array.isArray(position) ? position : [position?.x, position?.y, position?.z];
+  function structureTeleportCommand(confirmation) {
+    if (confirmation?.verified !== true || !Number.isFinite(confirmation.checked_at_unix) || Date.now() / 1000 - confirmation.checked_at_unix < 0 || Date.now() / 1000 - confirmation.checked_at_unix > 10) return "";
+    const position = confirmation.position;
+    const values = [position?.x, position?.y, position?.z];
     if (values.length !== 3 || !values.every(value => typeof value === "number" && Number.isFinite(value))) return "";
     return `cheat SetPlayerPos ${values.map(value => value.toFixed(3)).join(" ")}`;
   }
   async function copyStructureTeleport(button) {
     const row = state.structures[Number(button.dataset.slTeleport)];
-    const command = row && structureTeleportCommand(row);
-    if (!command) return;
+    const serverId = state.server?.server_id;
+    if (!row || !serverId || !state.server.teleport_available) return;
     const serverLabel = state.server?.label || state.server?.server_id || "selecionado";
+    button.disabled = true;
+    feedback("sl-structure-info", "Consultando no jogo um ponto próximo com piso e espaço livre…");
+    let command = "";
     try {
+      const result = await api(`/api/admin/structure-limits/teleport-spot/${encodeURIComponent(serverId)}/${encodeURIComponent(row.structure_id)}`, {method: "POST"});
+      if (state.server?.server_id !== serverId) return;
+      command = structureTeleportCommand(result);
+      if (!command) throw new Error("A confirmação do destino expirou ou é inválida. Consulte novamente.");
       try {await navigator.clipboard.writeText(command);}
       catch (error) {
         if (typeof _fallbackCopyText !== "function" || !_fallbackCopyText(command)) throw error;
       }
-      feedback("sl-structure-info", `Teleporte copiado. Cole no console de administrador do mapa ${serverLabel}: ${command}`);
+      feedback("sl-structure-info", `Destino livre verificado e copiado para ${serverLabel}. Use imediatamente, a pé; o local pode mudar: ${command}`);
     } catch (error) {
-      feedback("sl-structure-info", `Não foi possível copiar. Copie este comando para o console de administrador: ${command}`, true);
+      feedback("sl-structure-info", command ? `Destino verificado, mas a cópia falhou. Consulte novamente para obter um comando atualizado.` : error.message, true);
+    } finally {
+      button.disabled = !state.server?.teleport_available;
     }
   }
   async function loadStructures() {
@@ -167,7 +230,7 @@
       } else if (result.available && $("sl-structure-steam").value.trim() && !result.total) {
         $("sl-structure-info").textContent += ` Neste servidor há ${number(result.server_total)} estruturas; ${number(result.tribal_without_individual)} estão vinculadas à tribo, sem SteamID individual.`;
       }
-      $("sl-structure-results").innerHTML = state.structures.length ? `<div class="sl-table-wrap"><table class="sl-table"><thead><tr><th>ID</th><th>Estrutura / blueprint</th><th>Tribo</th><th>SteamID registrado</th><th>Ações</th></tr></thead><tbody>${state.structures.map((r, i) => `<tr><td>${escape(r.structure_id)}</td><td>${escape(r.actor_name || "Estrutura")}<small>${escape(r.blueprint)}</small></td><td>${escape(r.tribe_name || "Nome indisponível")}<small>ID ${escape(r.tribe_id || "—")}</small></td><td>${escape(r.steam_id || "Propriedade da tribo")}</td><td><div class="sl-structure-actions"><button type="button" class="btn btn-ghost btn-sm" data-sl-use="${i}">Definir LEG</button><button type="button" class="btn btn-ghost btn-sm" data-sl-teleport="${i}" title="${escape(structureTeleportCommand(r) || "Coordenadas indisponíveis para esta estrutura")}" ${structureTeleportCommand(r) ? "" : "disabled"}>Copiar teleporte</button></div></td></tr>`).join("")}</tbody></table></div>` : "Nenhuma estrutura corresponde aos filtros.";
+      $("sl-structure-results").innerHTML = state.structures.length ? `<div class="sl-table-wrap"><table class="sl-table"><thead><tr><th>ID</th><th>Estrutura / blueprint</th><th>Tribo</th><th>SteamID registrado</th><th>Ações</th></tr></thead><tbody>${state.structures.map((r, i) => `<tr><td>${escape(r.structure_id)}</td><td>${escape(r.actor_name || "Estrutura")}<small>${escape(r.blueprint)}</small></td><td>${escape(r.tribe_name || "Nome indisponível")}<small>ID ${escape(r.tribe_id || "—")}</small></td><td>${escape(r.steam_id || "Propriedade da tribo")}</td><td><div class="sl-structure-actions"><button type="button" class="btn btn-ghost btn-sm" data-sl-use="${i}">Definir LEG</button><button type="button" class="btn btn-ghost btn-sm" data-sl-teleport="${i}" title="${server.teleport_available ? "Verificar piso e espaço para seu personagem conectado neste mapa" : "Este mapa ainda não dispõe da verificação de destino livre; a posição bruta não será copiada"}" ${server.teleport_available ? "" : "disabled"}>Verificar e copiar teleporte</button></div></td></tr>`).join("")}</tbody></table></div>` : "Nenhuma estrutura corresponde aos filtros.";
       $("sl-structure-results").querySelectorAll("[data-sl-teleport]").forEach(button => button.addEventListener("click", () => copyStructureTeleport(button)));
       document.querySelectorAll("[data-sl-use]").forEach(button => button.addEventListener("click", () => {
         const item = state.structures[Number(button.dataset.slUse)];
@@ -179,6 +242,7 @@
     } catch (error) {if (state.server?.server_id === selected) {$("sl-structure-info").textContent = error.message; $("sl-structure-results").replaceChildren();}}
   }
   function bind() {
+    $("sl-license-buy")?.addEventListener("click", purchaseStructureLicense);
     if (!$("sl-policy-save")) return;
     $("sl-policy-save").addEventListener("click", savePolicy);
     ["sl-policy-price", "sl-policy-enabled"].forEach(id => $(id).addEventListener("input", () => {state.policyDirty = true;}));

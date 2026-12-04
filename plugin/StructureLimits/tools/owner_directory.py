@@ -15,6 +15,23 @@ from datetime import datetime, timezone
 PARSER_COMMIT='1d9a3e2b1a8052fdfc187174edfc920ca53216f3'
 
 
+def profile_owner_fact(profile, source):
+    """ASE omits default TribeId on solo profiles; distinguish absence from null.
+
+    Only a successfully parsed, nonempty MyData with a real main object proves
+    omission. Missing parser data or an explicit null/invalid field is unknown.
+    build_directory still rejects contradictory membership in any tribe file.
+    """
+    raw = profile.raw_tribe_id
+    data = getattr(profile, '_player_data', None)
+    absent = (raw is None and isinstance(data, dict) and bool(data)
+              and getattr(profile, 'main_object', None) is not None
+              and 'TribeId' not in data and 'TribeID' not in data)
+    return {'player_id': profile.player_id, 'raw_tribe_id': 0 if absent else raw,
+            'steam_id': profile.unique_id, 'source': source,
+            'tribe_field_absent': absent}
+
+
 def u32(value):
     if type(value) is not int or not -2147483648 <= value <= 4294967294:
         raise ValueError('Invalid owner ID')
@@ -96,7 +113,7 @@ def main():
         if name.endswith('.arktribe'):
             tribes.append({'tribe_id':obj.tribe_id,'member_ids':obj.member_ids,'source':name})
         else:
-            profiles.append({'player_id':obj.player_id,'raw_tribe_id':obj.raw_tribe_id,'steam_id':obj.unique_id,'source':name})
+            profiles.append(profile_owner_fact(obj,name))
         paths.append((path,source))
     result=build_directory(manifest,tribes,profiles)
     for path,source in paths:

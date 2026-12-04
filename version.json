@@ -1,12 +1,9 @@
 {
-    "version": "1.12.46",
-    "date": "2026-11-29",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.46/ARKLAND-Multi-Setup-v1.12.46.exe",
+    "version": "1.12.50",
+    "date": "2026-12-04",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.50/ARKLAND-Multi-Setup-v1.12.50.exe",
     "changelog": [
-        "Minha Área / Limites de estruturas: substitui a consulta SQL ainda não integrada pela leitura dos inventários nativos. Identifica a tribo do SteamID autenticado pela lista nativa recente e separa estruturas solo explicitamente vinculadas. Exibe LPG, LPE, LEG e LEE personalizado; dados observados, incompletos, antigos ou indisponíveis têm estados distintos, sem inventar zero ou atribuição de autoria.",
-        "Limites do jogador: resposta privada sem cache, sem aceitar SteamID informado na URL; testes de isolamento entre contas/tribos, origem por instância, validade, saúde do journal e formatação do painel. Licença comercial persistente e histórico ainda não estão integrados; contratação continua sem cobrança, embora preço/política estejam configurados.",
-        "Operação dos limites: StructureLimits 0.9.15-dev e ChatArkland 0.1.4 conferidos em 03/04/05 durante parada autorizada, com backups e pilotos/bloqueio geral desligados. LPG persistido em 2.500 para os cinco servidores no painel e nos arquivos nativos existentes; blueprints e extras específicos preservados.",
-        "StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental inicial no 05; aplicada posteriormente durante parada autorizada em 03/04/05, com bloqueio desligado.",
-        "Chat Arkland 0.1.4: listagem de /licencas no HUD em laranja, mantendo escala, duração e validade dos dados. DLL e núcleo aprovados; aplicada em 04/05 por recarga do plugin, preservando os processos dos mapas. Contraste aguarda conferência visual em jogo."
+        "Libera a venda autorizada da licença global: uma contratação e um vencimento de 30 dias compartilhados pelos cinco mapas. Pendências de distribuição são informativas e não bloqueiam a venda nem exigem novas compras ou repetição de testes nos demais mapas. Preserva débito transacional, idempotência e confirmação da projeção por servidor.",
+        "Gerenciador inclui StructureLimits 0.9.20-dev e OwnerIndexer 1.0.1 para instalação/atualização pelos controles existentes. Mantém configurações de limites já salvas. Validados no mapa 5: extras com licença, recusa após expiração, retenção de itens e preservação das nove estruturas; limite temporário de teste já restaurado."
     ]
 }

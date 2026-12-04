@@ -14,6 +14,9 @@ struct PluginConfiguration {
     bool residentInventoryProbeEnabled = false;
     bool liveInventoryEnabled = false;
     bool placementPilotEnabled = false;
+    bool generalEnforcementEnabled = false;
+    bool persistentLicensesEnabled = false;
+    std::filesystem::path persistentLicensesFile;
     bool enforcementRequiresValidatedInventory = true;
     std::string mapName;
     std::string instancePath;

@@ -14,6 +14,7 @@ add_library(StructureLimitsCore STATIC
     src/ObservedInventory.cpp
     src/InventoryJournal.cpp
     src/OwnerDirectory.cpp
+    src/PersistentLicenses.cpp
 )
 target_include_directories(StructureLimitsCore PUBLIC
     src

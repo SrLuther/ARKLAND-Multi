@@ -19760,6 +19760,7 @@ def _chat_discord_identity(db: Any, discord_user_id: str) -> dict[str, Any] | No
 
 
 from structure_limits_control import register_structure_limits_control
+from structure_limits_licenses import LicenseStore
 
 def _structure_limits_reload(server, observed):
     settings = _load_settings()
@@ -19808,6 +19809,33 @@ def _structure_limits_reload(server, observed):
     except Exception:
         raise ValueError("A recarga foi iniciada, mas o resultado não foi confirmado. Não repita: confira o estado do plugin por RCON antes de outra tentativa.") from None
 
+def _structure_limits_teleport_spot(server, observed, steam_id, structure_id):
+    # Only server-generated numeric identifiers; never accept RCON text or XYZ from the browser.
+    if not re.fullmatch(r"[0-9]{17}", steam_id) or not re.fullmatch(r"[1-9][0-9]{0,19}", structure_id):
+        raise ValueError("Identificador inválido.")
+    settings = _load_settings()
+    if server.get("rcon_enabled") is False:
+        raise ValueError("RCON desativado neste servidor.")
+    password = sanitize_rcon_password(str(server.get("rcon_password") or settings.get("rcon_password") or ""))
+    port = int(server.get("rcon_port") or settings.get("rcon_port") or 27020)
+    if not password or not 0 < port < 65536:
+        raise ValueError("RCON indisponível para verificar o destino.")
+    for host in _rcon_hosts_to_try(server, settings):
+        try:
+            before = json.loads(_rcon_command(host, port, password, "StructureLimits.Status", connect_retries=1))
+        except Exception:
+            continue
+        if before.get("run_id") != observed.get("run_id") or before.get("canonical_instance_path") != observed.get("canonical_instance_path"):
+            raise ValueError("O destino RCON não corresponde ao mapa selecionado.")
+        if not before.get("capabilities", {}).get("verified_teleport_spot"):
+            raise ValueError("A DLL deste mapa ainda não oferece consulta de destino livre.")
+        try:
+            return json.loads(_rcon_command(host, port, password, f"StructureLimits.TeleportSpot {steam_id} {structure_id}", connect_retries=1))
+        except Exception:
+            raise ValueError("Não foi possível obter uma confirmação do jogo; nenhum comando será copiado.") from None
+    raise ValueError("Não foi possível confirmar o mapa por RCON.")
+
+
 def _structure_limits_membership(server, steam_id):
     if not _db_ready():
         return None
@@ -19831,7 +19859,10 @@ register_structure_limits_control(
     login_required=login_required, admin_required=admin_required,
     actor_getter=_steam_id_from_session, limiter=limiter,
     rcon_reload=_structure_limits_reload,
+    rcon_teleport_spot=_structure_limits_teleport_spot,
     membership_lookup=_structure_limits_membership,
+    license_store=LicenseStore(lambda: _ENGINE if _db_ready() else None),
+    start_license_publisher=True,
 )
 
 def _chat_license_listing(db, steam_ids):

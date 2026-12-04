@@ -245,7 +245,7 @@ std::string FormatPrimaryLimitsMessage(const LimitsSummary& summary) {
         message << "\nLEG " << (label.empty()?"Estrutura":label) << ": " << specific.used << '/'
                 << specific.primary << " (restam " << specific.remainingPrimary << ')';
     }
-    message << ". Capacidades extras (LPE/LEE) e licença: Minha Área ARKLAND.";
+    message << "\nCapacidades extras (LPE/LEE) e licença: Minha Área ARKLAND.";
     return message.str();
 }
 
@@ -361,10 +361,11 @@ bool LimitEngine::TrackObservedPlacement(const ExistingStructure& structure) {
 
 void LimitEngine::PutLicense(const std::string& steamId,
                              std::int64_t expiresAtUnixSeconds) {
-    if (steamId.empty() || expiresAtUnixSeconds <= 0)
+    if (steamId.empty() || expiresAtUnixSeconds < 0)
         throw std::invalid_argument("License requires SteamID and expiry");
     std::lock_guard<std::mutex> lock(mutex_);
-    licenses_[steamId] = expiresAtUnixSeconds;
+    if (expiresAtUnixSeconds == 0) licenses_.erase(steamId);
+    else licenses_[steamId] = expiresAtUnixSeconds;
 }
 
 std::int64_t LimitEngine::RenewLicense(const std::string& steamId,

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -149,7 +150,8 @@ def validate_configuration(body):
 
 
 def register_structure_limits_control(app, *, state_path, load_servers, login_required,
-                                      admin_required, actor_getter, limiter=None, rcon_reload=None, membership_lookup=None):
+                                      admin_required, actor_getter, limiter=None, rcon_reload=None, membership_lookup=None,
+                                      license_store=None, start_license_publisher=False, rcon_teleport_spot=None):
     if "structure_limits_control_get" in app.view_functions:
         return
 
@@ -211,6 +213,7 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
             "config": desired or stored, "revision": _revision(saved or {}),
             "saved_at": (saved or {}).get("saved_at"), "saved_in_plugin_file": bool((saved or {}).get("saved_in_plugin_file")),
             "reload_available": bool(root and rcon_reload and (observed or {}).get("capabilities", {}).get("configuration_reload")), "run_id": (observed or {}).get("run_id"),
+            "teleport_available": bool(healthy and rcon_teleport_spot and (observed or {}).get("capabilities", {}).get("verified_teleport_spot")),
             "effective_config": effective, "applied_confirmed": bool(effective and all(effective.get(k) == target.get(k) for k in ("LPG", "ExtraPercentage")) and _blueprints_equal(effective, target)),
             "runtime": {**{k: (observed or {}).get(k) for k in ("updated_at_unix", "plugin_version", "observed_structures")},
                         "fresh": bool(healthy), "enforcement": (observed or {}).get("enforcement") if healthy else None,
@@ -218,11 +221,80 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
                         "inventory_certificate_state": (observed or {}).get("inventory_certificate_state") if healthy else None},
         }
 
+    def license_readiness():
+        blockers = []
+        storage_ready = license_store is not None and license_store.available()
+        if not storage_ready:
+            blockers.append({"code": "license_storage_unavailable", "message": "Persistência da licença ainda não instalada ou banco indisponível."})
+        servers = registry()
+        if not servers:
+            blockers.append({"code": "no_servers", "message": "Nenhum mapa registrado para receber a licença."})
+        for sid, server in servers.items():
+            def block(code, message):
+                blockers.append({"code": code, "server_id": sid, "server_label": str(server.get("label") or sid), "message": message})
+            try:
+                root, config, observed = native(server)
+                observed = observed or {}
+                section = (config or {}).get("StructureLimits", {})
+                stamp = observed.get("updated_at_unix", 0)
+                healthy = type(stamp) in (int, float) and 0 <= time.time()-stamp <= 90 and observed.get("runtime_healthy") is True and observed.get("journal_healthy") is True
+                healthy = bool(root and healthy and str(Path(observed.get("canonical_instance_path", "")).resolve()).casefold() == str(root.parents[5].resolve()).casefold())
+                if not root or not healthy:
+                    raise ValueError("Dados atuais do plugin indisponíveis.")
+                if not observed.get("capabilities", {}).get("persistent_license_sync") or section.get("PersistentLicensesEnabled") is not True:
+                    block("persistent_sync_disabled", "Sincronização persistente de licenças ainda não habilitada na DLL.")
+                if section.get("LicenseOfflinePolicy") != "confirmed_until_expiry":
+                    block("offline_policy_pending", "Política de licença offline ainda não configurada.")
+                if Path(str(section.get("PersistentLicensesFile") or "")).resolve() != (root / "licenses.json").resolve():
+                    block("license_target_invalid", "O destino de sincronização da licença ainda não corresponde à pasta deste plugin.")
+                if storage_ready:
+                    wanted = license_store.snapshot(str(root.parents[5]))
+                    actual = observed.get("placement", {}).get("persistent_licenses", {})
+                    if not actual.get("healthy") or actual.get("revision") != wanted["revision"] or actual.get("digest") != wanted["digest"]:
+                        block("license_ack_pending", "Aguardando confirmação das licenças pelo jogo.")
+                if observed.get("complete_inventory") is not True or observed.get("inventory_certificate_state") != "certified_current":
+                    block("inventory_uncertified", "Inventário desta execução ainda não certificado.")
+                if observed.get("enforcement") is not True or not observed.get("capabilities", {}).get("general_enforcement"):
+                    block("enforcement_pending", "Fiscalização geral e cobertura dos extras ainda não homologadas neste mapa.")
+            except Exception as exc:
+                block("map_not_ready", str(exc) if isinstance(exc, ValueError) else "Não foi possível confirmar a integração deste mapa.")
+        return blockers
+
+    def publish_licenses():
+        if license_store is None or not license_store.available():
+            return
+        for sid, server in registry().items():
+            try:
+                root, config, _ = native(server)
+                section = (config or {}).get("StructureLimits", {})
+                if root is None or section.get("PersistentLicensesEnabled") is not True:
+                    continue
+                target = Path(str(section.get("PersistentLicensesFile") or ""))
+                # The publisher writes only the dedicated file inside this plugin.
+                if target.resolve() != (root / "licenses.json").resolve() or section.get("LicenseOfflinePolicy") != "confirmed_until_expiry":
+                    raise ValueError("Destino/política de licenças inválido.")
+                desired = license_store.snapshot(str(root.parents[5]))
+                if not target.exists() or _read(target) != desired:
+                    _atomic(target, desired)
+            except Exception as exc:
+                app.logger.warning("structure_license_publish %s: %s", sid, type(exc).__name__)
+
     def policy_view(value):
         policy = {**_DEFAULT_LICENSE, **value.get("license_policy", {})}
-        return {**policy, "revision": _revision(value.get("license_policy", _DEFAULT_LICENSE)),
-                "sale_available": False, "homologation": {"primary_quota": "pending", "lpe": "pending", "lee": "pending", "license_expiry": "pending"},
-                "unavailable_reason": "Contratação em preparação: a licença de 30 dias ainda não pode ser ativada nos mapas. Nenhum valor será cobrado enquanto a ativação não estiver disponível."}
+        issues = license_readiness()
+        registered = registry()
+        pending_ids = {b["server_id"] for b in issues if b.get("server_id")}
+        ready_ids = [sid for sid in registered if sid not in pending_ids]
+        # One global entitlement. Deployment lag on another instance must not
+        # become a second license or prevent the explicitly authorized launch.
+        pending_maps = [b for b in issues if b.get("server_id")]
+        blockers = [b for b in issues if not b.get("server_id")]
+        if not policy["enabled"] or policy["price"] <= 0:
+            blockers.insert(0, {"code": "sale_disabled", "message": "Contratação desabilitada pela administração."})
+        return {**policy, "revision": _revision(value.get("license_policy", _DEFAULT_LICENSE)), "actor_steam_id": str(actor_getter() or ""),
+                "sale_available": not blockers, "blockers": blockers,
+                "scope": "global_all_five_maps", "ready_maps": ready_ids, "deployment_pending": pending_maps,
+                "unavailable_reason": " ".join(dict.fromkeys(b["message"] for b in blockers)) if blockers else "Uma única licença de 30 dias, válida nos cinco mapas. O prazo começa na contratação; renovação acumulada. A atualização dos mapas pendentes continua em andamento."}
 
     def save(value, actor, action):
         value.setdefault("audit", []).append({"at": datetime.now(timezone.utc).isoformat(), "actor": str(actor), "action": action})
@@ -245,18 +317,35 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
         except Exception as exc:
             return error(exc)
         maps = []
+        activation_maps = []
         for key, server in registry().items():
             try:
                 root, config, observed = native(server)
                 fallback = value["servers"].get(key, {}).get("config") or (config or {}).get("StructureLimits", {})
                 maps.append(player_map(server, fallback, observed, sid,
                                        str(root.parents[5]) if root else None))
+                confirmed = (observed or {}).get("placement", {}).get("persistent_licenses", {})
+                wanted = license_store.snapshot(str(root.parents[5])) if root and license_store is not None and license_store.available() else None
+                stamp = (observed or {}).get("updated_at_unix", 0)
+                current = type(stamp) in (int, float) and 0 <= time.time()-stamp <= 90
+                linked = bool(root and str(Path((observed or {}).get("canonical_instance_path", "")).resolve()).casefold() == str(root.parents[5].resolve()).casefold())
+                applied = bool(wanted and current and linked and confirmed.get("healthy") is True and confirmed.get("revision") == wanted["revision"] and confirmed.get("digest") == wanted["digest"])
+                activation_maps.append({"server_id": key, "state": "confirmed" if applied else "pending"})
             except Exception as exc:
                 app.logger.warning("structure_limits_player %s: %s", key, type(exc).__name__)
                 maps.append(player_map(server, {}, None, sid, None))
+                activation_maps.append({"server_id": key, "state": "pending"})
+        license = None
+        if license_store is not None and license_store.available():
+            try:
+                license = license_store.get(sid)
+                license["activation_maps"] = activation_maps
+                license["activation_confirmed"] = bool(activation_maps) and all(m["state"] == "confirmed" for m in activation_maps)
+            except Exception:
+                app.logger.warning("structure_license_read unavailable")
         response = jsonify({"ok": True, "integration": "native_observation", "maps": maps,
-                            "license": None, "events": [], "history_available": False,
-                            "limitations": {"license_sync": "pending", "history": "pending"}})
+                            "license": license, "events": [], "history_available": False,
+                            "limitations": {"license_sync": "persistent" if license is not None else "pending", "history": "pending"}})
         response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -264,7 +353,57 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
     @login_required
     def structure_limits_policy_get():
         try:
-            return jsonify({"ok": True, "license_policy": policy_view(state())})
+            response = jsonify({"ok": True, "license_policy": policy_view(state())})
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+        except Exception as exc:
+            return error(exc)
+
+    @app.post("/api/player/structure-limits/license")
+    @login_required
+    def structure_limits_license_purchase():
+        try:
+            body = request.get_json(silent=True)
+            if not isinstance(body, dict):
+                raise ValueError("Contratação inválida.")
+            sid = str(actor_getter() or "")
+            result = license_store.receipt(sid, body.get("request_id")) if license_store is not None else None
+            # A committed receipt must replay even after availability/price changes
+            # or while the new projection is waiting for native confirmation.
+            if result is not None:
+                return jsonify({"ok": True, **result, "activation": "pending_confirmation",
+                                "message": "Contratação já registrada; nenhum novo débito foi feito."})
+            with _LOCK:
+                policy = policy_view(state())
+                if body.get("expected_revision") != policy["revision"]:
+                    return jsonify({"ok": False, "error": "O preço ou a disponibilidade mudou. Atualize antes de contratar."}), 409
+                if not policy["sale_available"]:
+                    return jsonify({"ok": False, "error": policy["unavailable_reason"], "blockers": policy["blockers"]}), 409
+                result = license_store.purchase(sid, body.get("request_id"), policy["price"])
+            # This is a retryable projection. A failure after commit must never
+            # turn a successful purchase into a second debit on retry.
+            try:
+                publish_licenses()
+            except Exception:
+                app.logger.warning("structure_license_purchase export pending")
+            return jsonify({"ok": True, **result, "activation": "pending_confirmation",
+                            "message": "Licença registrada. A ativação está sendo sincronizada com os mapas."})
+        except Exception as exc:
+            return error(exc)
+
+    @app.post("/api/admin/structure-limits/license/revoke")
+    @admin_required
+    def structure_limits_license_revoke():
+        try:
+            body = request.get_json(silent=True)
+            if not isinstance(body, dict) or license_store is None:
+                raise ValueError("Revogação indisponível.")
+            result = license_store.revoke(body.get("steam_id"), body.get("request_id"), actor_steam_id=str(actor_getter() or ""))
+            try:
+                publish_licenses()
+            except Exception:
+                app.logger.warning("structure_license_revoke export pending")
+            return jsonify({"ok": True, **result, "activation": "pending_confirmation"})
         except Exception as exc:
             return error(exc)
 
@@ -274,7 +413,9 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
         try:
             value = state()
             servers = [view(s, value["servers"].get(sid)) for sid, s in registry().items()]
-            return jsonify({"ok": True, "license_policy": policy_view(value), "servers": servers})
+            response = jsonify({"ok": True, "license_policy": policy_view(value), "servers": servers})
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
         except Exception as exc:
             return error(exc)
 
@@ -371,6 +512,54 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
         except Exception as exc:
             return error(exc)
 
+    @app.post("/api/admin/structure-limits/teleport-spot/<server_id>/<structure_id>")
+    @admin_required
+    def structure_limits_teleport_spot(server_id, structure_id):
+        try:
+            if not re.fullmatch(r"[1-9][0-9]{0,19}", structure_id):
+                raise ValueError("Identificador de estrutura inválido.")
+            steam_id = str(actor_getter() or "")
+            if not re.fullmatch(r"[0-9]{17}", steam_id):
+                raise ValueError("Entre com a sua conta Steam para verificar o destino.")
+            server = registry().get(server_id)
+            if server is None:
+                return jsonify({"ok": False, "error": "Servidor não registrado."}), 404
+            root, config, observed = native(server)
+            stamp = (observed or {}).get("updated_at_unix", 0)
+            if not (rcon_teleport_spot and isinstance(stamp, (int, float)) and 0 <= time.time() - stamp <= 90
+                    and observed.get("runtime_healthy") is True and observed.get("journal_healthy") is True
+                    and observed.get("capabilities", {}).get("verified_teleport_spot") is True):
+                raise ValueError("Este mapa ainda não dispõe da verificação de destino livre. A posição bruta não será copiada.")
+            row = next((r for r in observed.get("structures", []) if str(r.get("structure_id")) == structure_id), None)
+            if row is None:
+                raise ValueError("Estrutura não encontrada; atualize a consulta.")
+            result = rcon_teleport_spot(server, observed, steam_id, structure_id)
+            if result.get("verified") is not True:
+                raise ValueError(result.get("error") or "Não foi possível confirmar um destino livre.")
+            checked = result.get("checked_at_unix")
+            if (result.get("run_id") != observed.get("run_id") or result.get("canonical_instance_path") != observed.get("canonical_instance_path")
+                    or result.get("steam_id") != steam_id or result.get("structure_id") != structure_id
+                    or result.get("checks") != "character_collision_and_supported_floor_v1"
+                    or not isinstance(checked, (int, float)) or not 0 <= time.time() - checked <= 10):
+                raise ValueError("A confirmação do destino expirou ou pertence a outra consulta.")
+            point = result.get("position")
+            origin = row.get("position")
+            if not isinstance(point, dict) or not isinstance(origin, dict):
+                raise ValueError("Coordenadas verificadas indisponíveis.")
+            for key in ("x", "y", "z"):
+                for value in (point.get(key), origin.get(key)):
+                    if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
+                        raise ValueError("Coordenadas verificadas inválidas.")
+            if math.hypot(point["x"] - origin["x"], point["y"] - origin["y"]) > 550 or abs(point["z"] - origin["z"]) > 500:
+                raise ValueError("O destino não está próximo da estrutura consultada.")
+            response = jsonify({"ok": True, "verified": True, "position": point, "checked_at_unix": checked,
+                            "valid_for_seconds": 10, "run_id": result["run_id"], "structure_id": structure_id,
+                            "message": "Piso e espaço do personagem verificados agora. Use imediatamente, a pé, neste mapa; o local pode mudar."})
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+        except Exception as exc:
+            return error(exc)
+
     @app.get("/api/admin/structure-limits/structures")
     @admin_required
     def structure_limits_structures_get():
@@ -422,8 +611,20 @@ def register_structure_limits_control(app, *, state_path, load_servers, login_re
     if limiter is not None:
         for endpoint in ("player_structure_limits", "structure_limits_policy_get", "structure_limits_control_get", "structure_limits_structures_get"):
             app.view_functions[endpoint] = limiter.limit("30 per minute")(app.view_functions[endpoint])
-        for endpoint in ("structure_limits_policy_put", "structure_limits_config_put", "structure_limits_reload_post"):
+        app.view_functions["structure_limits_teleport_spot"] = limiter.limit("10 per minute")(app.view_functions["structure_limits_teleport_spot"])
+        for endpoint in ("structure_limits_policy_put", "structure_limits_config_put", "structure_limits_reload_post", "structure_limits_license_purchase", "structure_limits_license_revoke"):
             app.view_functions[endpoint] = limiter.limit("20 per hour")(app.view_functions[endpoint])
+
+    app.extensions["structure_limits_license_publisher"] = publish_licenses
+    if start_license_publisher and license_store is not None:
+        def publisher_loop():
+            while True:
+                try:
+                    publish_licenses()
+                except Exception:
+                    app.logger.warning("structure_license_publisher unavailable")
+                time.sleep(5)
+        threading.Thread(target=publisher_loop, name="structure-license-publisher", daemon=True).start()
 
 
 def _blueprints_equal(left, right):

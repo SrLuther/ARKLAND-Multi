@@ -7872,7 +7872,7 @@
     .support-fab { position:fixed; z-index:10020; right:26px; bottom:24px; width:86px; min-height:104px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:0; border:0; padding:0 0 4px; color:#d9f6fa; background:transparent; font:700 11px Rajdhani,sans-serif; cursor:pointer; filter:drop-shadow(0 6px 10px rgba(0,0,0,.5)); transition:filter .2s,transform .2s; }
     .support-fab:hover { filter:drop-shadow(0 9px 15px rgba(0,0,0,.64)) drop-shadow(0 0 8px rgba(70,174,197,.28)); }
     .support-fab__character { position:absolute;z-index:0;inset:0 0 20px;display:block;pointer-events:none; }
-    .support-fab__robot { position:absolute;inset:0;display:block;pointer-events:none; }
+    .support-fab__robot { position:absolute;inset:0;display:block;pointer-events:none;transform:scaleX(-1); }
     .support-fab__art { display:block;width:100%;height:100%;object-fit:contain; }
     .support-fab__eyes { position:absolute;z-index:2;inset:0;width:100%;height:100%;overflow:visible; }
     .support-fab__pupil { fill:none;stroke:#53f3ff;stroke-width:17;stroke-linecap:round;filter:drop-shadow(0 0 5px #12e5ff);transform-box:fill-box;transform-origin:center; }
@@ -11160,7 +11160,7 @@
           <link rel="stylesheet" href="/structure-limits.css?v=__WEB_BUILD__">
           <script src="/structure-limits-ui.js?v=__WEB_BUILD__" defer></script>
           <div class="card">
-            <div class="card-header"><div class="card-title">Licença e capacidade extra</div><span class="badge">Extras em homologação</span></div>
+            <div class="card-header"><div class="card-title">Licença e capacidade extra</div><span class="badge" id="sl-license-badge">Licença global · 5 mapas</span></div>
             <div class="sl-summary-grid">
               <div class="sl-stat"><span>Sua licença</span><strong id="sl-license-status">Consultando…</strong><small id="sl-license-expiry"></small></div>
               <div class="sl-stat"><span>Período por contratação</span><strong>30 dias</strong><small>A renovação soma 30 dias ao prazo vigente.</small></div>
@@ -11170,8 +11170,9 @@
             <details class="sl-explanation"><summary>Como funcionam os limites primários e extras?</summary><p><strong>LPG</strong> é o limite primário global. <strong>LEG</strong> é o limite primário de um tipo de estrutura. <strong>LPE</strong> e <strong>LEE</strong> são suas capacidades extras, calculadas pelo percentual do mapa e arredondadas para cima. A capacidade é compartilhada pela tribo; cada jogador precisa de licença ativa para construir usando o extra. Licenças adicionais não multiplicam essa capacidade.</p></details>
           </div>
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <div class="card-title">Limites de estruturas</div>
+              <select id="myarea-limits-map" aria-label="Mapa dos limites de estruturas" onchange="loadStructureLimits(true)" style="max-width:55%;min-width:120px;"><option value="">Carregando mapas…</option></select>
               <button type="button" class="btn btn-ghost btn-sm" onclick="loadStructureLimits(true)">↻ Atualizar</button>
             </div>
             <p style="font-size:12px;color:var(--text2);margin:0 0 12px;line-height:1.6;">Consulte os limites por mapa, o uso registrado para seu personagem solo e a validade da licença. Limites de tribo só aparecem quando o site consegue confirmar sua participação atual naquela tribo.</p>
@@ -11189,7 +11190,7 @@
                 <div class="form-group"><label for="sl-policy-price">Preço em Âmbares / 30 dias</label><input id="sl-policy-price" type="number" min="0" max="2000000000" step="1"></div>
                 <div class="form-group"><label for="sl-policy-duration">Validade e renovação</label><input id="sl-policy-duration" value="30 dias · renovação acumulada" readonly></div>
               </div>
-              <label class="sl-check"><input type="checkbox" id="sl-policy-enabled">Permitir contratação após a homologação e integração com o jogo</label>
+              <label class="sl-check"><input type="checkbox" id="sl-policy-enabled">Permitir contratação da licença global de 30 dias, válida nos cinco mapas</label>
               <button type="button" class="btn btn-primary btn-sm" id="sl-policy-save">Salvar política da licença</button>
               <p id="sl-policy-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
             </div>
@@ -18016,10 +18017,19 @@ async function loadStructureLimits(force) {
     }
     const license = payload.license;
     const licenseHtml = license
-      ? `<div class="form-group" style="grid-column:1/-1;"><label>Licença de capacidade extra</label><input readonly value="${license.active ? "Ativa" : "Sem licença ativa"}${license.valid_until ? " — válida até " + escHtml(fmtDate(license.valid_until)) : ""}" /></div>`
+      ? `<div class="form-group" style="grid-column:1/-1;"><label>Licença de capacidade extra</label><input readonly value="${license.active ? (license.activation_confirmed ? "Confirmada nos mapas" : "Registrada; aguardando mapas") : "Sem licença ativa"}${license.valid_until ? " — válida até " + escHtml(fmtDate(license.valid_until)) : ""}" /></div>`
       : `<div style="grid-column:1/-1;color:var(--text2);font-size:12px;">Status da licença indisponível.</div>`;
     const maps = Array.isArray(payload.maps) ? payload.maps : [];
-    const mapHtml = maps.length ? maps.map((map) => {
+    const mapSelect = document.getElementById("myarea-limits-map");
+    const previousMap = mapSelect?.value;
+    const selectedMap = maps.some(map => String(map.map_id) === previousMap) ? previousMap : String(maps[0]?.map_id || "");
+    if (mapSelect) {
+      mapSelect.innerHTML = maps.length ? maps.map(map => `<option value="${escHtml(String(map.map_id))}">${escHtml(map.map_name || map.map_id)}</option>`).join("") : '<option value="">Nenhum mapa disponível</option>';
+      mapSelect.value = selectedMap;
+      mapSelect.disabled = !maps.length;
+    }
+    const selectedMaps = maps.filter(map => String(map.map_id) === selectedMap);
+    const mapHtml = selectedMaps.length ? selectedMaps.map((map) => {
       if (map.configuration_available === false) return `<article style="border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0;"><strong>${escHtml(map.map_name || map.map_id)}</strong><p>Configuração indisponível neste servidor. Tente atualizar novamente.</p></article>`;
       const usable = map.inventory_state === "validated";
       const globalUse = map.global_used == null ? "Contagem indisponível" : `${map.global_used.toLocaleString("pt-BR")} / ${Number(map.global_primary).toLocaleString("pt-BR")}`;
@@ -37665,10 +37675,10 @@ async function supportWidgetTranslate(button){const original=button.dataset.orig
   function paintGaze(){
     frame=0;if(!pointer||reduced?.matches||document.hidden)return;
     const rect=fab.querySelector(".support-fab__robot")?.getBoundingClientRect();if(!rect)return;
-    const cx=rect.left+rect.width*.68,cy=rect.top+rect.height*.47;
+    const cx=rect.left+rect.width*.32,cy=rect.top+rect.height*.47;
     const dx=Math.max(-16,Math.min(16,(pointer.x-cx)/(rect.width*2||1)*16));
     const dy=Math.max(-10,Math.min(10,(pointer.y-cy)/(rect.height*2||1)*10));
-    pupils.forEach(group=>group.setAttribute("transform",`translate(${dx.toFixed(1)} ${dy.toFixed(1)})`));
+    pupils.forEach(group=>group.setAttribute("transform",`translate(${(-dx).toFixed(1)} ${dy.toFixed(1)})`));
   }
   function onPointerMove(event){if(event.pointerType==="touch")return;pointer={x:event.clientX,y:event.clientY};if(!frame)frame=requestAnimationFrame(paintGaze);}
   function centerGaze(){pointer=null;pupils.forEach(group=>group.removeAttribute("transform"));}

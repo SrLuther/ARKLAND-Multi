@@ -14,6 +14,9 @@
 #include <regex>
 #include <set>
 #include <future>
+#include <cmath>
+#include <cstddef>
+#include <sstream>
 
 namespace StructureLimits {
 namespace {
@@ -372,18 +375,19 @@ std::optional<ObservedStructure> Capture(APrimalStructure* structure,bool removi
 }
 Json Status(bool includeRecords,bool includeCatalog=false){
     TimedWork timer{statusTiming};
-    const bool certified=!certificate.is_null()&&certificate.value("inventory_digest",std::string())==InventoryDigest();
+    const bool certified=!certificate.is_null()&&(certificate.value("inventory_digest",std::string())==InventoryDigest()||GeneralEnforcementActive());
     Json state={{"format","arkland-structure-limits-observed-v2"},{"plugin_version",ARKLAND_PLUGIN_VERSION},
         {"run_id",journal?journal->RunId():std::string()},{"inventory_revision",inventory.Revision()},
         {"inventory_digest",InventoryDigest()},{"ownership_scope","player_ownership_and_verified_unowned_v1"},
         {"instance",configuration.Identity().displayId},{"canonical_instance_path",configuration.Identity().canonicalInstancePath},
-        {"complete_inventory",certified||QuotaPilotActive()},{"enforcement",false},
+        {"complete_inventory",certified||QuotaPilotActive()},{"enforcement",GeneralEnforcementActive()},
         {"inventory_certificate_state",certified?"certified_current":certificate.is_null()?"uncertified":"revision_changed"},
-        {"reason","general_enforcement_disabled; certified_single_player_quota_pilot_available"},
+        {"reason",GeneralEnforcementActive()?"general_enforcement_active_with_live_registry":"general_enforcement_inactive; inspect placement.general_enforcement"},
         {"observed_structures",inventory.Records().size()},{"removed_this_boot",inventory.RemovedCount()},
         {"identity_conflicts",inventory.Conflicts()},{"scan_duplicate_ids",duplicates},{"scan_in_progress",scanning},
         {"completed_scans",scans},{"actors_visited",scanned},{"excluded_actors",excluded},
         {"runtime_healthy",runtimeHealthy&&acceptingEvents&&Ready()},{"journal_healthy",journal&&journal->Healthy()},{"journal_pending",journal?journal->Pending():0},
+        {"journal_last_error",journal?journal->LastError():"not_started"},{"journal_io_failures",journal?journal->IoFailures():0},
         {"last_completed_scan",lastCompletedScan},{"class_catalog_overflow",classCatalogOverflow},{"known_tribes",teamTribes.size()},
         {"excluded_identity_actors",lastExcluded.size()},{"excluded_identity_overflow",exclusionOverflow},
         {"actor_watch_count",watchedActors.size()},{"actor_watch_overflow",actorWatchOverflow},
@@ -398,9 +402,14 @@ Json Status(bool includeRecords,bool includeCatalog=false){
         if (configuration.limits.specificExtraOverrides.count(blueprint))
             state["configuration"]["SpecificBlueprints"].back()["LEE"] = configuration.limits.specificExtraOverrides.at(blueprint);
     }
-    state["capabilities"]={{"configuration_reload",true},{"isolated_extra_pilot",true},{"persistent_license_sync",false},{"general_enforcement",false}};
+    state["capabilities"]={{"configuration_reload",true},{"isolated_extra_pilot",true},{"persistent_license_sync",true},{"general_enforcement",false}};
+    state["capabilities"]["general_enforcement_implemented"]=true;
+    // Commercial readiness requires a completed real-denial retention audit;
+    // merely enabling the implementation never unlocks the purchase endpoint.
+    state["capabilities"]["general_enforcement"]=GeneralRetentionVerified();
     state["placement"]=PlacementRuntimeStatus();
     state["capabilities"]["specific_extra_override"]=true;
+    state["capabilities"]["verified_teleport_spot"]=true;
     state["scoped_enforcement"]=state["placement"]["scoped_enforcement"];
     state["reconciliation"]=ReconciliationStatus();
     // Status must not trigger a full native registry walk. These are historical
@@ -629,6 +638,83 @@ void ShowLimits(AShooterPlayerController* player,FString*,bool){
     const auto text=pilot.empty()?(scopeMessage.empty()?std::string("Contagem observada (bloqueio geral desativado).\n"):scopeMessage)+FormatPrimaryLimitsMessage(summary)+PlacementPilotMessage(std::to_string(steam)):pilot;
     ArkApi::GetApiUtils().SendChatMessage(player,L"ARKLAND",L"{}",ArkApi::Tools::Utf8Decode(text).c_str());
 }
+// Query only: no movement, spawning, collision toggles or inventory changes.
+void RconTeleportSpot(RCONClientConnection* connection,RCONPacket* packet,UWorld* world){
+    Json result={{"verified",false}};
+    try{
+        static std::chrono::steady_clock::time_point lastRequest{};
+        const auto now=std::chrono::steady_clock::now();
+        if(now-lastRequest<std::chrono::seconds(2))throw std::runtime_error("Aguarde dois segundos antes de consultar novamente.");
+        lastRequest=now;
+        std::istringstream input(packet->Body.ToString());std::string command,steam,id,extra;
+        input>>command>>steam>>id;
+        if(input>>extra||!std::regex_match(steam,std::regex("[0-9]{17}"))||!std::regex_match(id,std::regex("[1-9][0-9]{0,19}")))
+            throw std::runtime_error("Identificador de jogador ou estrutura invalido.");
+        if(!world||world!=ArkApi::GetApiUtils().GetWorld()||!Ready()||!acceptingEvents||!runtimeHealthy||!journal||!journal->Healthy())
+            throw std::runtime_error("Inventario do jogo indisponivel para verificar o destino.");
+        auto* controller=ArkApi::GetApiUtils().FindPlayerFromSteamId(std::stoull(steam));
+        auto* character=controller?controller->GetPlayerCharacter():nullptr;
+        if(!character||character->IsPendingKillPending()||character->bIsDead().Get()||character->bIsSleeping().Get()||character->GetRidingDino())
+            throw std::runtime_error("Conecte neste mapa, vivo e a pe, para verificar o espaco do seu personagem.");
+        auto* root=character->RootComponentField();
+        if(!root||!root->IsCollisionEnabled())throw std::runtime_error("A colisao do personagem precisa estar ativa.");
+        const auto record=inventory.Records().find(id);
+        if(record==inventory.Records().end())throw std::runtime_error("Estrutura nao encontrada no inventario atual.");
+        const auto watched=watchedActors.find(record->second.actorFullName);
+        auto* structure=watched==watchedActors.end()?nullptr:watched->second.Get();
+        if(!structure||structure->IsPendingKillPending()||std::to_string(structure->StructureIDField())!=id||!structure->RootComponentField())
+            throw std::runtime_error("A estrutura nao existe mais ou mudou; atualize a consulta.");
+        float radius=0,halfHeight=0;character->GetSimpleCollisionCylinder(&radius,&halfHeight);
+        if(!std::isfinite(radius)||!std::isfinite(halfHeight)||radius<10||radius>100||halfHeight<60||halfHeight>180)
+            throw std::runtime_error("Dimensoes do personagem indisponiveis; fique de pe e tente novamente.");
+        float xyz[4]{};_mm_storeu_ps(xyz,structure->RootComponentField()->ComponentToWorldField().Translation);
+        const FVector origin{xyz[0],xyz[1],xyz[2]};
+        if(!std::isfinite(origin.X)||!std::isfinite(origin.Y)||!std::isfinite(origin.Z))throw std::runtime_error("Posicao da estrutura invalida.");
+        // FHitResult is a reflected SDK proxy, NOT a sizeof(FHitResult) native buffer.
+        const auto hitSize=GetStructSize<FHitResult>();
+        if(hitSize<64||hitSize>4096)throw std::runtime_error("Consulta de colisao indisponivel nesta versao do jogo.");
+        std::vector<std::max_align_t> hitStorage((hitSize+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
+        auto* hit=reinterpret_cast<FHitResult*>(hitStorage.data());
+        TArray<AActor*> ignored;ignored.Add(character);
+        TArray<TEnumAsByte<EObjectTypeQuery>> floorTypes;
+        floorTypes.Add(EObjectTypeQuery::ObjectTypeQuery1); // WorldStatic
+        floorTypes.Add(EObjectTypeQuery::ObjectTypeQuery2); // WorldDynamic (placed structures)
+        const auto supported=[&](float x,float y,float top,float bottom,float& floor){
+            std::memset(hitStorage.data(),0,hitStorage.size()*sizeof(std::max_align_t));
+            if(!UKismetSystemLibrary::LineTraceSingleForObjects(world,FVector{x,y,top},FVector{x,y,bottom},&floorTypes,false,&ignored,EDrawDebugTrace::None,hit,false)
+                ||!hit->bBlockingHit().Get()||hit->bStartPenetrating().Get()||hit->ImpactNormalField().Z<0.7f)return false;
+            auto* support=hit->ActorField().Get();
+            if(support&&support->IsA(APrimalCharacter::GetPrivateStaticClass()))return false;
+            floor=hit->ImpactPointField().Z;return std::isfinite(floor);
+        };
+        bool found=false;FVector candidate{};
+        for(float distance:{200.f,350.f,500.f}){
+            for(unsigned direction=0;direction<8;++direction){
+                if(std::chrono::steady_clock::now()-now>std::chrono::milliseconds(12))break;
+                const auto angle=direction*0.7853981633974483;
+                float x=std::round((origin.X+distance*std::cos(angle))*1000)/1000;
+                float y=std::round((origin.Y+distance*std::sin(angle))*1000)/1000;
+                float floor=0;if(!supported(x,y,origin.Z+250,origin.Z-350,floor))continue;
+                bool footing=true;
+                for(const auto offset:std::array<std::pair<float,float>,4>{{{radius,0},{-radius,0},{0,radius},{0,-radius}}}){
+                    float adjacent=0;if(!supported(x+offset.first,y+offset.second,floor+30,floor-30,adjacent)||std::abs(adjacent-floor)>15){footing=false;break;}
+                }
+                if(!footing)continue;
+                candidate=FVector{x,y,static_cast<float>(std::round((floor+halfHeight+4)*1000)/1000)};
+                FVector adjustment{};
+                if(world->EncroachingBlockingGeometry(character,candidate,FRotator{},&adjustment,nullptr))continue;
+                found=true;break;
+            }
+            if(found)break;
+        }
+        if(!found)throw std::runtime_error("Nenhum ponto proximo com piso e espaco livre foi confirmado. Nenhum comando foi copiado.");
+        const auto stamp=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        result={{"verified",true},{"run_id",journal->RunId()},{"canonical_instance_path",configuration.Identity().canonicalInstancePath},
+            {"structure_id",id},{"steam_id",steam},{"checked_at_unix",stamp},{"valid_for_seconds",10},
+            {"position",{{"x",candidate.X},{"y",candidate.Y},{"z",candidate.Z}}},{"checks","character_collision_and_supported_floor_v1"}};
+    }catch(const std::exception& error){result={{"verified",false},{"error",error.what()}};}
+    const auto text=ArkApi::Tools::Utf8Decode(result.dump());FString response(text.c_str());connection->SendMessageW(packet->Id,0,&response);
+}
 void RconStatus(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
     std::string result;
     try{
@@ -642,7 +728,10 @@ void RconStatus(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
 void CertifyInventory(RCONClientConnection* connection,RCONPacket* packet,UWorld*){
     std::string response;
     try{
-        if(!configuration.placementPilotEnabled||!journal)throw std::runtime_error("Placement pilot is not enabled");
+        // An independent census certificate grants inventory authority only.
+        // Recording it must not require enabling any placement experiment.
+        if(!configuration.liveInventoryEnabled||!journal||!journal->Healthy()||!runtimeHealthy||!Ready())
+            throw std::runtime_error("Live inventory or journal is unavailable");
         const auto body=packet->Body.ToString();const auto split=body.find(' ');
         if(split==std::string::npos||body.size()>8192)throw std::runtime_error("Expected one compact audit certificate, maximum 8192 bytes");
         std::vector<std::set<std::string>> keys;bool duplicate=false;
@@ -696,6 +785,7 @@ void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Status",&RconStatus);
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Certify",&CertifyInventory);
     ArkApi::GetCommands().AddRconCommand(L"StructureLimits.Reload",&RconReload);
+    ArkApi::GetCommands().AddRconCommand(L"StructureLimits.TeleportSpot",&RconTeleportSpot);
     reloadState={{"state","idle"},{"request_id",0}};reloadSequence=0;
     scanning=false;scans=0;nextScan={};nextPublish={};dirty=true;lastCompletedScan=nullptr;
     ownerRefresh=OwnerRefreshWork();nextOwnerRefresh={};ownerSnapshotStamp.clear();
@@ -706,7 +796,7 @@ void StartLiveInventory(const PluginConfiguration& config,DurableOutbox& outbox,
     playerPlacedWithoutOwner.clear();
     watchedActors.clear();actorWatchOverflow=false;
     classEvidence.clear();observedStructureNames.clear();classCatalogOverflow=false;residentTypeCatalogComplete=false;scanExcluded.clear();lastExcluded.clear();exclusionOverflow=false;
-    Log::GetLog()->info("StructureLimits {}: certified inventory and scoped primary/extra quota pilots; extras not yet homologated; general enforcement=false",ARKLAND_PLUGIN_VERSION);
+    Log::GetLog()->info("StructureLimits {}: independent inventory certification, optional continuous general enforcement and separate temporary pilots",ARKLAND_PLUGIN_VERSION);
 }
 void StopLiveInventory(){
     acceptingEvents=false;certificate=nullptr;
@@ -714,7 +804,8 @@ void StopLiveInventory(){
     ownerDirectory.reset();
     if(installed){ArkApi::GetCommands().RemoveOnTickCallback("StructureLimitsLiveInventory");
         ArkApi::GetCommands().RemoveChatCommand(L"/limites");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Status");
-        ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Certify");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Reload");installed=false;}
+        ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Certify");ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.Reload");
+        ArkApi::GetCommands().RemoveRconCommand(L"StructureLimits.TeleportSpot");installed=false;}
     if(reloadFuture.valid())reloadFuture.wait();reloadCandidate.reset();
     if(journal)journal->State(Status(false,true));
     journal.reset();inventory=ObservedInventory();scanIds.clear();teamTribes.clear();playerSteam.clear();classEvidence.clear();collectionSizes.clear();scanExcluded.clear();lastExcluded.clear();watchedActors.clear();

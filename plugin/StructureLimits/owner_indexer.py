@@ -19,7 +19,9 @@ for _directory in (_HERE / "tools", _HERE.parent / "arkshop_web" / "vendor"):
     if _directory.is_dir():
         sys.path.insert(0, str(_directory))
 
-from owner_directory import build_directory  # noqa: E402
+from owner_directory import build_directory, profile_owner_fact  # noqa: E402
+
+INDEXER_VERSION = '1.0.1'
 
 _NAME = re.compile(r"[0-9]{1,20}\.(arktribe|arkprofile)")
 _FOLDER = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -115,8 +117,7 @@ def refresh(instance: Path, expected_instance: str, index: Path, *, tribe_loader
             tribes.append({"tribe_id": obj.tribe_id, "member_ids": obj.member_ids, "source": path.name})
             names[path.name] = str(obj.name or "")[:120]
         else:
-            profiles.append({"player_id": obj.player_id, "raw_tribe_id": obj.raw_tribe_id,
-                             "steam_id": obj.unique_id, "source": path.name})
+            profiles.append(profile_owner_fact(obj, path.name))
     result = build_directory({"instance": expected_instance, "canonical_instance_path": str(instance), "files": sources}, tribes, profiles)
     # Track every observed profile too: later membership changes and new files
     # must trigger a refresh even when a profile did not prove solo ownership.
@@ -124,6 +125,7 @@ def refresh(instance: Path, expected_instance: str, index: Path, *, tribe_loader
     for tribe in result["tribes"]:
         tribe["name"] = names[tribe["source"]]
     result["automatic_refresh"] = True
+    result["indexer_version"] = INDEXER_VERSION
     if [p.name for p in _files(folder)] != [p.name for p in files]:
         raise ValueError("owner_source_set_changed")
     for path in files:
@@ -153,7 +155,7 @@ def main():
     args = parser.parse_args()
     try:
         result = refresh(args.instance_path, args.instance, args.index)
-        print(json.dumps({"ok": True, "tribes": len(result["tribes"]), "solos": len(result["solos"])}))
+        print(json.dumps({"ok": True, "version": INDEXER_VERSION, "tribes": len(result["tribes"]), "solos": len(result["solos"])}))
         return 0
     except Exception as error:
         print(json.dumps({"ok": False, "error": str(error)}))

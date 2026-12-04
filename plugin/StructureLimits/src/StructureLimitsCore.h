@@ -102,6 +102,7 @@ public:
     bool TrackObservedPlacement(const ExistingStructure& structure);
     bool IsEnforcing() const;
 
+    // Zero explicitly revokes a license; negative expiry is invalid.
     void PutLicense(const std::string& steamId,
                     std::int64_t expiresAtUnixSeconds);
     std::int64_t RenewLicense(const std::string& steamId,

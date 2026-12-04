@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from owner_directory import build_directory,u32
+from owner_directory import build_directory,u32,profile_owner_fact
+from types import SimpleNamespace
 
 STEAM='76561198000000001'
 
@@ -44,6 +45,25 @@ def test_membership_conflict_is_not_guessed():
     with pytest.raises(ValueError):
         build_directory(manifest(),[{'tribe_id':123,'source':'123.arktribe','member_ids':[456]}],
             [{'player_id':456,'raw_tribe_id':0,'steam_id':STEAM,'source':STEAM+'.arkprofile'}])
+
+
+def test_ase_omitted_default_tribe_field_proves_solo_but_not_membership_conflict():
+    profile=SimpleNamespace(player_id=456,unique_id=STEAM,raw_tribe_id=None,
+                            main_object=object(),_player_data={'PlayerDataID':456})
+    fact=profile_owner_fact(profile,STEAM+'.arkprofile')
+    assert fact['raw_tribe_id']==0 and fact['tribe_field_absent'] is True
+    result=build_directory(manifest(),[{'tribe_id':123,'source':'123.arktribe'}],[fact])
+    assert result['solos'][0]['player_data_id']==456
+    with pytest.raises(ValueError,match='Contradictory solo'):
+        build_directory(manifest(),[{'tribe_id':123,'source':'123.arktribe','member_ids':[456]}],[fact])
+
+
+@pytest.mark.parametrize('data,main', [({},True),({'TribeId':None},True),
+    ({'TribeID':None},True),({'PlayerDataID':456},False),(None,True)])
+def test_unknown_or_explicit_null_tribe_does_not_become_solo(data,main):
+    profile=SimpleNamespace(player_id=456,unique_id=STEAM,raw_tribe_id=None,
+                            main_object=object() if main else None,_player_data=data)
+    assert profile_owner_fact(profile,STEAM+'.arkprofile')['raw_tribe_id'] is None
 
 
 def test_unsigned_ids_are_preserved_and_sentinels_rejected():

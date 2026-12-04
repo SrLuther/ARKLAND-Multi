@@ -258,6 +258,9 @@ int __fastcall Hook_APrimalStructure_IsAllowedToBuild(
     APrimalStructure* structure, APlayerController* controller,
     FVector atLocation, FRotator atRotation, FPlacementData* placementData,
     bool dontAdjustForMaxRange, FRotator playerViewRotation, bool finalPlacement) {
+    StructureLimits::PlacementProbe probe;
+    try{probe=StructureLimits::ProbeBeforePlacement(structure,controller,finalPlacement);}
+    catch(const std::exception& error){StructureLimits::SuspendPlacementRuntime(error.what());}
     const int originalResult = APrimalStructure_IsAllowedToBuild_original(
         structure, controller, atLocation, atRotation, placementData,
         dontAdjustForMaxRange, playerViewRotation, finalPlacement);
@@ -284,7 +287,7 @@ int __fastcall Hook_APrimalStructure_IsAllowedToBuild(
             structure->TargetingTeamField(), blueprint, blueprintKey,
             atLocation.X, atLocation.Y, atLocation.Z);
     }
-    try{return StructureLimits::CheckPlacementGate(structure,controller,atLocation,finalPlacement,originalResult);}
+    try{return StructureLimits::CheckPlacementGate(structure,controller,atLocation,finalPlacement,originalResult,probe);}
     catch(const std::exception& e){StructureLimits::SuspendPlacementRuntime(e.what());return originalResult;}
 }
 

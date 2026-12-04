@@ -1,5 +1,55 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.20-dev] — 04/12/2026
+
+- Lançamento comercial autorizado na WebStore 1.12.50: licença única por SteamID, validade global de 30 dias nos cinco mapas. Pendências da distribuição/ativação viraram informações por servidor e não bloqueiam a venda global; política administrativa, preço e persistência financeira continuam obrigatórios. Confirmados em produção `sale_available=true` e botão habilitado, sem compra pelo agente. Pacote do gerenciador 1.12.50 inclui a mesma DLL e OwnerIndexer 1.0.1.
+
+- Distribuição avançou para os mapas 01 e 03, ambos vazios nas duas conferências antes de cada troca. DLL idêntica à do 05 (SHA256 `EA44BCBBEC9DF96DFF2086DF6BFA4C64CFDACA18AB3BDDEF8263ED4EBE28EBE0`), OwnerIndexer 1.0.1, licença persistente com política explícita `confirmed_until_expiry` e modo contínuo solicitado; runtime e journal saudáveis. Processos dos cinco jogos preservados, limites e percentual 75% preservados. Certificação dos inventários atuais de 01/03 ainda pendente; 02/04 não alterados porque ocupados. Primeira tentativa de 01 foi revertida por política de licença ausente; a tentativa corrigida passou.
+
+- Aplicado somente no 05 vazio, sem reiniciar processos nem alterar a configuração durante a troca. WebStore 1.12.49 publicado por SSH. Auditoria da execução `10EDCD14-A43F-443B-8023-955AFD2FCF6F`: 263/263 estruturas, nenhuma divergência; certificado aceito, fiscalização contínua e projeção persistente saudáveis. Os nove AutoCrafters foram preservados após o vencimento da concessão de teste às 19h29min17s.
+- Ensaio pós-expiração concluído no 05: LEG de AutoCrafter temporariamente 9, percentual 75% preservado, total 16, isolando licença de capacidade. Evento da execução atual `-4` recusou por `Active license required for extra capacity`; evento `-5` confirmou 13/13 itens, zero callbacks e retenção aprovada. **LEG original 5 restaurado no arquivo e runtime via Reload**; nove estruturas preservadas, fiscalização contínua/certificado/sincronização saudáveis, zero reservas pendentes. Baseline privado em `.local/teleport-0.9.20/expiry-test-baseline.json`. Nenhuma nova licença concedida. Esse ensaio não conclui a homologação dos demais mapas nem todos os cenários comerciais.
+- Consulta de teleporte recusou jogador desconectado e não encontrou destino confirmado ao redor da cama com jogador conectado; nenhum comando foi fornecido e nenhum jogador foi movido. Homologação positiva da geometria permanece pendente e foi adiada para priorizar o plugin de limites.
+
+- Consulta somente de leitura `StructureLimits.TeleportSpot <SteamID64> <structure_id>`: usa o ator atual e a colisão do personagem conectado a pé; busca até 24 pontos a 2–5 metros, confere piso sob cinco pontos e rejeita sobreposição. Não move personagens, não altera colisão e não usa coordenadas enviadas pelo navegador. Limites de tempo e frequência evitam varreduras ilimitadas.
+- WebStore 1.12.49 deixa de copiar a origem da estrutura. A resposta precisa corresponder ao mapa, execução, estrutura e administrador, ser recente e conter a confirmação nativa. Sem suporte, sem jogador conectado ou sem destino válido, nenhum comando é fornecido. A verificação é pontual; não garante que o local continue livre ou que falhas de câmera do cliente não ocorram.
+- Compilação e validação de integração são registradas separadamente da homologação real da geometria no jogo.
+
+## [0.9.19-dev] — 04/12/2026
+
+- Licença persistente de teste gratuita (15 minutos, recibo 1) passou pelo publicador WebStore e confirmação da DLL. No 05, quatro extras de AutoCrafter foram commitados: LEG 5 + LEE 4 = 9 a 75%; décimo recusado com 12/12 itens preservados. Quatro commits e nenhuma reserva pendente; runtime saudável. Não representa compra comercial no site nem teste real de LPE, renovação/expiração/revogação ou demais mapas.
+
+- Ensaio humano posterior no 05: sexto AutoCrafter recusado sem licença, 16 itens antes/depois, zero callbacks após veto e nenhuma reserva pendente. Journal confirmou recusa por licença ausente e retenção aprovada; modo contínuo permaneceu ativo/saudável e sinal comercial do 05 passou a true. Caminho com licença persistente no ARK e demais mapas continuam separados desta comprovação.
+
+- Aplicado no 05 e confirmado em execução: 259 estruturas auditadas, certificado atual, 75%, fiscalização contínua ativa para todos os jogadores/classes, sincronização persistente e journal saudáveis. Nenhum servidor desligado pela aplicação. Venda permanece bloqueada até a retenção de uma recusa real no novo modo e prontidão dos demais mapas; não representa homologação completa.
+- Validação financeira no MariaDB com cinco tabelas temporárias isoladas da sessão, guard de checkout e reconexão proibida: compra/replay, renovação, expiração, isolamento, revogação/projeção, rollback financeiro e saldo insuficiente aprovados. Sem escrita em saldos ou licenças de produção.
+
+- Implementa modo contínuo opcional `GeneralEnforcementEnabled`: ativa o motor real de LPG/LPE e LEG/LEE para todos os jogadores/blueprints após certificado independente da execução e confirmação da projeção persistente de licenças. Não usa cotas reduzidas nem licenças temporárias. Configuração de exemplo permanece desligada; opt-in exige observação e licença persistente habilitadas e é incompatível com pilotos temporários.
+- A decisão reserva e confirma capacidade para todas as classes, incluindo as sem LEG. A cota extra permanece compartilhada por tribo, com autorização individual da licença; renovação/expiração/revogação seguem a projeção persistente. Configurações recarregadas preservam o motor e os contadores; licença temporária de piloto não entra no modo contínuo.
+- Monitora as recusas reais: captura a quantidade antes do IsAllowedToBuild original, recusa apenas com fronteira verificável e confere retenção/callbacks após dois segundos. Repetições não renovam o prazo, itens compartilhados por mais de um ator são auditados juntos, capacidade é limitada e falhas suspendem a fiscalização sem remover construções. Capacidade comercial não é declarada apenas por habilitar o modo: depende de recusa real com retenção conferida e nenhuma verificação pendente/falha.
+- Corrige o journal que permanecia marcado como indisponível mesmo após recuperar a gravação. Publicação atômica tenta novamente quando um leitor Windows impede a troca do arquivo; falhas de I/O preservam fila/estado e podem recuperar saúde, enquanto descarte de dados/overflow permanece fatal. Status publica o último erro e o número de falhas de I/O. Teste mantém um handle sem FILE_SHARE_DELETE, comprova a falha e confere a recuperação/publicação após liberá-lo.
+- Mantém a validade do inventário sob fiscalização pelo certificado inicial e registro de ciclo de vida, validado antes de decisões e periodicamente. Mudança desconhecida de identidade/proprietário, journal indisponível ou licença inválida suspendem o escopo e exigem reconciliação; um timeout de conferência recusa a tentativa sem liberar todas as seguintes. Start/stop administrativo é separado de pilotos.
+- Testes automáticos cobrem 75%, múltiplos jogadores/classes, capacidade compartilhada, expiração/revogação/renovação, fronteira de item, callbacks após veto, prazo fixo, desconexão e limite da fila de auditoria. Homologação no ARK e distribuição seguem separadas da compilação; configurações de mods não são alteradas.
+
+## [0.9.18-dev / OwnerIndexer 1.0.1] — 03/12/2026
+
+- Corrige perfis ASE solo cujo campo TribeId foi omitido por ter o valor padrão: exige MyData não vazio, objeto principal presente e ausência de ambas as grafias do campo. Campo explicitamente nulo, dados desconhecidos e filiação contraditória continuam recusados. Resolve a causa das quatro fundações solo não atribuídas no 05 sem modificar o save.
+- Registra a versão do auxiliar na projeção e na resposta de execução. Testes distinguem ausência válida de valor nulo, perfil incompleto e conflito com membros de tribo.
+- Desvincula o registro do certificado de inventário da opção PlacementPilotEnabled. A auditoria exige observação, runtime/journal saudáveis e as mesmas provas independentes de execução, identidade e hash; não habilita piloto nem fiscalização.
+- Percentual extra solicitado pelo administrador alterado de 25% para 75% nos cinco mapas, com confirmação de arquivo/painel/runtime via StructureLimits.Reload, sem reinício. LPG/LEG/LEE explícitos e configurações de mods preservados.
+- Aplicado somente no 05 por recarga, sem reiniciar jogos. Auditoria independente da nova execução conferiu 259/259 estruturas e o certificado foi aceito com PlacementPilotEnabled desligado: certified_current e complete_inventory=true. Sincronização persistente saudável; fiscalização geral e contratação comercial permanecem pendentes.
+
+## [0.9.17-dev] — 03/12/2026
+
+- Implementa a base persistente de compra, renovação acumulada e revogação da licença de 30 dias. Débito, recibo idempotente, validade e ledger financeiro compartilham uma transação; requisições concorrentes/repetidas não duplicam cobrança. Migração explícita aplicada remotamente após backup integral; tabelas InnoDB conferidas, sem emissão de licenças ou cobrança na implantação.
+- Adiciona projeção local por instância, leitura por worker, conferência de SHA-256 e revisão, recuperação após nova carga e revogação explícita por validade zero. Falha da fonte suspende o escopo afetado antes de uma decisão de bloqueio; não remove estruturas nem ativa fiscalização.
+- Substitui indisponibilidade fixa por requisitos verificáveis no backend e lista de pendências por mapa no painel. Diferencia licença registrada e confirmação pelos mapas. Retentativa após resposta incerta preserva o identificador da compra.
+- Corrige o runner C++ para reprovar também códigos de encerramento negativos do executável. Mantém opt-in desabilitado; política offline, certificação e fiscalização geral ainda são condições pendentes para liberar a venda.
+- Aplicação SSH: WebStore 1.12.47 confirmado na URL pública e DLL 0.9.17-dev saudável em 05/03 por recarga, sem reinício de mapas. 01/02/04 ocupados aguardam tarefa que só recarrega o plugin quando o mapa fica vazio. Versões, hashes, backups e pendências registrados no README; nenhum servidor de jogo desligado.
+
+## [0.9.16-dev] — mensagem de capacidades extras — 29/11/2026
+
+- A frase sobre capacidades extras (LPE/LEE) e licença começa em linha própria, abaixo de todos os limites específicos do comando /limites. Preserva o texto e as regras de capacidade.
+
 ## [0.9.15-dev] — orçamento cooperativo de proprietários — 29/11/2026
 
 - Divide a atualização observacional de tribos offline, jogadores solo, tribos residentes e jogadores conectados em até 64 passos por ciclo, com alvo de 500 µs compartilhando o orçamento de 2 ms da varredura de atores. Apenas candidatos completos são publicados; mudanças de array/mundo/fontes descartam o candidato e reiniciam a leitura. Ponteiros de registros nativos não são guardados entre ciclos; o acesso por índice revalida limites e usa o stride refletido do jogo.

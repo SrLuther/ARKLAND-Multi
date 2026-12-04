@@ -45,8 +45,17 @@ void AtomicState(const std::filesystem::path& path,const std::string& text) {
     const bool ok=text.size()<=MAXDWORD && WriteFile(file,text.data(),static_cast<DWORD>(text.size()),&written,nullptr) &&
         written==text.size() && FlushFileBuffers(file);
     CloseHandle(file);
-    if(!ok || !MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("Cannot publish observed inventory state");
+    if(!ok)throw std::runtime_error("Cannot flush observed inventory state");
+    DWORD error=0;
+    for(int attempt=0;attempt<20;++attempt){
+        if(MoveFileExW(temp.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return;
+        error=GetLastError();
+        if(error!=ERROR_SHARING_VIOLATION&&error!=ERROR_LOCK_VIOLATION&&error!=ERROR_ACCESS_DENIED)break;
+        // Readers may open the projection without FILE_SHARE_DELETE. Retry on
+        // this worker only; neither a reader nor a transient lock loses events.
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    throw std::runtime_error("Cannot publish observed inventory state: Windows error "+std::to_string(error));
 #else
     throw std::runtime_error("Inventory journal requires Windows");
 #endif
@@ -66,7 +75,7 @@ InventoryJournal::~InventoryJournal(){
 }
 bool InventoryJournal::Event(nlohmann::json payload){
     std::lock_guard lock(mutex_);
-    if(events_.size()>=4096){healthy_=false;return false;}
+    if(events_.size()>=4096){fatal_=true;healthy_=false;lastError_="event_queue_capacity";return false;}
     const auto id=boot_+"-"+std::to_string(++sequence_);
     payload["event_id"]=id;
     payload["occurred_at_unix"]=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -75,13 +84,14 @@ bool InventoryJournal::Event(nlohmann::json payload){
 void InventoryJournal::State(nlohmann::json payload){std::lock_guard lock(mutex_);state_=std::move(payload);wake_.notify_all();}
 void InventoryJournal::Record(const std::string& id,nlohmann::json payload,std::uint64_t inventoryRevision){
     std::lock_guard lock(mutex_);
-    if(recordUpdates_.size()>=16384&&!recordUpdates_.count(id)){healthy_=false;return;}
+    if(recordUpdates_.size()>=16384&&!recordUpdates_.count(id)){fatal_=true;healthy_=false;lastError_="record_queue_capacity";return;}
     recordUpdates_[id]={std::move(payload),inventoryRevision};wake_.notify_all();
 }
 std::size_t InventoryJournal::Pending()const{std::lock_guard lock(mutex_);return events_.size();}
+std::string InventoryJournal::LastError()const{std::lock_guard lock(mutex_);return lastError_;}
 void InventoryJournal::ClassRecord(const std::string& key,nlohmann::json payload){
     std::lock_guard lock(mutex_);
-    if(classUpdates_.size()>=8192&&!classUpdates_.count(key)){healthy_=false;return;}
+    if(classUpdates_.size()>=8192&&!classUpdates_.count(key)){fatal_=true;healthy_=false;lastError_="class_queue_capacity";return;}
     classUpdates_[key]=std::move(payload);wake_.notify_all();
 }
 std::string InventoryJournal::DigestForRevision(std::uint64_t revision)const{
@@ -96,7 +106,7 @@ void InventoryJournal::Run(){
         std::map<std::string,nlohmann::json> classUpdates;
         {std::unique_lock lock(mutex_);wake_.wait(lock,[&]{return stopping_||!events_.empty()||state_.has_value()||!recordUpdates_.empty()||!classUpdates_.empty();});
          stopping=stopping_;if(!events_.empty())event=events_.front();if(state_)state=std::move(state_);state_.reset();updates.swap(recordUpdates_);classUpdates.swap(classUpdates_);}
-        bool success=true;
+        bool success=true,recoverableIo=false;
         try{
             for(auto& [key,value]:classUpdates){
                 if(classes.size()>=8192&&!classes.count(key))throw std::runtime_error("class_catalog_capacity");
@@ -106,7 +116,7 @@ void InventoryJournal::Run(){
                 if(value.payload.is_null())records.erase(id);else records[id]=std::move(value.payload);
                 if(value.revision>appliedRevision)appliedRevision=value.revision;
             }
-            if(event){std::string error;if(!outbox_.Enqueue(event->eventId,event->payload,&error))throw std::runtime_error(error);
+            if(event){std::string error;recoverableIo=true;if(!outbox_.Enqueue(event->eventId,event->payload,&error))throw std::runtime_error(error);recoverableIo=false;
                 std::lock_guard lock(mutex_);events_.pop_front();}
             if(state){(*state)["structures"]=nlohmann::json::array();
                 // Values only: no engine pointers or SDK access on this worker.
@@ -123,11 +133,19 @@ void InventoryJournal::Run(){
                 const auto digest=coherent&&state->value("ownership_scope",std::string())=="player_ownership_and_verified_unowned_v1"?OwnedDigest(records):std::string();
                 (*state)["inventory_digest"]=digest;
                 for(const auto& [id,value]:records)(*state)["structures"].push_back(value);
-                AtomicState(stateFile_,state->dump());
+                const auto text=state->dump();recoverableIo=true;AtomicState(stateFile_,text);recoverableIo=false;
                 if(!digest.empty()){std::lock_guard lock(mutex_);digestRevision_=appliedRevision;publishedDigest_=digest;}
             }
-        }catch(...){success=false;healthy_=false;
-            if(state){std::lock_guard lock(mutex_);if(!state_)state_=std::move(state);}}
+            {std::lock_guard lock(mutex_);healthy_=!fatal_;}
+        }catch(const std::exception& error){
+            success=false;std::lock_guard lock(mutex_);healthy_=false;
+            if(!fatal_)lastError_=error.what();
+            if(recoverableIo)++ioFailures_;else fatal_=true;
+            if(state&&!state_)state_=std::move(state);
+        }catch(...){
+            success=false;std::lock_guard lock(mutex_);healthy_=false;fatal_=true;lastError_="journal_unknown_failure";
+            if(state&&!state_)state_=std::move(state);
+        }
         // On an unrecoverable disk failure do not hang Ark's shutdown forever.
         // The last durable state remains a candidate, never authoritative.
         if(stopping){std::lock_guard lock(mutex_);if(!success||(events_.empty()&&!state_&&recordUpdates_.empty()&&classUpdates_.empty()))break;}
