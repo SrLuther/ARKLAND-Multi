@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "OK: gate de versão dos plugins "
-            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + ChatArkland + StructureLimits)"
+            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + ChatArkland + StructureLimits + Moderation)"
         )
     return 1 if errors else 0
 

@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 _project_root = Path(SPEC).parent.resolve()
 
@@ -57,6 +57,7 @@ a = Analysis(
         ('plugin/arkshop_web/data', 'data'),
         *_catalog_datas,
         ('version.json', '.'),
+        *collect_data_files('tzdata'),
         ('plugin/arkshop_web/vendor/arkparser.LICENSE', 'licenses'),
         ('plugin/arkshop_web/vendor/arkparser.SOURCE', 'licenses'),
     ] + flask_datas + cors_datas + limiter_datas + dotenv_datas + crypto_datas + discord_datas + pil_datas,

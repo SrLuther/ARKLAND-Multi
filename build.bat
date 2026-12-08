@@ -200,7 +200,7 @@ echo.
 
 :after_plugin_builds
 if "%SKIP_PLUGIN_BUILD%"=="1" goto :after_new_plugin_builds
-for %%P in (ChatArkland StructureLimits) do (
+for %%P in (ChatArkland StructureLimits Moderation) do (
     set "BUILD_NATIVE_PLUGIN=1"
     if defined BUILD_PLUGIN_LIST (
         echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",%%P," >nul

@@ -19,7 +19,7 @@
 
     Gates obrigatórios (falham o release se em falta):
       - Entrada CHANGELOG em src/version.py para a versão do app
-      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos):
+      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, StructureLimits, Moderation):
         se o código C++ mudou desde o último bump, exige plugin_version.txt maior
         + secção no plugin/*/CHANGELOG.md (scripts/check_plugin_release_gate.py)
 
@@ -77,7 +77,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 # ── 0b) Gate de versão dos plugins (código alterado ⇒ bump + CHANGELOG) ───────
-Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos)..."
+Write-Step 0 7 "Validando versoes dos plugins (incluindo Moderation)..."
 & $python (Join-Path $root "scripts\check_plugin_release_gate.py")
 if ($LASTEXITCODE -ne 0) {
     Write-Fail "Gate de plugins falhou. Bumpe plugin_version.txt + plugin/*/CHANGELOG.md e sincronize com scripts\sync_plugin_versions.py antes de continuar."
@@ -166,7 +166,7 @@ Write-Ok "src\version.py  →  BUILD_DATE = $date"
 # PluginInfo.json sincronizado a partir de plugin_version.txt (sem --from-app)
 & $python (Join-Path $root "scripts\sync_plugin_versions.py") --all
 if ($LASTEXITCODE -ne 0) { Write-Fail "scripts\sync_plugin_versions.py --all falhou" }
-Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel)"
+Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (plugins oficiais)"
 
 # CHANGELOG.md gerado a partir de version.py
 & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
@@ -185,17 +185,24 @@ $pluginBuildPaths = [ordered]@{
     ArkEventHunt = "plugin/ArkEventHunt/src"
     EngramLevel = "plugin/EngramLevel/src"
     FazendaRecursos = "plugin/FazendaRecursos/src"
+    Moderation = "plugin/Moderation/src"
     ChatArkland = "plugin/ChatArkland/src"
     StructureLimits = "plugin/StructureLimits"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
     $sourceRoot = $pluginBuildPaths[$pluginName]
+    $dllPath = Join-Path $root "plugin\$pluginName\bin\$pluginName.dll"
+    $missingPackageBinary = -not (Test-Path -LiteralPath $dllPath)
+    if ($pluginName -eq "StructureLimits" -and
+        -not (Test-Path -LiteralPath (Join-Path $root "plugin\StructureLimits\bin\ARKLAND-OwnerIndexer.exe"))) {
+        $missingPackageBinary = $true
+    }
     $changed = @(cmd.exe /d /c "git diff --name-only HEAD -- $sourceRoot 2>nul")
     if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes de $pluginName" }
     $changed += @(cmd.exe /d /c "git ls-files --others --exclude-standard -- $sourceRoot 2>nul")
     if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes novas de $pluginName" }
-    if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' -or ($pluginName -eq "StructureLimits" -and $_ -match '\.(py|spec|bat)$') }) {
+    if ($missingPackageBinary -or ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' -or ($pluginName -eq "StructureLimits" -and $_ -match '\.(py|spec|bat)$') })) {
         $pluginsToBuild.Add($pluginName)
     }
 }
@@ -397,7 +404,27 @@ $releaseNewFiles = @(
     "docs/GUIA_RECARGA_PLUGINS_SEM_REINICIAR_MAPA.md",
     "docs/RELEASE_1.12.43.md",
     ".github/instructions/chat-arkland.instructions.md",
-    ".github/instructions/server-lifecycle.instructions.md"
+    ".github/instructions/server-lifecycle.instructions.md",
+    "plugin/Moderation/CHANGELOG.md",
+    "plugin/Moderation/README.md",
+    "plugin/Moderation/build_cl.bat",
+    "plugin/Moderation/configs/config.json",
+    "plugin/Moderation/configs/PluginInfo.json",
+    "plugin/Moderation/plugin_version.txt",
+    "plugin/Moderation/src/Collection.cpp",
+    "plugin/Moderation/src/ItemAttributes.cpp",
+    "plugin/Moderation/src/ItemManager.cpp",
+    "plugin/Moderation/src/Main.cpp",
+    "plugin/Moderation/src/Moderation.h",
+    "plugin/Moderation/src/Transport.cpp",
+    "plugin/Moderation/src/plugin_version.h",
+    "tests/test_moderation_deploy.py",
+    "plugin/arkshop_web/moderation_cooldown.py",
+    "plugin/arkshop_web/moderation_routes.py",
+    "plugin/arkshop_web/moderation_service.py",
+    "plugin/arkshop_web/static/moderation.css",
+    "plugin/arkshop_web/static/moderation.js",
+    "plugin/arkshop_web/tests/test_moderation.py"
 )
 # Capture Git's CRLF warnings through cmd, as above. PowerShell 7 can surface
 # native stderr as NativeCommandError even when git add succeeds.

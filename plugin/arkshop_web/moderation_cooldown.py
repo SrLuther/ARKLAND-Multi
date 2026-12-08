@@ -1,0 +1,237 @@
+﻿"""Map-local ItemManager rules and explicit Moderation reloads."""
+import json
+import logging
+import os
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from rcon_bridge import rcon_command
+
+FIELDS = ("stack", "stack_weight", "cooldown_seconds")
+_LOCK = threading.Lock()
+_CLASS = re.compile(r"/Game/[A-Za-z0-9_/]+\.[A-Za-z0-9_]+_C", re.ASCII)
+_LOG = logging.getLogger(__name__)
+_SERVER_CATALOG = None
+
+
+def configure_server_catalog(loader):
+    global _SERVER_CATALOG
+    _SERVER_CATALOG = loader
+
+
+def _configured_maps():
+    if not callable(_SERVER_CATALOG):
+        return {}
+    result = {}
+    try:
+        servers = _SERVER_CATALOG() or []
+    except Exception:
+        _LOG.exception("ItemManager: não foi possível carregar o catálogo de servidores")
+        return result
+    for server in servers:
+        if not isinstance(server, dict):
+            continue
+        server_id = str(server.get("server_id") or "").strip()
+        if not server_id:
+            continue
+        name = str(server.get("label") or server.get("server_name") or server.get("map_name") or server_id).strip()
+        root = (
+            server.get("root")
+            or server.get("game_root")
+            or server.get("shooter_game_root")
+            or server.get("install_dir")
+        )
+        plugin_path = server.get("plugin_config_path") or server.get("moderation_config_path")
+        if not root and isinstance(plugin_path, str):
+            normalized = plugin_path.replace("\\", "/")
+            marker = "/ShooterGame/"
+            if marker in normalized:
+                root = normalized.split(marker, 1)[0] + "/ShooterGame"
+        port = server.get("rcon_port") or server.get("RCONPort")
+        try:
+            port = int(port) if port is not None else None
+        except (TypeError, ValueError):
+            port = None
+        result[server_id] = {"name": name, "root": root, "port": port}
+    return result
+
+
+def maps():
+    raw = os.environ.get("MODERATION_ITEM_MAPS")
+    configured = json.loads(raw) if raw else {}
+    if not isinstance(configured, dict):
+        raise ValueError("Catálogo de mapas do ItemManager inválido")
+    for server_id, value in _configured_maps().items():
+        if server_id not in configured:
+            configured[server_id] = value
+        else:
+            configured[server_id] = {**value, **configured[server_id]}
+    return configured
+
+
+def public_maps():
+    return [{"id": key, "name": value["name"]} for key, value in maps().items()]
+
+
+def _map(server_id):
+    if not isinstance(server_id, str) or server_id not in maps():
+        raise ValueError("Mapa não habilitado no ItemManager")
+    return maps()[server_id]
+
+
+def _game(server):
+    return Path(server["root"]) / "ShooterGame"
+
+
+def _plugin(server):
+    return _game(server) / "Binaries/Win64/ArkApi/Plugins/Moderation"
+
+
+def _path(server):
+    folder = _plugin(server)
+    config = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
+    if config.get("EnableItemAttributes") is not True or not (folder / "Moderation.dll").is_file():
+        raise ValueError("ItemManager não habilitado no plugin deste mapa")
+    return folder / "item_attributes.json"
+
+
+def _rules(path):
+    if not path.exists():
+        return {}
+    rows = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(rows, list):
+        raise ValueError("Arquivo de regras inválido")
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("class_path"), str):
+            raise ValueError("Regra de item inválida")
+        key = row["class_path"].casefold()
+        if key in result:
+            raise ValueError("Arquivo contém classes duplicadas")
+        result[key] = row
+    return result
+
+
+def _save(path, rules):
+    if len(rules) > 500:
+        raise ValueError("Limite de 500 regras por mapa")
+    tmp = path.with_suffix(".web.tmp")
+    tmp.write_text(json.dumps(list(rules.values()), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def rules_for(server_id):
+    with _LOCK:
+        return list(_rules(_path(_map(server_id))).values())
+
+
+def save_report(snapshot, adjustment):
+    server = _map(snapshot["server_id"])
+    item_class = snapshot["class_path"]
+    if len(item_class) > 1000 or not _CLASS.fullmatch(item_class):
+        raise ValueError("Classe de item inválida")
+    changes = {key: adjustment[key] for key in FIELDS if adjustment.get(key) is not None}
+    if not changes:
+        raise ValueError("Preencha pelo menos um ajuste")
+    with _LOCK:
+        path = _path(server)
+        rules = _rules(path)
+        rule = rules.setdefault(item_class.casefold(), {"class_path": item_class})
+        rule.update(changes)
+        _save(path, rules)
+
+
+def _selection(values, label, maximum):
+    if (not isinstance(values, list) or not 1 <= len(values) <= maximum or
+            any(not isinstance(value, str) or not value for value in values) or
+            len(set(values)) != len(values)):
+        raise ValueError(f"Seleção inválida: {label}")
+    return values
+
+
+def _per_map(destinations, action):
+    results = []
+    for server_id, server in destinations:
+        try:
+            action(server)
+            results.append({"id": server_id, "ok": True})
+        except ValueError as exc:
+            results.append({"id": server_id, "ok": False, "error": str(exc)})
+        except (OSError, RuntimeError):
+            _LOG.exception("ItemManager: operação falhou no mapa %s", server_id)
+            results.append({"id": server_id, "ok": False, "error": "Falha de acesso ou comunicação com o mapa"})
+    return results
+
+
+def synchronize(source, classes, targets):
+    origin = _map(source)
+    selected = _selection(classes, "itens", 500)
+    destinations = [(key, _map(key)) for key in _selection(targets, "mapas", 50)]
+    if source in targets:
+        raise ValueError("O mapa de origem não pode ser um destino")
+    with _LOCK:
+        rules = _rules(_path(origin))
+        if any(key.casefold() not in rules for key in selected):
+            raise ValueError("Um item selecionado não está mais no mapa de origem")
+        copied = {key.casefold(): rules[key.casefold()] for key in selected}
+
+        def copy(server):
+            path = _path(server)
+            _save(path, {**_rules(path), **copied})
+
+        return _per_map(destinations, copy)
+
+
+def reload_maps(targets):
+    destinations = [(key, _map(key)) for key in _selection(targets, "mapas", 50)]
+    with _LOCK:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            return [result for batch in pool.map(lambda entry: _per_map([entry], _reload), destinations)
+                    for result in batch]
+
+
+def _reload(server):
+    path = _path(server)
+    rules = _rules(path)
+    if not path.exists():
+        _save(path, rules)
+    game = _game(server)
+    settings = (game / "Saved/Config/WindowsServer/GameUserSettings.ini").read_text(encoding="utf-8-sig")
+    password = re.search(r"(?mi)^ServerAdminPassword=([^\r\n]+)", settings)
+    port = re.search(r"(?mi)^RCONPort=(\d+)", settings)
+    if not password or not port or int(port[1]) != server["port"]:
+        raise ValueError("RCON não configurado para este mapa")
+
+    def command(value):
+        return rcon_command("127.0.0.1", server["port"], password[1].strip(), value)
+
+    logs = list((game / "Binaries/Win64/logs").glob("ArkApi_*.log"))
+    if not logs:
+        raise ValueError("Log do Moderation indisponível")
+    log = max(logs, key=lambda entry: entry.stat().st_mtime_ns)
+    offset = log.stat().st_size
+    if "Successfully unloaded" not in command("plugins.unload Moderation"):
+        raise ValueError("O servidor não confirmou a descarga do Moderation")
+    try:
+        if "Successfully loaded" not in command("plugins.load Moderation"):
+            raise ValueError("O servidor não confirmou a carga do Moderation")
+    except (OSError, RuntimeError, ValueError):
+        command("plugins.load Moderation")
+        raise
+    pending = {f"ItemAttributes: class defaults updated for {row['class_path']} ("
+               for row in rules.values()}
+    deadline = time.monotonic() + 15
+    with log.open("rb") as stream:
+        stream.seek(offset)
+        while time.monotonic() < deadline:
+            latest = stream.read().decode("utf-8", errors="replace")
+            if "ItemAttributes disabled:" in latest or re.search(r"ItemAttributes: /Game/[^\s]+:", latest):
+                raise ValueError("Plugin recarregado, mas rejeitou uma regra; confira o log do mapa")
+            pending = {marker for marker in pending if marker not in latest}
+            if not pending:
+                return
+            time.sleep(0.25)
+    raise ValueError(f"Plugin recarregado; {len(pending)} regra(s) ainda sem confirmação no log")

@@ -2369,6 +2369,12 @@ def _migrate_schema(engine: Any) -> None:
     except Exception as exc:
         log.warning("Sugestões: migrate falhou: %s", exc)
     try:
+        from moderation_service import ensure_moderation_schema
+
+        ensure_moderation_schema(engine)
+    except Exception as exc:
+        log.warning("Moderation: migrate falhou: %s", exc)
+    try:
         from media_service import ensure_media_schema
 
         ensure_media_schema(engine)
@@ -19722,6 +19728,19 @@ from ticket_notify import configure_ticket_notify
 configure_ticket_notify(load_settings=_load_settings)
 
 # Ã¢â€â‚¬Ã¢â€â‚¬ ?rea de Tribo Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+from moderation_routes import register_moderation_routes
+
+register_moderation_routes(
+    app,
+    db_ready=_db_ready,
+    session_factory=_db_session_factory,
+    admin_required=admin_required,
+    api_key_required=api_key_required,
+    steam_id_from_session=_steam_id_from_session,
+    is_admin_steamid=_is_admin_steamid,
+    load_servers=lambda: _load_servers(decrypt_secrets=False),
+)
+
 from tribe_routes import register_tribe_routes
 
 register_tribe_routes(

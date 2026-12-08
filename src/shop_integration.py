@@ -51,6 +51,8 @@ _DEV_ENGRAMLEVEL_BIN_DIR = _PROJECT_ROOT / "plugin" / "EngramLevel" / "bin"
 _DEFAULT_ENGRAMLEVEL_CONFIG = _PROJECT_ROOT / "plugin" / "EngramLevel" / "configs" / "config.json"
 _DEV_FARM_BIN_DIR = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "bin"
 _DEFAULT_FARM_CONFIG = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "configs" / "config.json"
+_DEV_MODERATION_BIN_DIR = _PROJECT_ROOT / "plugin" / "Moderation" / "bin"
+_DEFAULT_MODERATION_CONFIG = _PROJECT_ROOT / "plugin" / "Moderation" / "configs" / "config.json"
 DEFAULT_SHOP_PUBLIC_URL = "https://arkland.com.br"
 DEFAULT_SHOP_PORT = 27199
 DEFAULT_REMOTE_SHOP_HOST = "192.168.15.51"
@@ -64,6 +66,7 @@ _ARKPLAYER_DLLS = ("ArkPlayer.dll",)
 _ARKEVENTHUNT_DLLS = ("ArkEventHunt.dll",)
 _ENGRAMLEVEL_DLLS = ("EngramLevel.dll",)
 _FARM_DLLS = ("FazendaRecursos.dll", "libmysql.dll", "z.dll")
+_MODERATION_DLLS = ("Moderation.dll",)
 
 logger = logging.getLogger(__name__)
 
@@ -2861,6 +2864,10 @@ def bundled_structurelimits_files() -> Dict[str, Path]:
     return _bundled_native_files("StructureLimits", "structurelimits")
 
 
+def bundled_moderation_files() -> Dict[str, Path]:
+    return _bundled_native_files("Moderation", "moderation")
+
+
 def _install_native_service(install_dir: str, plugin_name: str, slug: str, *,
                             overwrite_dlls: bool, config_values: dict) -> Tuple[List[str], List[str]]:
     """Install one plugin, preserving its configuration and runtime files."""
@@ -2943,6 +2950,34 @@ def install_structurelimits_to_server(install_dir: str, *, overwrite_dlls: bool 
                                      map_name: str = "") -> Tuple[List[str], List[str]]:
     return _install_native_service(install_dir, "StructureLimits", "structurelimits", overwrite_dlls=overwrite_dlls,
         config_values={"StructureLimits": {"MapName": map_name, "InstancePath": str(Path(install_dir).resolve()), "Enabled": False}})
+
+
+def install_moderation_to_server(install_dir: str, *, overwrite_dlls: bool = True) -> Tuple[List[str], List[str]]:
+    return _install_native_service(
+        install_dir, "Moderation", "moderation",
+        overwrite_dlls=overwrite_dlls, config_values={},
+    )
+
+
+def install_moderation_all(
+    cm: "ConfigManager",
+    asm_cm: Optional["AsmConfigManager"] = None,
+    *,
+    overwrite_dlls: bool = True,
+) -> Tuple[List[str], List[str]]:
+    ok: List[str] = []
+    errors: List[str] = []
+    for _kind, srv in iter_shop_servers(cm, asm_cm):
+        name = getattr(srv, "name", "") or getattr(srv, "id", "Servidor")
+        installed, notes = install_moderation_to_server(
+            getattr(srv, "install_dir", ""),
+            overwrite_dlls=overwrite_dlls,
+        )
+        if installed:
+            ok.append(f"{name}: {', '.join(installed[:4])}")
+        if notes:
+            errors.append(f"{name}: {'; '.join(notes)}")
+    return ok, errors
 
 
 def _default_engramlevel_config_template() -> Path:

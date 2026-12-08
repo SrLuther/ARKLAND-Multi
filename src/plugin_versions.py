@@ -20,6 +20,7 @@ OFFICIAL_PLUGINS: dict[str, dict[str, str]] = {
     "FazendaRecursos": {"folder": "FazendaRecursos", "dll": "FazendaRecursos.dll"},
     "ChatArkland": {"folder": "ChatArkland", "dll": "ChatArkland.dll"},
     "StructureLimits": {"folder": "StructureLimits", "dll": "StructureLimits.dll"},
+    "Moderation": {"folder": "Moderation", "dll": "Moderation.dll"},
 }
 
 # Slug da pasta PluginInfo no bundle PyInstaller (plugins/<slug>/PluginInfo.json)
@@ -32,6 +33,7 @@ _BUNDLE_INFO_SLUGS: dict[str, str] = {
     "FazendaRecursos": "fazenda",
     "ChatArkland": "chatarkland",
     "StructureLimits": "structurelimits",
+    "Moderation": "moderation",
 }
 
 PluginVersionStatus = Literal["missing", "match", "outdated", "newer", "unknown", "not_installed"]

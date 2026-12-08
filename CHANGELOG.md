@@ -1,9 +1,17 @@
 # Changelog
 
-<!-- Gerado: 2026-12-04 20:18:47 -->
-<!-- Total de versões: 611 | Primeira: 1.12.50 -->
+<!-- Gerado: 2026-12-08 14:17:58 -->
+<!-- Total de versões: 612 | Primeira: 1.12.51 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.51] - 2026-12-08
+
+### Other
+
+- Plugin manager: adiciona instalação e atualização do Moderation, preservando config.json existente e exigindo que o servidor selecionado esteja parado.
+- Moderation no WebStore: adiciona as páginas e APIs de notificações de tribos e relatórios ItemManager; a lista de mapas combina os servidores cadastrados e os configurados explicitamente.
+- Instalador: inclui a DLL, PluginInfo e configuração padrão do Moderation; versões do plugin sincronizadas com o gerenciador.
 
 ## [1.12.50] - 2026-12-04
 

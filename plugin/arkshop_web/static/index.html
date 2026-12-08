@@ -8222,6 +8222,8 @@
         <div class="nav-item admin-only" data-page="discord-link-admin" onclick="nav(this)">
       <span class="nav-icon">🔗</span> Discord — Vinculação
     </div>
+        <div class="nav-item admin-only" data-page="moderation-admin" onclick="nav(this)"><span class="nav-icon">⚖</span> Notificações de Tribos</div>
+        <div class="nav-item admin-only" data-page="moderation-items" onclick="nav(this)"><span class="nav-icon">▣</span> ItemManager • Relatórios</div>
     <div class="nav-item admin-only" data-page="polls-admin" onclick="nav(this)">
       <span class="nav-icon nav-icon--img"><img src="/votacoes.png" alt="" width="18" height="18" /></span> Votações
     </div>
@@ -8309,6 +8311,7 @@
     <div class="nav-item nav-item--child" data-page="guia" onclick="nav(this)">
       <span class="nav-icon">📚</span> Guia de conteúdo
     </div>
+    <div class="nav-item" data-page="moderation" onclick="nav(this)"><span class="nav-icon">⚖</span> Notificações Públicas de Tribos</div>
     <div class="nav-item" data-page="polls" onclick="nav(this)">
       <span class="nav-icon nav-icon--img"><img src="/votacoes.png" alt="" width="18" height="18" /></span> Votações
     </div>
@@ -10900,6 +10903,10 @@
           </div>
         </div>
       </div>
+
+      <div id="page-moderation" class="page"><div id="moderation-public-root"></div></div>
+      <div id="page-moderation-admin" class="page admin-only"><div id="moderation-admin-root"></div></div>
+      <div id="page-moderation-items" class="page admin-only"><div id="moderation-items-root"></div></div>
 
       <!-- PAGE: Votações (comunidade) -->
       <div id="page-polls" class="page">
@@ -14138,6 +14145,9 @@ function _syncStoreWarmupReady() {
 
 // Troca de aba: remove .active de todos os .page e aplica só no alvo (uma página visível por vez).
 function nav(el) {
+  if (el.dataset.page === "moderation-items") { if (_auth?.is_admin) moderationItemsOpen(); return; }
+  if (el.dataset.page === "moderation") { moderationOpen(false); return; }
+  if (el.dataset.page === "moderation-admin") { if (_auth?.is_admin) moderationOpen(true); return; }
   if (!_syncStoreWarmupReady()) return;
   let page = resolveLegacyPage(el.dataset.page);
   if (page === "lumo" && !_auth?.is_admin) return;
@@ -37691,5 +37701,7 @@ async function supportWidgetTranslate(button){const original=button.dataset.orig
 
 <link rel="stylesheet" href="/command-center.css?v=1" />
 <script src="/command-center.js?v=1" defer></script>
+<link rel="stylesheet" href="/moderation.css?v=2" />
+<script src="/moderation.js?v=5" defer></script>
 </body>
 </html>

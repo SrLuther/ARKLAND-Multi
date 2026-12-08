@@ -60,12 +60,14 @@ from ..shop_integration import (
     install_fazendarecursos_to_server,
     install_chatarkland_to_server,
     install_structurelimits_to_server,
+    install_moderation_to_server,
     install_customshop_all,
     install_customdino_all,
     install_arkplayer_all,
     install_arkeventhunt_all,
     install_engramlevel_all,
     install_fazendarecursos_all,
+    install_moderation_all,
     is_customshop_installed,
     is_customdino_installed,
     iter_shop_rcon_servers,
@@ -2196,13 +2198,15 @@ def _build_webstore_tab(
     _bundled_fazenda_ver = get_bundled_plugin_version("FazendaRecursos") or expected_plugin_version("FazendaRecursos")
     _bundled_chat_ver = expected_plugin_version("ChatArkland")
     _bundled_limits_ver = expected_plugin_version("StructureLimits")
+    _bundled_moderation_ver = expected_plugin_version("Moderation")
     tk.Label(
         card_srv,
         text=(
             f"Versões esperadas (app): CustomShop v{_bundled_shop_ver} · "
             f"Dino Lab v{_bundled_dino_ver} · ArkPlayer v{_bundled_player_ver} · "
             f"ArkEventHunt v{_bundled_hunt_ver} · EngramLevel v{_bundled_engram_ver} · Fazenda v{_bundled_fazenda_ver} · "
-            f"Chat Arkland v{_bundled_chat_ver} · StructureLimits v{_bundled_limits_ver}"
+            f"Chat Arkland v{_bundled_chat_ver} · StructureLimits v{_bundled_limits_ver} · "
+            f"Moderation v{_bundled_moderation_ver}"
         ),
         bg=_INNER, fg="gray50", font=ctk.CTkFont(size=9),
     ).pack(anchor="w", padx=10, pady=(0, 4))
@@ -2232,6 +2236,8 @@ def _build_webstore_tab(
         if plugin_name == "ChatArkland":
             shop_cfg = app.config_manager.config.shop
             return install_chatarkland_to_server(srv.install_dir, server_key=f"{kind}:{srv.id}", shop=shop_cfg)
+        if plugin_name == "Moderation":
+            return install_moderation_to_server(srv.install_dir, overwrite_dlls=True)
         return install_structurelimits_to_server(srv.install_dir, map_name=str(getattr(srv, "map_name", "") or srv.name))
 
     def _install_plugins_for_server(kind: str, srv: Any) -> None:
@@ -2365,6 +2371,9 @@ def _build_webstore_tab(
             )
             _chat_status, chat_txt = describe_plugin_version(srv.install_dir, "ChatArkland", short_label="Chat")
             _limits_status, limits_txt = describe_plugin_version(srv.install_dir, "StructureLimits", short_label="Limites")
+            _moderation_status, moderation_txt = describe_plugin_version(
+                srv.install_dir, "Moderation", short_label="Moderation",
+            )
             _ver_fg = "#55cc77" if (
                 _shop_status == "match"
                 and _dino_status in ("match", "not_installed")
@@ -2374,6 +2383,7 @@ def _build_webstore_tab(
                 and _farm_status in ("match", "not_installed")
                 and _chat_status in ("match", "not_installed")
                 and _limits_status in ("match", "not_installed")
+                and _moderation_status in ("match", "not_installed")
             ) else (
                 "#ccaa55" if (
                     _shop_status in ("outdated", "missing")
@@ -2384,13 +2394,15 @@ def _build_webstore_tab(
                     or _farm_status in ("outdated", "missing")
                     or _chat_status in ("outdated", "missing")
                     or _limits_status in ("outdated", "missing")
+                    or _moderation_status in ("outdated", "missing")
                 ) else "gray55"
             )
             tk.Label(
                 ver_row,
                 text=(
                     f"{shop_txt}  |  {dino_txt}  |  {player_txt}  |  "
-                    f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}  |  {chat_txt}  |  {limits_txt}"
+                    f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}  |  {chat_txt}  |  "
+                    f"{limits_txt}  |  {moderation_txt}"
                 ),
                 bg="#1a1a30",
                 fg=_ver_fg,
@@ -2621,6 +2633,30 @@ def _build_webstore_tab(
         except AttributeError:
             messagebox.showinfo("Instalar Fazenda", msg)
 
+    def _install_moderation() -> None:
+        asm_cm = getattr(app, "asm_config_manager", None)
+        targets = iter_shop_servers(app.config_manager, asm_cm)
+        if not targets:
+            messagebox.showwarning("Instalar", "Nenhum servidor cadastrado no app.")
+            return
+        if not messagebox.askyesno(
+            "Instalar/atualizar Moderation",
+            f"Copiar Moderation.dll para {len(targets)} servidor(es)?\n\n"
+            "Os servidores devem estar parados. Configuração existente será preservada.",
+        ):
+            return
+        ok, errs = install_moderation_all(
+            app.config_manager, asm_cm, overwrite_dlls=True,
+        )
+        _rebuild_server_rows()
+        msg = f"Moderation instalado/atualizado em {len(ok)} servidor(es)."
+        if errs:
+            msg += "\n" + "\n".join(errs[:5])
+        try:
+            app._show_toast(msg[:120], "success" if ok else "warning")  # type: ignore[attr-defined]
+        except AttributeError:
+            messagebox.showinfo("Instalar Moderation", msg)
+
     def _select_native_plugin_server(plugin_name: str) -> None:
         targets = list(iter_shop_servers(app.config_manager, getattr(app, "asm_config_manager", None)))
         if not targets:
@@ -2781,6 +2817,8 @@ def _build_webstore_tab(
     extra_row.pack(fill="x", padx=10, pady=(0, 8))
     ctk.CTkButton(extra_row, text="Instalar Chat Arkland", height=34, command=lambda: _select_native_plugin_server("ChatArkland")).pack(side="left", padx=(0, 10))
     ctk.CTkButton(extra_row, text="Instalar StructureLimits", height=34, command=lambda: _select_native_plugin_server("StructureLimits")).pack(side="left", padx=(0, 10))
+    ctk.CTkButton(extra_row, text="Instalar Moderation neste servidor", height=34, command=lambda: _select_native_plugin_server("Moderation")).pack(side="left", padx=(0, 10))
+    ctk.CTkButton(extra_row, text="Instalar/atualizar Moderation", height=34, command=_install_moderation).pack(side="left", padx=(0, 10))
     act_row = tk.Frame(card_srv, bg=_INNER)
     act_row.pack(fill="x", padx=10, pady=(0, 8))
     ctk.CTkButton(act_row, text="📢  Propagar mestre → mapas + loja",

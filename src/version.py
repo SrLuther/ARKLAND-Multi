@@ -4,13 +4,18 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.50"
-BUILD_DATE: str = "2026-12-04"
+APP_VERSION: str = "1.12.51"
+BUILD_DATE: str = "2026-12-08"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {"version": "1.12.51", "date": "2026-12-08", "changes": [
+        "Plugin manager: adiciona instalação e atualização do Moderation, preservando config.json existente e exigindo que o servidor selecionado esteja parado.",
+        "Moderation no WebStore: adiciona as páginas e APIs de notificações de tribos e relatórios ItemManager; a lista de mapas combina os servidores cadastrados e os configurados explicitamente.",
+        "Instalador: inclui a DLL, PluginInfo e configuração padrão do Moderation; versões do plugin sincronizadas com o gerenciador.",
+    ]},
     {"version": "1.12.50", "date": "2026-12-04", "changes": [
         "Libera a venda autorizada da licença global: uma contratação e um vencimento de 30 dias compartilhados pelos cinco mapas. Pendências de distribuição são informativas e não bloqueiam a venda nem exigem novas compras ou repetição de testes nos demais mapas. Preserva débito transacional, idempotência e confirmação da projeção por servidor.",
         "Gerenciador inclui StructureLimits 0.9.20-dev e OwnerIndexer 1.0.1 para instalação/atualização pelos controles existentes. Mantém configurações de limites já salvas. Validados no mapa 5: extras com licença, recusa após expiração, retenção de itens e preservação das nove estruturas; limite temporário de teste já restaurado.",
