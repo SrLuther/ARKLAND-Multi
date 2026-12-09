@@ -1008,7 +1008,7 @@ class AsmServerManager:
         strategy: str = "",
         notify: bool = True,
     ) -> bool:
-        """Anexa PID ao instance STOPPED.
+        """Anexa PID ao instance STOPPED ou CRASHED.
 
         Com notify=False o caller DEVE emitir RUNNING fora do lock (evita deadlock
         com clear_force_day_pending / force_day no callback de status).
@@ -1028,7 +1028,13 @@ class AsmServerManager:
                 pass
             return False
         inst = self._instances.get(cfg.id)
-        if not inst or inst.status != ASM_STATUS_STOPPED:
+        if not inst or inst.status not in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED):
+            return False
+        if inst.status == ASM_STATUS_CRASHED and (
+            inst._proc is not None
+            or not create_time
+            or create_time <= (inst.process_started_at or 0)
+        ):
             return False
         try:
             raw = _psutil.Process(pid)
@@ -1196,7 +1202,7 @@ class AsmServerManager:
 
         for cfg in servers:
             inst = self._instances.get(cfg.id)
-            if not inst or inst.status != ASM_STATUS_STOPPED:
+            if not inst or inst.status not in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED):
                 continue
             cfg_ports = set(_cfg_identity_ports(cfg))
             install_norm = _normalize_install_dir(cfg.install_dir)
@@ -1353,7 +1359,7 @@ class AsmServerManager:
         except Exception:
             pass
         # #endregion
-        if inst.status == ASM_STATUS_STOPPED and self.try_reconnect_server(cfg):
+        if inst.status in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED) and self.try_reconnect_server(cfg):
             # #region agent log
             try:
                 from .._agent_debug_log import agent_dbg

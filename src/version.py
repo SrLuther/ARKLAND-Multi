@@ -4,13 +4,17 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.51"
-BUILD_DATE: str = "2026-12-08"
+APP_VERSION: str = "1.12.52"
+BUILD_DATE: str = "2026-12-09"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {"version": "1.12.52", "date": "2026-12-09", "changes": [
+        "ItemManager: corrige a raiz de instalação dos mapas, associa IDs antigos de relatórios ao servidor cadastrado sem criar opções duplicadas e mostra regras salvas por mapa.",
+        "Gerenciador TEK: permite reconciliar processos externos em estado CRASHED sem anexar novamente o mesmo processo ou um PID sem idade verificada.",
+    ]},
     {"version": "1.12.51", "date": "2026-12-08", "changes": [
         "Plugin manager: adiciona instalação e atualização do Moderation, preservando config.json existente e exigindo que o servidor selecionado esteja parado.",
         "Moderation no WebStore: adiciona as páginas e APIs de notificações de tribos e relatórios ItemManager; a lista de mapas combina os servidores cadastrados e os configurados explicitamente.",

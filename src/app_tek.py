@@ -366,9 +366,13 @@ class ARKServerManagerApp(ctk.CTk):
                 # A map can be started externally after the initial boot scan.
                 # Reconcile existing processes before publishing cached states.
                 servers = list(self.asm_config_manager.servers)
-                if any(self.asm_server_manager.get_status(s.id) == ASM_STATUS_STOPPED for s in servers):
+                if any(
+                    self.asm_server_manager.get_status(s.id)
+                    in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED)
+                    for s in servers
+                ):
                     self.asm_server_manager.scan_running_servers(servers, log_missing=False)
-                for srv in self.asm_config_manager.servers:
+                for srv in servers:
                     rich_key = f"_asm_rich_status_{srv.id}"
                     inst = self.asm_server_manager.get_instance(srv.id)
                     status = inst.status if inst else ASM_STATUS_STOPPED

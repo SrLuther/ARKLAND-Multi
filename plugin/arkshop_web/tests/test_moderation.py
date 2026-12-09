@@ -227,3 +227,77 @@ def test_moderation_maps_merge_complete_server_catalog(monkeypatch):
     monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
     result = {row["id"]: row["name"] for row in public_maps()}
     assert result == {"test-map-alpha": "Test Map Alpha", "test-map-beta": "Test Map Beta"}
+
+
+def test_item_manager_catalog_collapses_legacy_ids_to_five_maps(monkeypatch):
+    import moderation_cooldown
+
+    labels = (
+        "01 Alps Primal Fear",
+        "02 Ragnarok Primal Fear",
+        "03 Alps Omega",
+        "04 Valguero Omega",
+        "05 Crystal VIET NAM",
+    )
+    catalog = [
+        {
+            "server_id": f"catalog-{index:02}",
+            "label": label,
+            "rcon_port": 32329 + index,
+            "plugin_config_path": (
+                f"E:/Mapas/{index:02}/ShooterGame/Binaries/Win64/"
+                "ArkApi/Plugins/Moderation/config.json"
+            ),
+        }
+        for index, label in enumerate(labels, start=1)
+    ]
+    legacy = {
+        f"legacy-{index:02}": {
+            "name": label,
+            "root": f"E:/Mapas/{index:02}",
+            "port": 32329 + index,
+        }
+        for index, label in ((3, labels[2]), (5, labels[4]))
+    }
+    monkeypatch.setattr(moderation_cooldown, "_SERVER_CATALOG", None)
+    moderation_cooldown.configure_server_catalog(lambda: catalog)
+    monkeypatch.setenv("MODERATION_ITEM_MAPS", json.dumps(legacy))
+
+    public = moderation_cooldown.public_maps()
+
+    assert len(public) == 5
+    assert public[2]["aliases"] == ["catalog-03", "legacy-03"]
+    assert public[4]["aliases"] == ["catalog-05", "legacy-05"]
+    assert moderation_cooldown.maps()["legacy-05"]["root"] == "E:/Mapas/05"
+
+
+def test_item_manager_reads_rules_for_historical_report_id(tmp_path, monkeypatch):
+    import moderation_cooldown
+
+    root = tmp_path / "server-05"
+    plugin = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "Moderation"
+    plugin.mkdir(parents=True)
+    (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+    (plugin / "Moderation.dll").touch()
+    catalog = [{
+        "server_id": "catalog-map-05",
+        "label": "05 Crystal VIET NAM",
+        "rcon_port": 32334,
+        "plugin_config_path": str(plugin / "config.json"),
+    }]
+    monkeypatch.setattr(moderation_cooldown, "_SERVER_CATALOG", None)
+    moderation_cooldown.configure_server_catalog(lambda: catalog)
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    snapshot = {
+        "server_id": "pre-migration-server-id",
+        "server_name": "05 Crystal VIET NAM",
+        "class_path": "/Game/Items/PrimalItemConsumable.PrimalItemConsumable_C",
+    }
+
+    moderation_cooldown.save_report(snapshot, {"stack": 200, "stack_weight": 1.5})
+
+    assert moderation_cooldown.rules_for("catalog-map-05") == [{
+        "class_path": snapshot["class_path"],
+        "stack": 200,
+        "stack_weight": 1.5,
+    }]

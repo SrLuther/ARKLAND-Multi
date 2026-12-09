@@ -1,9 +1,16 @@
 # Changelog
 
-<!-- Gerado: 2026-12-08 14:17:58 -->
-<!-- Total de versões: 612 | Primeira: 1.12.51 -->
+<!-- Gerado: 2026-12-09 20:41:50 -->
+<!-- Total de versões: 613 | Primeira: 1.12.52 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.52] - 2026-12-09
+
+### Other
+
+- ItemManager: corrige a raiz de instalação dos mapas, associa IDs antigos de relatórios ao servidor cadastrado sem criar opções duplicadas e mostra regras salvas por mapa.
+- Gerenciador TEK: permite reconciliar processos externos em estado CRASHED sem anexar novamente o mesmo processo ou um PID sem idade verificada.
 
 ## [1.12.51] - 2026-12-08
 

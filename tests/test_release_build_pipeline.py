@@ -8,7 +8,9 @@ def test_every_pyinstaller_build_cleans_cached_analysis_before_packaging():
     build_script = (ROOT / "build.bat").read_text(encoding="utf-8")
     invocations = [line for line in build_script.splitlines() if "-m PyInstaller" in line]
     assert len(invocations) == 3
-    assert all("--clean" in line for line in invocations)
+    assert 'set "PYINSTALLER_CLEAN=--clean"' in build_script
+    assert 'if /I "%ARKLAND_INCREMENTAL_FREEZE%"=="1"' in build_script
+    assert all("!PYINSTALLER_CLEAN!" in line for line in invocations)
 
 
 def test_webstore_packages_pillow_required_by_lumo_asset_routes():

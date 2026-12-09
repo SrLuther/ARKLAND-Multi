@@ -270,15 +270,31 @@
       if(latest!==sequence)return true;
       more.hidden = !data.has_more;
       const configuredMaps=data.maps || [];
-      const mapsById=new Map(configuredMaps.map(map=>[map.id,map.name]));
-      for(const {snapshot:s} of data.items) if(!mapsById.has(s.server_id)) mapsById.set(s.server_id,s.server_name);
-      const maps=[...mapsById].map(([id,name])=>({id,name}));
+      const maps=configuredMaps.map(map=>({
+        id:map.id,
+        name:map.name,
+        aliases:new Set([map.id,...(map.aliases || [])]),
+      }));
+      const mapsById=new Map();
+      for (const map of maps) for (const alias of map.aliases) mapsById.set(alias,map);
+      for (const {snapshot:s} of data.items) {
+        let entry=mapsById.get(s.server_id);
+        if (!entry) {
+          const reportName=String(s.server_name||'').trim().toLocaleLowerCase();
+          entry=maps.find(map=>map.name.trim().toLocaleLowerCase()===reportName);
+          if (entry) {
+            entry.aliases.add(s.server_id);
+            mapsById.set(s.server_id,entry);
+          }
+        }
+      }
       const previous=mapSelect.value;
       mapSelect.replaceChildren(new Option('Todos os mapas',''),...maps.map(map=>new Option(map.name,map.id)));
-      mapSelect.value=mapsById.has(previous)?previous:'';
+      mapSelect.value=mapsById.get(previous)?.id || '';
       const itemNames = new Map(data.items.map(({snapshot}) => [itemKey(snapshot), snapshot.item_name]));
-      rulePanel.replaceChildren(mapControls(maps,maps.some(map=>map.id===mapSelect.value)?mapSelect.value:'',itemNames));
-      result.replaceChildren();const rows=data.items.filter(r=>(!select.value||r.status===select.value)&&(!mapSelect.value||r.snapshot.server_id===mapSelect.value));if(!rows.length)result.append(el('div','Nenhum relatório neste filtro. Use /item no servidor de testes.','moderation-empty'));
+      rulePanel.replaceChildren(mapControls(maps,mapSelect.value,itemNames));
+      const selectedMap=mapsById.get(mapSelect.value);
+      result.replaceChildren();const rows=data.items.filter(r=>(!select.value||r.status===select.value)&&(!selectedMap||selectedMap.aliases.has(r.snapshot.server_id)));if(!rows.length)result.append(el('div','Nenhum relatório neste filtro. Use /item no servidor de testes.','moderation-empty'));
       const groups = new Map();
       for (const report of rows) {
         const key = itemKey(report.snapshot);

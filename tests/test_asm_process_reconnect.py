@@ -642,6 +642,45 @@ def test_count_running_is_dashboard_truth():
     assert m.count_running([cfg]) == 0
 
 
+def test_crashed_instance_only_reconnects_to_new_process_with_verified_age(monkeypatch):
+    import src.asm_engine.asm_server_manager as mgr
+
+    class _FakeProcess:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+
+    class _FakePsutil:
+        Process = _FakeProcess
+
+    monkeypatch.setattr(mgr, "_PSUTIL_OK", True)
+    monkeypatch.setattr(mgr, "_psutil", _FakePsutil)
+    monkeypatch.setattr(mgr, "_pid_safe_to_kill", lambda _cfg, _pid: True)
+    monkeypatch.setattr(
+        mgr,
+        "_inspect_pid",
+        lambda _pid: {"exe": r"D:\ARK\TheIsland\ShooterGame\Binaries\Win64\ShooterGameServer.exe"},
+    )
+    monkeypatch.setattr(mgr, "_load_last_pids", lambda: {})
+    monkeypatch.setattr(mgr, "_save_last_pids", lambda _pids: None)
+
+    manager = AsmServerManager()
+    cfg = _cfg(id="crashed")
+    manager.register_servers([cfg])
+    inst = manager.get_instance(cfg.id)
+    assert inst is not None
+    inst.status = ASM_STATUS_CRASHED
+    inst._proc = None
+    inst.process_started_at = 100.0
+    monkeypatch.setattr(manager, "_start_monitor", lambda _inst: None)
+    monkeypatch.setattr(manager, "_start_steam_watcher", lambda _inst: None)
+
+    assert not manager._attach_running_process(cfg, 4242, 100.0)
+    assert not manager._attach_running_process(cfg, 4242, None)
+    assert manager._attach_running_process(cfg, 4242, 101.0)
+    assert inst.status == ASM_STATUS_RUNNING
+    assert inst.pid == 4242
+
+
 def test_ghost_running_poll_dead_cleared(monkeypatch):
     """RUNNING sem processo vivo não infla ONLINE (ghost count)."""
     import src.asm_engine.asm_server_manager as mgr

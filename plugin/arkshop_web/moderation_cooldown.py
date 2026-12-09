@@ -48,8 +48,8 @@ def _configured_maps():
         if not root and isinstance(plugin_path, str):
             normalized = plugin_path.replace("\\", "/")
             marker = "/ShooterGame/"
-            if marker in normalized:
-                root = normalized.split(marker, 1)[0] + "/ShooterGame"
+            if marker.casefold() in normalized.casefold():
+                root = normalized[:normalized.casefold().find(marker.casefold())]
         port = server.get("rcon_port") or server.get("RCONPort")
         try:
             port = int(port) if port is not None else None
@@ -59,21 +59,69 @@ def _configured_maps():
     return result
 
 
+def _map_root(server):
+    root = str(server.get("root") or "").strip().replace("\\", "/").rstrip("/")
+    return root.casefold() if root else ""
+
+
+def _same_map(left, right):
+    left_root, right_root = _map_root(left), _map_root(right)
+    if left_root and right_root:
+        if left_root != right_root:
+            return False
+        left_port, right_port = left.get("port"), right.get("port")
+        return left_port is None or right_port is None or left_port == right_port
+    left_name = " ".join(str(left.get("name") or "").split()).casefold()
+    right_name = " ".join(str(right.get("name") or "").split()).casefold()
+    return bool(left_name and left_name == right_name)
+
+
 def maps():
     raw = os.environ.get("MODERATION_ITEM_MAPS")
     configured = json.loads(raw) if raw else {}
     if not isinstance(configured, dict):
         raise ValueError("Catálogo de mapas do ItemManager inválido")
-    for server_id, value in _configured_maps().items():
-        if server_id not in configured:
-            configured[server_id] = value
+    result = {server_id: dict(value) for server_id, value in _configured_maps().items()}
+    for server_id, value in configured.items():
+        if not isinstance(value, dict):
+            continue
+        match = next(
+            (key for key, server in result.items()
+             if key == server_id or _same_map(server, value)),
+            None,
+        )
+        if match is None:
+            result[server_id] = dict(value)
         else:
-            configured[server_id] = {**value, **configured[server_id]}
-    return configured
+            merged = {
+                **result[match],
+                **{key: item for key, item in value.items() if item not in (None, "")},
+            }
+            result[match] = merged
+            result[server_id] = merged
+    return result
 
 
 def public_maps():
-    return [{"id": key, "name": value["name"]} for key, value in maps().items()]
+    groups = []
+    for server_id, value in maps().items():
+        group = next(
+            (item for item in groups if _same_map(item["server"], value)),
+            None,
+        )
+        if group is None:
+            groups.append({
+                "id": server_id,
+                "name": value["name"],
+                "aliases": [server_id],
+                "server": value,
+            })
+        elif server_id not in group["aliases"]:
+            group["aliases"].append(server_id)
+    return [
+        {"id": group["id"], "name": group["name"], "aliases": group["aliases"]}
+        for group in groups
+    ]
 
 
 def _map(server_id):
@@ -129,7 +177,19 @@ def rules_for(server_id):
 
 
 def save_report(snapshot, adjustment):
-    server = _map(snapshot["server_id"])
+    configured = maps()
+    server_id = snapshot.get("server_id")
+    if isinstance(server_id, str) and server_id in configured:
+        server = configured[server_id]
+    else:
+        name = " ".join(str(snapshot.get("server_name") or "").split()).casefold()
+        matches = [
+            item for item in configured.values()
+            if name and " ".join(str(item.get("name") or "").split()).casefold() == name
+        ]
+        if not matches or not all(_same_map(matches[0], item) for item in matches[1:]):
+            raise ValueError("Mapa do relatório não está habilitado no ItemManager")
+        server = matches[0]
     item_class = snapshot["class_path"]
     if len(item_class) > 1000 or not _CLASS.fullmatch(item_class):
         raise ValueError("Classe de item inválida")

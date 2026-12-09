@@ -1,10 +1,9 @@
 {
-    "version": "1.12.51",
-    "date": "2026-12-08",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.51/ARKLAND-Multi-Setup-v1.12.51.exe",
+    "version": "1.12.52",
+    "date": "2026-12-09",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.52/ARKLAND-Multi-Setup-v1.12.52.exe",
     "changelog": [
-        "Plugin manager: adiciona instalação e atualização do Moderation, preservando config.json existente e exigindo que o servidor selecionado esteja parado.",
-        "Moderation no WebStore: adiciona as páginas e APIs de notificações de tribos e relatórios ItemManager; a lista de mapas combina os servidores cadastrados e os configurados explicitamente.",
-        "Instalador: inclui a DLL, PluginInfo e configuração padrão do Moderation; versões do plugin sincronizadas com o gerenciador."
+        "ItemManager: corrige a raiz de instalação dos mapas, associa IDs antigos de relatórios ao servidor cadastrado sem criar opções duplicadas e mostra regras salvas por mapa.",
+        "Gerenciador TEK: permite reconciliar processos externos em estado CRASHED sem anexar novamente o mesmo processo ou um PID sem idade verificada."
     ]
 }
