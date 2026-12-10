@@ -51,6 +51,8 @@ _DEV_ENGRAMLEVEL_BIN_DIR = _PROJECT_ROOT / "plugin" / "EngramLevel" / "bin"
 _DEFAULT_ENGRAMLEVEL_CONFIG = _PROJECT_ROOT / "plugin" / "EngramLevel" / "configs" / "config.json"
 _DEV_FARM_BIN_DIR = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "bin"
 _DEFAULT_FARM_CONFIG = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "configs" / "config.json"
+_DEV_MODERATION_BIN_DIR = _PROJECT_ROOT / "plugin" / "Moderation" / "bin"
+_DEFAULT_MODERATION_CONFIG = _PROJECT_ROOT / "plugin" / "Moderation" / "configs" / "config.json"
 DEFAULT_SHOP_PUBLIC_URL = "https://arkland.com.br"
 DEFAULT_SHOP_PORT = 27199
 DEFAULT_REMOTE_SHOP_HOST = "192.168.15.51"
@@ -64,6 +66,7 @@ _ARKPLAYER_DLLS = ("ArkPlayer.dll",)
 _ARKEVENTHUNT_DLLS = ("ArkEventHunt.dll",)
 _ENGRAMLEVEL_DLLS = ("EngramLevel.dll",)
 _FARM_DLLS = ("FazendaRecursos.dll", "libmysql.dll", "z.dll")
+_MODERATION_DLLS = ("Moderation.dll",)
 
 logger = logging.getLogger(__name__)
 
@@ -2831,6 +2834,95 @@ def install_fazendarecursos_all(
             ok.append(f"{name}: {', '.join(installed[:4])}")
         if notes:
             errors.append(f"{name}: {'; '.join(notes)}")
+    return ok, errors
+
+
+def bundled_moderation_files() -> Dict[str, Path]:
+    """Localiza Moderation.dll no bundle PyInstaller ou bin/ do projeto."""
+    candidates: list[Path] = [_DEV_MODERATION_BIN_DIR]
+    if getattr(sys, "frozen", False):
+        candidates.insert(0, Path(sys._MEIPASS) / "plugins" / "moderation")  # type: ignore[attr-defined]
+        candidates.append(Path(sys.executable).resolve().parent / "plugins" / "moderation")
+
+    found: Dict[str, Path] = {}
+    for name in _MODERATION_DLLS:
+        for root in candidates:
+            path = root / name
+            if path.is_file():
+                found[name] = path
+                break
+    return found
+
+
+def install_moderation_to_server(
+    install_dir: str,
+    *,
+    overwrite_dlls: bool = True,
+) -> Tuple[List[str], List[str]]:
+    """Copia Moderation.dll, PluginInfo e config padrão sem sobrescrever config existente."""
+    ok: List[str] = []
+    notes: List[str] = []
+    if not install_dir or not install_dir.strip():
+        return ok, ["install_dir vazio"]
+
+    root = Path(install_dir)
+    if not root.is_dir():
+        return ok, [f"pasta não encontrada: {install_dir}"]
+
+    bundled = bundled_moderation_files()
+    if "Moderation.dll" not in bundled:
+        return ok, ["Moderation.dll não encontrado no bundle do app — recompila ou reinstala o ARKLAND Multi"]
+
+    dest = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "Moderation"
+    dest.mkdir(parents=True, exist_ok=True)
+
+    dll_src = bundled["Moderation.dll"]
+    dll_dest = dest / "Moderation.dll"
+    if dll_dest.is_file() and not overwrite_dlls:
+        ok.append("Moderation.dll (já existia)")
+    else:
+        shutil.copy2(dll_src, dll_dest)
+        ok.append("Moderation.dll → Plugins/Moderation/")
+
+    info_ok, info_notes = _copy_bundled_plugin_info("Moderation", dest, overwrite=overwrite_dlls)
+    ok.extend(info_ok)
+    notes.extend(info_notes)
+
+    cfg_dest = dest / "config.json"
+    if not cfg_dest.is_file():
+        if _DEFAULT_MODERATION_CONFIG.is_file():
+            shutil.copy2(_DEFAULT_MODERATION_CONFIG, cfg_dest)
+            ok.append("config.json padrão criado")
+        else:
+            notes.append("config.json padrão do Moderation não encontrado no bundle")
+
+    return ok, notes
+
+
+def install_moderation_all(
+    cm: "ConfigManager",
+    asm_cm: Optional["AsmConfigManager"] = None,
+    *,
+    overwrite_dlls: bool = True,
+) -> Tuple[List[str], List[str]]:
+    """Instala ou atualiza Moderation em todos os servidores cadastrados."""
+    ok: List[str] = []
+    errors: List[str] = []
+    for _kind, srv in iter_shop_servers(cm, asm_cm):
+        name = getattr(srv, "name", "") or getattr(srv, "id", "")
+        if not getattr(srv, "install_dir", ""):
+            errors.append(f"{name}: sem install_dir")
+            continue
+        copied, notes = install_moderation_to_server(
+            srv.install_dir,
+            overwrite_dlls=overwrite_dlls,
+        )
+        if not copied and notes:
+            errors.append(f"{name}: {'; '.join(notes)}")
+            continue
+        detail = ", ".join(copied[:4])
+        warn = f" — {'; '.join(notes)}" if notes else ""
+        ok.append(f"{name}: {detail}{warn}")
     return ok, errors
 
 

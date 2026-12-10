@@ -1,6 +1,6 @@
 # Pendências - ARKLAND Multi
 
-**Atualizado:** 20/11/2026
+**Atualizado:** 04/12/2026
 **Fonte única de acompanhamento:** este arquivo.
 **Estado de publicação conhecido:** verificado no site público em 20/11/2026: rodapé exibe WebStore v1.12.12. Isso confirma a WebStore, não a versão instalada do gerenciador desktop nem dos plugins ARK.
 
@@ -25,6 +25,7 @@
 
 ## Aguardando discussao
 
+- [ ] **Lumo — atendimento por diálogo e triagem guiada (ideia registrada em 04/12/2026; trabalhar depois).** Evoluir as respostas por gatilhos do [Lumo 2.0](docs/LUMO_2.0.md) para conversas que peçam ao jogador descrever o problema, identifiquem assunto/palavras-chave, confirmem ambiguidades e façam uma pergunta por vez, preservando o contexto sem repetir informações já fornecidas. Assuntos iniciais sugeridos: resgates não entregues, limites de estruturas/licenças, vinculação de conta e problemas no jogo. Orientar com informações oficiais; consultar dados reais apenas quando houver integração e identidade confirmada; quando não resolver, encaminhar ao atendimento humano com resumo do que já foi coletado. Prever acionamento explícito (por exemplo, “Lumo, preciso de ajuda”), encerramento/cancelamento, reconhecimento de incerteza e tratamento privado de dados de conta/pedidos. **A definir:** canal inicial (jogo, Discord ou site), escopo, fluxos e critérios de encaminhamento. Registro de proposta, sem iniciar implementação nem alterar o bot/configurações nesta etapa.
 
 ## Concluídas / confirmadas
 ### Verificadas no site publicado em 20/11/2026 (inspeção somente leitura)

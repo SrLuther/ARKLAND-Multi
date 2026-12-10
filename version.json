@@ -1,12 +1,14 @@
 {
-    "version": "1.12.26",
-    "date": "2026-11-25",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.26/ARKLAND-Multi-Setup-v1.12.26.exe",
+    "version": "1.12.53",
+    "date": "2026-12-10",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.53/ARKLAND-Multi-Setup-v1.12.53.exe",
     "changelog": [
-        "Central de Status dos Sistemas: adiciona página pública de maturidade, disponibilidade e estado operacional, com pesquisa, categorias, limitações, problemas conhecidos e incidentes/manutenções. As entradas começam como não avaliadas/não monitoradas; não são apresentadas como confirmações. A administração pode revisar e auditar registros; estados dos mapas aproveitam a telemetria já recebida do gerenciador. Lumo consulta a mesma central e apresenta o painel e incidentes ativos.",
-        "Build de release: recompila somente DLLs de plugins oficiais cujos fontes mudaram; a compilação manual continua mantendo o comportamento completo. Isso reduz o tempo de release sem empacotar alterações de binários geradas localmente de plugins inalterados.",
-        "Lumo 2.0: adiciona assistente interativo do Discord com Gateway, restrição a um servidor e um canal, respostas em português para status, Bet Land, licenças e votações, além de saudações variadas.",
-        "Lumo 2.0: acrescenta anúncios automáticos independentes para sorteios e votações abertas, com intervalo aleatório de 3 a 4 horas, agenda persistida, limites contra repetição e dados obtidos dos serviços internos.",
-        "Lumo 2.0: inclui configuração administrativa, prévia sem publicação, gestão de respostas de saudação, telemetria e auditoria sem registrar conteúdo privado; token do bot protegido no armazenamento e Gateway desativado por padrão."
+        "Documentação: registra a retomada do StructureLimits em 03/12, o checkout atual 0.9.16-dev e a consulta aos cinco mapas; diferencia a cópia antiga do código principal e explicita certificação, homologação e licença persistente ainda pendentes.",
+        "Atendimento: espelha horizontalmente somente o robô do botão de ajuda para olhar à esquerda, mantendo a placa legível e compensando o movimento horizontal das pupilas para acompanhar o cursor. Recupera neste checkout o componente do robô já presente na versão publicada.",
+        "Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.",
+        "StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.",
+        "StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.",
+        "Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.",
+        "Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado."
     ]
 }

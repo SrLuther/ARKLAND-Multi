@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_NAME = "arkland-webstore-static-v5";
+const CACHE_NAME = "arkland-webstore-static-v6";
 const CATALOG_CACHE = "arkland-webstore-catalog-v1";
 const PRECACHE_URLS = [
   "/manifest.webmanifest",

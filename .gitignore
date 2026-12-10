@@ -82,3 +82,5 @@ plugin/CustomDinoDeliver/bin/config.json
 
 # Pontos/grupos legacy de jogadores (dados sensíveis)
 plugin/CustomShop/configs/jogadores_pontos_grupos.csv
+# Referências locais de mods e saves — nunca versionar.
+/.outros/

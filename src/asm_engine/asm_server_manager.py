@@ -15,6 +15,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
+from .asm_server_config import (
+    AsmServerConfig,
+    ASM_STATUS_STOPPED,
+    ASM_STATUS_STARTING,
+    ASM_STATUS_RUNNING,
+    ASM_STATUS_STOPPING,
+    ASM_STATUS_CRASHED,
+)
+from ..mod_manager import ModManager
+from .asm_ini_manager import write_ini, build_launch_args, mirror_ini_to_user_config_folder
+from .asm_mod_utils import collect_mod_ids_for_install
+
 # ── psutil (opcional) ─────────────────────────────────────────────────────────
 try:
     import psutil as _psutil  # type: ignore[reportMissingImports]
@@ -721,19 +733,6 @@ def _has_recent_crash_evidence(
     return False
 
 
-from .asm_server_config import (
-    AsmServerConfig,
-    ASM_STATUS_STOPPED,
-    ASM_STATUS_STARTING,
-    ASM_STATUS_RUNNING,
-    ASM_STATUS_STOPPING,
-    ASM_STATUS_CRASHED,
-)
-from ..mod_manager import ModManager
-from .asm_ini_manager import write_ini, build_launch_args, mirror_ini_to_user_config_folder
-from .asm_mod_utils import collect_mod_ids_for_install
-
-
 def _escape_runserver_cmd_line(cmd: str) -> str:
     """Duplica % para RunServer.cmd — cmd.exe expande %VAR% e corrompe URL-encoding."""
     return cmd.replace("%", "%%")
@@ -1028,7 +1027,12 @@ class AsmServerManager:
                 pass
             return False
         inst = self._instances.get(cfg.id)
-        if not inst or inst.status != ASM_STATUS_STOPPED:
+        if not inst or inst.status not in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED):
+            return False
+        # Never reattach the same failed process or one with unverified age.
+        if inst.status == ASM_STATUS_CRASHED and (
+            inst._proc is not None or not create_time or create_time <= (inst.process_started_at or 0)
+        ):
             return False
         try:
             raw = _psutil.Process(pid)
@@ -1196,7 +1200,7 @@ class AsmServerManager:
 
         for cfg in servers:
             inst = self._instances.get(cfg.id)
-            if not inst or inst.status != ASM_STATUS_STOPPED:
+            if not inst or inst.status not in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED):
                 continue
             cfg_ports = set(_cfg_identity_ports(cfg))
             install_norm = _normalize_install_dir(cfg.install_dir)
@@ -1283,9 +1287,6 @@ class AsmServerManager:
         """Tenta reconectar um único servidor já em execução. Retorna True se reconectou."""
         return self.scan_running_servers([cfg]) > 0
 
-
-    # ── Start ────────────────────────────────────────────────────────────────
-
     def start(self, cfg: AsmServerConfig,
               on_done: Optional[Callable[[bool, str], None]] = None) -> None:
         """Inicia o servidor em thread separada.
@@ -1352,7 +1353,7 @@ class AsmServerManager:
         except Exception:
             pass
         # #endregion
-        if inst.status == ASM_STATUS_STOPPED and self.try_reconnect_server(cfg):
+        if inst.status in (ASM_STATUS_STOPPED, ASM_STATUS_CRASHED) and self.try_reconnect_server(cfg):
             # #region agent log
             try:
                 from .._agent_debug_log import agent_dbg
@@ -1442,7 +1443,7 @@ class AsmServerManager:
                     encoding="utf-8",
                 )
                 _run_server_cmd_path = _rsc
-            except Exception as _rsc_err:
+            except Exception:
                 pass  # prossegue para Popen fallback
 
             proc: Any = None

@@ -4,19 +4,201 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.26"
-BUILD_DATE: str = "2026-11-25"
+APP_VERSION: str = "1.12.53"
+BUILD_DATE: str = "2026-12-10"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
     {
+        "version": "1.12.52",
+        "date": "2026-12-09",
+        "changes": [
+            "Moderation: corrige a descoberta da raiz do servidor para carregar as regras persistentes do mapa e elimina opções duplicadas de relatórios antigos no seletor.",
+            "ARKLAND Multi: integra o plugin Moderation opcional ao instalador e à aba de plugins; a build recompila a DLL antes de empacotar e preserva a configuração existente ao instalar.",
+            "Web Store: inclui as rotas, páginas administrativas e migrações do Moderation, mantendo os recursos de homologação desativados por padrão.",
+            "Gerenciador: melhora a reconciliação de processos de servidor em estado de falha antes de iniciar uma nova instância.",
+        ],
+    },
+    {
+        "version": "1.12.51",
+        "date": "2026-12-08",
+        "changes": [
+            "Gerenciador: adiciona Moderation aos plugins oficiais, com instalação/atualização embutida por servidor e atualização em todos os mapas.",
+            "ItemManager: considera o cadastro completo de servidores além dos mapas habilitados no piloto e mostra servidores com relatórios no seletor.",
+            "Moderation: corrige a integração do catálogo de mapas na aba administrativa sem alterar arquivos ou reiniciar servidores.",
+        ],
+    },
+    {
+        "version": "1.12.53",
+        "date": "2026-12-10",
+        "changes": [
+            "Documentação: registra a retomada do StructureLimits em 03/12, o checkout atual 0.9.16-dev e a consulta aos cinco mapas; diferencia a cópia antiga do código principal e explicita certificação, homologação e licença persistente ainda pendentes.",
+            "Atendimento: espelha horizontalmente somente o robô do botão de ajuda para olhar à esquerda, mantendo a placa legível e compensando o movimento horizontal das pupilas para acompanhar o cursor. Recupera neste checkout o componente do robô já presente na versão publicada.",
+            "Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.",
+            "StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.",
+            "StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.",
+            "Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.",
+            "Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado.",
+        ],
+    },
+    {
+        "version": "1.12.44",
+        "date": "2026-11-29",
+        "changes": [
+            "StructureLimits 0.9.11-dev: mantém o cálculo automático de LEE pelo percentual global (25% por padrão) e permite uma quantidade extra personalizada por estrutura no painel. Campo vazio usa automático, zero desativa o extra e LEG 5 com LEE 5 oferece 100% adicional com licença. Validação, arquivo nativo, recarga, fiscalização e mensagens usam a mesma regra. O LPE e os demais blueprints preservam suas configurações; estruturas existentes não são removidas ao reduzir o extra.",
+            "Recarga dos limites: normaliza os blueprints da mesma forma na carga inicial e na recarga, preservando contagens e licenças ao alterar o LEE. O instalador inclui a DLL e a Web Store compatíveis; aplicar a DLL nos mapas continua sendo uma operação separada. O componente permanece experimental e o LEE personalizado ainda depende de homologação em jogo.",
+        ],
+    },
+    {
+        "version": "1.12.43",
+        "date": "2026-11-28",
+        "changes": [
+            "Configurações globais: corrige falha ao mostrar a confirmação de salvamento no modo TEK. Release: evita interrupção por avisos de fim de linha do Git na seleção dos plugins a compilar.",
+            "Plugins: adiciona botões de instalação de Chat Arkland e StructureLimits com seleção do servidor, indicação de versões e integração à aba Plugins. Confere o processo real antes da substituição, faz backup fora de ArkApi/Plugins e preserva configurações e chaves. Atualizar os plugins de um servidor inclui esses dois quando já instalados; instalações novas exigem escolha explícita e começam em observação/desativadas.",
+            "Status: reconcilia periodicamente processos TEK iniciados externamente antes de publicar site e Discord. Corrige mapas em execução que continuavam identificados como parados; mapas desativados não geram avisos repetidos nas varreduras periódicas.",
+            "Inicialização: oferece Iniciar com console oculto nos modos TEK e primitivo, mantendo as opções existentes. Servidores marcados para iniciar junto com o aplicativo sempre usam console oculto, preservando acompanhamento do processo, RCON, parâmetros e ambiente limpo.",
+            "Chat Arkland 0.1.3: adiciona /licencas no HUD com grupos ativos verificados, Permanentes ou prazo em dias, horas e minutos. A listagem tem fonte 30% maior e duração de 15 segundos. O serviço central fornece a listagem separadamente das licenças usadas nas tags; direitos e vencimentos não são alterados.",
+            "Chat: corrige o uso ocasional do apelido Steam quando o personagem ainda não está disponível. Prefere o nome persistente do personagem, o nome do pawn e um cache vinculado ao PlayerDataID; não reutiliza o nome de outro personagem.",
+            "StructureLimits 0.9.10-dev experimental: painel com configuração de LPG, LEG, percentual extra e nomes legíveis; busca por SteamID resolve a tribo do mesmo servidor e suas estruturas sem atribuir autoria individual indevidamente. StructureLimits.Reload aplica a configuração com jogadores conectados, preservando contagens e licenças, sem trocar a DLL.",
+            "StructureLimits: fiscalização contínua por classe após auditoria do inventário e comprovação de retenção; mensagens de preparação não repetem por rearme e recusas têm intervalo de dois segundos por jogador/estrutura. Licença temporária administrativa permite testar o extra real sem aumentar o primário; /limites mostra LEG + LEE e o prazo. No 05 foram confirmadas retenção e duas colocações extras (5 + 2); veto do oitavo, expiração, LPE e demais classes seguem em homologação. Fiscalização geral e compra de licença comercial não são ativadas pelo instalador.",
+            "Documentação: inclui guia de manutenção dos plugins com mapa ligado, janela sem jogadores, backup, comandos RCON, validação e recuperação. Diferencia recarga de configuração de substituição de DLL e informa o impacto de encerrar os serviços centrais do gerenciador.",
+            "Empacotamento: inclui as DLLs e os modelos sem credenciais do Chat Arkland e StructureLimits, o parser de perfis/tribos com licença e os controles web correspondentes. Sincroniza versões independentes dos oito plugins e amplia as verificações do release para evitar componentes antigos no instalador.",
+        ],
+    },
+    {
+        "version": "1.12.42",
+        "date": "2026-11-27",
+        "changes": [
+            "Lumo — canal principal do Discord: intervalo global mínimo de 6 horas entre anúncios automáticos de BetLand e votações, permitindo até quatro por dia no total. Consulta a última mensagem pelo histórico antes de enviar; enquanto for do Lumo ou de outro bot, aguarda uma pessoa conversar. Histórico indisponível adia o envio. Preserva pendências e horários após reinício, escolhe o assunto vencido há mais tempo e envia um único aviso por ciclo, sem disparar acúmulos. Painel informa a regra e o motivo da espera. Respostas diretas e programação do Chat do Jogo permanecem independentes.",
+            "Lumo: amplia a rotação do canal principal com anúncios de Status dos sistemas, Catálogo, Tutoriais, Guia de conteúdo, SeasonLand, Sugestões e Equipes, com links diretos e textos consultáveis no painel. Compartilham as seis horas com BetLand e votações; estes dois mantêm os dados atuais e dependem de atividade aberta. Não aumenta a frequência total de avisos nem publica todos de uma vez.",
+            "Atendimento: substitui o gato pelo mascote robô neon fornecido, reduz o botão para aproximadamente 60% do tamanho anterior e adapta os olhos luminosos para acompanhar o cursor e piscar. Preserva a abertura da ajuda, teclado, toque e preferência de movimento reduzido.",
+        ],
+    },
+    {
+        "version": "1.12.41",
+        "date": "2026-11-27",
+        "changes": [
+            "StructureLimits 0.9.2-dev experimental: adiciona atribuição offline por índice extraído de cópias verificadas de tribos/perfis, com escopo da instância e hashes conferidos em segundo plano. Homologação no 05 vazio atribuiu as 231 estruturas a duas tribos (227 e 4), sem perder ou adicionar IDs e sem reiniciar mapas. Registra a origem da atribuição e invalida evidências se os arquivos mudarem; dados nativos têm prioridade. Inventário completo e fiscalização continuam desligados; cobertura, licenças e veto antes do consumo ainda estão em desenvolvimento.",
+            "Build: opção explícita de empacotamento incremental reutiliza caches do PyInstaller; o modo limpo continua sendo o padrão. Preserva os gates de versão, changelog, tamanho e seleção dos plugins modificados.",
+        ],
+    },
+    {
+        "version": "1.12.40",
+        "date": "2026-11-27",
+        "changes": [
+            "Lumo: verifica por RCON se há jogadores nos mapas ativos do Chat Arkland imediatamente antes dos avisos automáticos do Chat do Jogo. Sem presença confirmada, preserva o aviso pendente e repete a consulta após 60 segundos, inclusive depois de reiniciar o serviço. Não usa contagem em cache, não marca adiamento como envio e mantém o intervalo de 15–20 minutos entre avisos enviados. O painel mostra a última verificação; a regra também cobre os anúncios do canal de interação quando ele é o mesmo Chat do Jogo.",
+        ],
+    },
+    {
+        "version": "1.12.39",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland: acrescenta uma linha horizontal entre os cabeçalhos e os jogadores na tabela /online. O separador acompanha a largura da tabela usando as métricas nativas do HUD e preserva as colunas, permissões e tamanho do aviso.",
+        ],
+    },
+    {
+        "version": "1.12.38",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland: corrige o desalinhamento da tabela /online introduzido na 1.12.37. Usa os glifos e o kerning do asset real Roboto51/Sansation Bold do HUD, em vez da fonte TrueType da interface, e considera a centralização de cada linha ao distribuir os espaços. Adiciona regressão baseada na captura do administrador; mantém tamanho, permissões, IDs, paginação e compatibilidade com as DLLs já instaladas.",
+        ],
+    },
+    {
+        "version": "1.12.37",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland: organiza /online em colunas de nome, ID, tribo, mapa e tempo, com cabeçalhos, espaçamento proporcional às métricas da fonte do servidor e abreviação de nomes longos. Preserva IDs completos, paginação, permissões de localização e modelos personalizados. Atualização central compatível com a DLL atual, sem reiniciar os mapas; alinhamento visual final sujeito à fonte do cliente.",
+        ],
+    },
+    {
+        "version": "1.12.36",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland: corrige emojis básicos como :), :(, :D, ;) e :P. Normaliza as tags de imagem geradas pelo ARK para texto Unicode na ponte e reconstitui somente os oito ícones nativos verificados no jogo, sem exibir o código da imagem. Preserva cores, filtros e privacidade; mensagens para o Discord usam a representação portátil.",
+            "Chat Arkland 0.1.1: amplia o tratamento de emojis para mensagens privadas e fallback local. A correção central do global é compatível com a DLL 0.1.0; os demais caminhos usam a DLL atualizada. O build do plugin passa a preservar as migrações SQL quando gera apenas o contrato compilado.",
+            "StructureLimits 0.9.1-dev experimental: adiciona exclusão de bolsas de morte por marcadores nativos do SDK e coordenadas GPS sem o corte para uma casa decimal. Registra a homologação humana de cinco colocações e cinco remoções, retorno a 227 estruturas da tribo e estabilidade à distância. A fiscalização continua desligada; classificação e cobertura completas, licenças remotas e veto pré-consumo permanecem pendentes.",
+        ],
+    },
+    {
+        "version": "1.12.35",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland no Discord: consolida mensagens novas de jogadores e do próprio Lumo nos mesmos blocos monoespaçados usados pelo jogo, com horário e autoria identificada. Captura a primeira versão da mensagem e não reaplica edições posteriores; remove o original somente depois de confirmar a cópia completa.",
+            "Consolidação do canal: fila persistente no banco, deduplicação, cópia de anexos e divisão de textos longos sem truncamento. Falhas de envio com resultado desconhecido preservam o original sem repetição automática; falhas de remoção repetem apenas a remoção. O painel mostra permissões, filas e ocorrências. Mensagens anteriores à atualização não são reorganizadas.",
+            "Chat Arkland: homologação ampliada aos servidores 01–04, com carga da DLL e resposta RCON confirmadas, preservando o 05 ocupado e o 06 desativado. StructureLimits não foi instalado nos 01–04. A atualização da consolidação é central e mantém compatibilidade com a DLL 0.1.0, sem exigir reinício dos mapas.",
+        ],
+    },
+    {
+        "version": "1.12.34",
+        "date": "2026-11-26",
+        "changes": [
+            "Chat Arkland no Discord: apresenta mensagens do jogo em blocos monoespaçados agrupados, atualizando o bloco corrente e abrindo outro ao atingir o limite ou haver outra conversa no canal. Preserva horário, mapa, nome, ID, tribo e tag; neutraliza delimitadores de código e mantém menções desativadas.",
+            "Lumo: separa anúncios automáticos do Chat do Jogo por uma pausa aleatória persistente de 15 a 20 minutos. Envia somente um por ciclo, dá prioridade ao aviso pendente mais antigo e mantém as agendas próprias de BetLand, votações e assuntos gerais. Respostas interativas continuam independentes dessa pausa.",
+            "Integração Chat Arkland/Lumo: processa cada evento original autenticado em fila separada, sem reprocessar os ecos ou as edições do bloco do bot. Evita reenviar resultados ambíguos e mantém a privacidade das mensagens privadas.",
+        ],
+    },
+    {
+        "version": "1.12.33",
+        "date": "2026-11-26",
+        "changes": [
+            "Novo Chat Arkland experimental: plugin ASE independente com painel administrativo em português, configurações revisionadas, mapas dinâmicos, IDs públicos permanentes, mensagens privadas, consulta online, notificações, tags, cores e filtro por asteriscos. Implantação inicial restrita ao servidor 05 para homologação; não substitui automaticamente o chat dos demais mapas.",
+            "Chat Arkland: reutiliza o monitoramento de jogadores, licenças, permissões, vínculos Discord e o Gateway central do Lumo. Não distribui token Discord ou senha MySQL aos mapas e mantém proteção contra duplicidade, ciclos e exposição de mensagens privadas.",
+            "Banco do Chat Arkland: tabelas próprias em InnoDB/utf8mb4 e compatibilidade Unicode no monitoramento compartilhado; preservação do registro permanente de IDs e dos dados existentes. Inclui pacote independente, procedimentos de atualização/reversão e relatório de testes, mantendo explícita a homologação em jogo pendente.",
+        ],
+    },
+    {
+        "version": "1.12.32",
+        "date": "2026-11-25",
+        "changes": [
+            "Correção em Membros por mapa: reúne as identidades do monitoramento com os registros do TribeSync, incluindo jogadores offline e sem tribo. Associa o ID do plugin ao cadastro pela configuração real de cada instância, sem inferir vínculos pelo nome ou sufixo do ID. Preserva IDs históricos não vinculados em uma seção própria, elimina duplicações antes de paginar e faz o botão DADOS consultar as mesmas fontes e associações. Falhas de RCON deixam de manter marcações antigas de ONLINE.",
+        ],
+    },
+    {
+        "version": "1.12.31",
+        "date": "2026-11-25",
+        "changes": [
+            "Correção na Central de Status dos Sistemas: reconhece a sessão administrativa real do portal e libera o formulário de revisão e atualização dos sistemas, inclusive após o carregamento do login. Mantém os controles ocultos para visitantes e jogadores, e informa falhas de carregamento da administração com opção de tentar novamente pelo botão Atualizar. As alterações continuam protegidas pela API e registradas no histórico administrativo.",
+        ],
+    },
+    {
+        "version": "1.12.30",
+        "date": "2026-11-25",
+        "changes": [
+            "Correção no empacotamento da Web Store: inclui Pillow no executável para carregar o módulo PIL usado pelo armazenamento e validação de imagens da comunicação Lumo.",
+        ],
+    },
+    {
+        "version": "1.12.29",
+        "date": "2026-11-25",
+        "changes": [
+            "Membros por mapa: inclui também os registros offline retornados pelo TribeSync com IDs de servidor ainda não vinculados ao cadastro, carrega todos os membros em páginas e exibe o estado ONLINE/OFFLINE quando confirmado pelo RCON. Mostra SteamID, ID do personagem (PlayerDataID), ID/nome da tribo e último sync; quando o RCON não responde, informa que o estado não foi verificado.",
+        ],
+    },
+    {
+        "version": "1.12.28",
+        "date": "2026-11-25",
+        "changes": [
+            "Lumo Chat do Jogo: adiciona integração independente ao canal Discord da ponte ARK, respostas curtas em texto puro, gatilhos configuráveis e independentes, cooldowns antispam, simulação local, envio manual administrativo e anúncios gerais/BetLand/votações com agendamento persistente; SeasonLand é anunciada somente quando a fonte interna confirma temporada ativa. Os recursos ficam desligados até configuração.",
+            "Comunicação Lumo: aceita upload autenticado de PNG, JPEG, GIF e WebP com validação do conteúdo/dimensões e armazenamento persistente; embeds podem anexar miniatura e imagem complementar ao próprio Discord. Adiciona gestão de imagens, prévia protegida, retenção configurável e limpeza diária idempotente por inatividade, preservando imagens referenciadas.",
+            "Central de Status dos Sistemas: adiciona painel administrativo e API pública para catálogo, maturidade, disponibilidade, incidentes e histórico auditável, com integração ao estado operacional dos servidores e respostas do Lumo.",
+            "Central de Status: amplia o inventário inicial para 30 sistemas e funcionalidades com evidências nos módulos do projeto; mantém maturidade e operação como não avaliadas até validação administrativa, sem inventar disponibilidade.",
+            "StructureLimits: amplia a configuração de limites e os registros de posicionamento/remoção em modo de desenvolvimento, mantendo a fiscalização desativada até validação autoritativa no servidor.",
+            "Build de release: recompila somente plugins oficiais com fontes alterados, reduzindo o tempo de publicação sem mudar o build manual completo.",
+        ],
+    },
+    {
+        "version": "1.12.27",
+        "date": "2026-11-25",
+        "changes": [
+            "Configuração do ARK ASE: adiciona opção dedicada para iniciar com -newsaveformat, disponível nos perfis Geral e TEK, salva junto ao perfil e sem permitir conflito com -oldsaveformat. As descrições do catálogo agora estão em português.",
+        ],
+    },
+    {
         "version": "1.12.26",
         "date": "2026-11-25",
         "changes": [
-            "Central de Status dos Sistemas: adiciona página pública de maturidade, disponibilidade e estado operacional, com pesquisa, categorias, limitações, problemas conhecidos e incidentes/manutenções. As entradas começam como não avaliadas/não monitoradas; não são apresentadas como confirmações. A administração pode revisar e auditar registros; estados dos mapas aproveitam a telemetria já recebida do gerenciador. Lumo consulta a mesma central e apresenta o painel e incidentes ativos.",
-            "Build de release: recompila somente DLLs de plugins oficiais cujos fontes mudaram; a compilação manual continua mantendo o comportamento completo. Isso reduz o tempo de release sem empacotar alterações de binários geradas localmente de plugins inalterados.",
             "Lumo 2.0: adiciona assistente interativo do Discord com Gateway, restrição a um servidor e um canal, respostas em português para status, Bet Land, licenças e votações, além de saudações variadas.",
             "Lumo 2.0: acrescenta anúncios automáticos independentes para sorteios e votações abertas, com intervalo aleatório de 3 a 4 horas, agenda persistida, limites contra repetição e dados obtidos dos serviços internos.",
             "Lumo 2.0: inclui configuração administrativa, prévia sem publicação, gestão de respostas de saudação, telemetria e auditoria sem registrar conteúdo privado; token do bot protegido no armazenamento e Gateway desativado por padrão.",

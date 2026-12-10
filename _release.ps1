@@ -19,7 +19,7 @@
 
     Gates obrigatórios (falham o release se em falta):
       - Entrada CHANGELOG em src/version.py para a versão do app
-      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos):
+      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, Moderation):
         se o código C++ mudou desde o último bump, exige plugin_version.txt maior
         + secção no plugin/*/CHANGELOG.md (scripts/check_plugin_release_gate.py)
 
@@ -72,7 +72,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 # ── 0b) Gate de versão dos plugins (código alterado ⇒ bump + CHANGELOG) ───────
-Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos)..."
+Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos e Moderation)..."
 & $python (Join-Path $root "scripts\check_plugin_release_gate.py")
 if ($LASTEXITCODE -ne 0) {
     Write-Fail "Gate de plugins falhou. Bumpe plugin_version.txt + plugin/*/CHANGELOG.md e sincronize com scripts\sync_plugin_versions.py antes de continuar."
@@ -161,7 +161,7 @@ Write-Ok "src\version.py  →  BUILD_DATE = $date"
 # PluginInfo.json sincronizado a partir de plugin_version.txt (sem --from-app)
 & $python (Join-Path $root "scripts\sync_plugin_versions.py") --all
 if ($LASTEXITCODE -ne 0) { Write-Fail "scripts\sync_plugin_versions.py --all falhou" }
-Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel)"
+Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + Moderation)"
 
 # CHANGELOG.md gerado a partir de version.py
 & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
@@ -178,6 +178,7 @@ $pluginBuildPaths = [ordered]@{
     CustomDinoDeliver = "plugin/CustomDinoDeliver/src"
     ArkPlayer = "plugin/ArkPlayer/src"
     FazendaRecursos = "plugin/FazendaRecursos/src"
+    Moderation = "plugin/Moderation/src"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
@@ -245,6 +246,32 @@ $releaseNewFiles = @(
     "plugin/FazendaRecursos/src/plugin_version.h",
     "plugin/FazendaRecursos/bin/libmysql.dll",
     "plugin/FazendaRecursos/bin/z.dll",
+    "plugin/Moderation/CHANGELOG.md",
+    "plugin/Moderation/README.md",
+    "plugin/Moderation/build_cl.bat",
+    "plugin/Moderation/configs/config.json",
+    "plugin/Moderation/configs/PluginInfo.json",
+    "plugin/Moderation/plugin_version.txt",
+    "plugin/Moderation/src/Collection.cpp",
+    "plugin/Moderation/src/ItemAttributes.cpp",
+    "plugin/Moderation/src/ItemManager.cpp",
+    "plugin/Moderation/src/Main.cpp",
+    "plugin/Moderation/src/Moderation.h",
+    "plugin/Moderation/src/Transport.cpp",
+    "plugin/Moderation/src/plugin_version.h",
+    "plugin/Moderation/bin/Moderation.dll",
+    "plugin/Moderation/bin/PluginInfo.json",
+    "plugin/arkshop_web/MODERATION.md",
+    "plugin/arkshop_web/moderation_cooldown.py",
+    "plugin/arkshop_web/moderation_preview.py",
+    "plugin/arkshop_web/moderation_routes.py",
+    "plugin/arkshop_web/moderation_service.py",
+    "plugin/arkshop_web/static/moderation.css",
+    "plugin/arkshop_web/static/moderation.js",
+    "plugin/arkshop_web/tests/test_moderation.py",
+    "tests/test_moderation_deploy.py",
+    "docs/PROJETO_MODERATION_ITEM_MANAGER.md",
+    "docs/PROJETO_MODERATION_NOTIFICACOES_TRIBOS.md",
     "plugin/arkshop_web/migrations/fazenda_mysql.sql",
     "src/asm_engine/ini_document.py",
     "src/asm_engine/level_progression.py",

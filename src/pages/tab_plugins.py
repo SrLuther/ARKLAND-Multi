@@ -21,6 +21,7 @@ from ..shop_integration import (
     install_customshop_to_server,
     install_engramlevel_to_server,
     install_fazendarecursos_to_server,
+    install_moderation_to_server,
 )
 from ..ui_constants import (
     _CARD_BG,
@@ -39,7 +40,7 @@ _PLUGINS = _ARKAPI / "Plugins"
 
 # Plugins ARKLAND com versão sincronizada ao app (instalação embutida)
 _ARKLAND_PLUGINS = frozenset({
-    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos",
+    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos", "Moderation",
 })
 
 # ── Definição dos plugins oficiais ───────────────────────────────────────────
@@ -152,6 +153,18 @@ _OFFICIAL_PLUGINS = [
         "desc":       "Producao de recursos configurados e resgate pela Minha Area.",
         "url":        "",
         "detect":     lambda d: (d / _PLUGINS / "FazendaRecursos" / "FazendaRecursos.dll").is_file(),
+        "install_to": lambda d: d / _PLUGINS,
+    },
+    {
+        "name":       "Moderation",
+        "version":    expected_plugin_version("Moderation"),
+        "author":     "ARKLAND",
+        "tag":        "Plugin — moderação",
+        "tag_color":  "#7a3b54",
+        "desc":       "Notificações administrativas, relatório de itens e regras por mapa.\n"
+                      "Inclui o ItemManager da Web Store.",
+        "url":        "",
+        "detect":     lambda d: (d / _PLUGINS / "Moderation" / "Moderation.dll").is_file(),
         "install_to": lambda d: d / _PLUGINS,
     },
 ]
@@ -336,6 +349,10 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
                         copied, notes = install_fazendarecursos_to_server(
                             srv.install_dir, overwrite_dlls=True,
                             server_id=str(getattr(srv, "id", "default") or "default"),
+                        )
+                    elif name == "Moderation":
+                        copied, notes = install_moderation_to_server(
+                            srv.install_dir, overwrite_dlls=True,
                         )
                     else:
                         copied, notes = install_arkplayer_to_server(

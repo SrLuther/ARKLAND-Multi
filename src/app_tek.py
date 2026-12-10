@@ -9,7 +9,6 @@ import os
 import sys
 import tempfile
 import tkinter as tk
-import webbrowser
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -363,7 +362,10 @@ class ARKServerManagerApp(ctk.CTk):
         def _worker():
             players_changed = False
             try:
-                for srv in self.asm_config_manager.servers:
+                servers = list(self.asm_config_manager.servers)
+                if any(self.asm_server_manager.get_status(srv.id) == ASM_STATUS_CRASHED for srv in servers):
+                    self.asm_server_manager.scan_running_servers(servers)
+                for srv in servers:
                     rich_key = f"_asm_rich_status_{srv.id}"
                     inst = self.asm_server_manager.get_instance(srv.id)
                     status = inst.status if inst else ASM_STATUS_STOPPED
@@ -518,7 +520,6 @@ class ARKServerManagerApp(ctk.CTk):
 
     def _asm_a2s_watchdog_observe(self, srv, inst, info, hosts) -> None:
         """Monitora resposta A2S real e agenda uma única recuperação segura."""
-        import logging
         import threading
 
         states = getattr(self, "_asm_a2s_watchdog_states", None)
@@ -831,6 +832,8 @@ class ARKServerManagerApp(ctk.CTk):
 
     def _purge_mod_path_blacklist_all(self) -> None:
         """Remove pastas na mod_path_blacklist de todos os servidores (boot TEK)."""
+        import threading
+
         from .mod_manager import ModManager
 
         paths = list(self.config_manager.config.mod_path_blacklist or [])
@@ -1292,9 +1295,6 @@ class ARKServerManagerApp(ctk.CTk):
                 btn.configure(text_color=accent, font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"))
             else:
                 btn.configure(text_color=t_sec, font=ctk.CTkFont(family="Segoe UI", size=12))
-
-
-
     # ─────────────────────────────────────────────────────────────────────────
     # Navegação entre frames
     # ─────────────────────────────────────────────────────────────────────────
@@ -2327,6 +2327,7 @@ class ARKServerManagerApp(ctk.CTk):
     def _on_sync_log(self, msg: str, level: str = "info") -> None:
         ts = datetime.now().strftime("%H:%M:%S")
         line = f"[{ts}] {msg}\n"
+
         def _do():
             if self._sync_log_box:
                 self._sync_log_box.configure(state="normal")
@@ -2339,6 +2340,7 @@ class ARKServerManagerApp(ctk.CTk):
         from .ui_constants import _GREEN_DARK, _GREEN_HOVER
         _RED_DARK  = "#7a2d2d"
         _RED_HOVER = "#5c1f1f"
+
         def _do():
             if not self._sync_toggle_btn or not self._sync_status_lbl:
                 return

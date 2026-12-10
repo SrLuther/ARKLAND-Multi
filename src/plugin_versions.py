@@ -18,6 +18,7 @@ OFFICIAL_PLUGINS: dict[str, dict[str, str]] = {
     "ArkEventHunt": {"folder": "ArkEventHunt", "dll": "ArkEventHunt.dll"},
     "EngramLevel": {"folder": "EngramLevel", "dll": "EngramLevel.dll"},
     "FazendaRecursos": {"folder": "FazendaRecursos", "dll": "FazendaRecursos.dll"},
+    "Moderation": {"folder": "Moderation", "dll": "Moderation.dll"},
 }
 
 # Slug da pasta PluginInfo no bundle PyInstaller (plugins/<slug>/PluginInfo.json)
@@ -28,6 +29,7 @@ _BUNDLE_INFO_SLUGS: dict[str, str] = {
     "ArkEventHunt": "arkeventhunt",
     "EngramLevel": "engramlevel",
     "FazendaRecursos": "fazenda",
+    "Moderation": "moderation",
 }
 
 PluginVersionStatus = Literal["missing", "match", "outdated", "newer", "unknown", "not_installed"]

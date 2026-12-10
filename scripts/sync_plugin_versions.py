@@ -24,6 +24,7 @@ PLUGIN_DIRS: dict[str, Path] = {
     "arkeventhunt": ROOT / "plugin" / "ArkEventHunt",
     "engramlevel": ROOT / "plugin" / "EngramLevel",
     "fazendarecursos": ROOT / "plugin" / "FazendaRecursos",
+    "moderation": ROOT / "plugin" / "Moderation",
 }
 ALL_PLUGINS = (
     ROOT / "plugin" / "CustomShop",
@@ -32,6 +33,7 @@ ALL_PLUGINS = (
     ROOT / "plugin" / "ArkEventHunt",
     ROOT / "plugin" / "EngramLevel",
     ROOT / "plugin" / "FazendaRecursos",
+    ROOT / "plugin" / "Moderation",
 )
 
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")

@@ -1,5 +1,14 @@
 # Projeto de Limites de Estruturas — ARKLAND
 
+## Retomada verificada em 03/12/2026
+
+Consulta autenticada e somente de leitura ao endpoint administrativo do site confirmou StructureLimits **0.9.16-dev nos cinco mapas**, com dados recentes, `complete_inventory=false`, certificado `uncertified` e `enforcement=false` em todos. A contratação comercial e o histórico continuam indisponíveis na interface. Esta consulta não ativou bloqueios nem alterou configurações.
+
+O desenvolvimento mais recente está no checkout dedicado [arkland-multi-structure-limits](../arkland-multi-structure-limits/plugin/StructureLimits/), na branch `feature/structure-limits-progress`. O código do plugin nesta pasta principal ainda está em 0.7-dev: não recompilar/distribuir essa cópia como se fosse a versão atual. Os registros abaixo são históricos e devem ser lidos com essa diferença de checkout.
+
+A documentação do checkout dedicado registra ensaios aprovados de retenção de itens e cotas em escopos específicos, incluindo AutoCrafter e pilotos LPG/LPE/LEE; isso não certifica os inventários das execuções atuais. A continuidade depende de nova auditoria vinculada à execução/revisão atual, comprovação de retenção por classe antes da fiscalização e conclusão da sincronização persistente de licenças. Nenhuma cobrança deve ser disponibilizada antes dessa integração. Homologação de outros jogadores/classes, fusão/transferência e recuperação após reinício permanece necessária.
+
+
 **Produto:** ARKLAND Brasil PvE — ARK: Survival Evolved (ASE) / ArkServerAPI  
 **Estado:** desenvolvimento local iniciado; núcleo de regras e testes implementados; integração com o jogo ainda não comprovada  
 **Requisitos consolidados:** 21/11/2026  

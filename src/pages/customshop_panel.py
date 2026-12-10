@@ -58,6 +58,8 @@ from ..shop_integration import (
     install_arkeventhunt_to_server,
     install_engramlevel_to_server,
     install_fazendarecursos_to_server,
+    install_moderation_to_server,
+    install_moderation_all,
     install_customshop_all,
     install_customdino_all,
     install_arkplayer_all,
@@ -2256,6 +2258,7 @@ def _build_webstore_tab(
             ("ArkEventHunt", lambda: install_arkeventhunt_to_server(srv.install_dir, overwrite_dlls=True)),
             ("EngramLevel", lambda: install_engramlevel_to_server(srv.install_dir, overwrite_dlls=True)),
             ("Fazenda", lambda: install_fazendarecursos_to_server(srv.install_dir, overwrite_dlls=True)),
+            ("Moderation", lambda: install_moderation_to_server(srv.install_dir, overwrite_dlls=True)),
         )
         installed, errors = [], []
         for plugin_name, installer in installers:
@@ -2347,6 +2350,9 @@ def _build_webstore_tab(
             _farm_status, farm_txt = describe_plugin_version(
                 srv.install_dir, "FazendaRecursos", short_label="Fazenda",
             )
+            _moderation_status, moderation_txt = describe_plugin_version(
+                srv.install_dir, "Moderation", short_label="Moderation",
+            )
             _ver_fg = "#55cc77" if (
                 _shop_status == "match"
                 and _dino_status in ("match", "not_installed")
@@ -2354,6 +2360,7 @@ def _build_webstore_tab(
                 and _hunt_status in ("match", "not_installed")
                 and _engram_status in ("match", "not_installed")
                 and _farm_status in ("match", "not_installed")
+                and _moderation_status in ("match", "not_installed")
             ) else (
                 "#ccaa55" if (
                     _shop_status in ("outdated", "missing")
@@ -2362,6 +2369,7 @@ def _build_webstore_tab(
                     or _hunt_status in ("outdated", "missing")
                     or _engram_status in ("outdated", "missing")
                     or _farm_status in ("outdated", "missing")
+                    or _moderation_status in ("outdated", "missing")
                 ) else "gray55"
             )
             tk.Label(
@@ -2369,6 +2377,7 @@ def _build_webstore_tab(
                 text=(
                     f"{shop_txt}  |  {dino_txt}  |  {player_txt}  |  "
                     f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}"
+                    f"  |  {moderation_txt}"
                 ),
                 bg="#1a1a30",
                 fg=_ver_fg,
@@ -2599,6 +2608,31 @@ def _build_webstore_tab(
         except AttributeError:
             messagebox.showinfo("Instalar Fazenda", msg)
 
+    def _install_moderation() -> None:
+        asm_cm = getattr(app, "asm_config_manager", None)
+        targets = iter_shop_servers(app.config_manager, asm_cm)
+        if not targets:
+            messagebox.showwarning("Instalar", "Nenhum servidor cadastrado no app.")
+            return
+        if not messagebox.askyesno(
+            "Instalar Moderation",
+            f"Copiar Moderation.dll para {len(targets)} servidor(es)?\n\n"
+            "Plugin de notificações administrativas e relatório de itens.\n"
+            "config.json existente não será sobrescrito.",
+        ):
+            return
+        ok, errs = install_moderation_all(
+            app.config_manager, asm_cm, overwrite_dlls=True,
+        )
+        _rebuild_server_rows()
+        msg = f"Moderation instalada/atualizada em {len(ok)} servidor(es)."
+        if errs:
+            msg += "\n" + "\n".join(errs[:5])
+        try:
+            app._show_toast(msg[:120], "success" if ok else "warning")  # type: ignore[attr-defined]
+        except AttributeError:
+            messagebox.showinfo("Instalar Moderation", msg)
+
     def _reload_customshop_all_servers() -> None:
         if not _validate_shared_shop_requirements():
             return
@@ -2723,6 +2757,9 @@ def _build_webstore_tab(
     ctk.CTkButton(act_row, text="🌾  Instalar Fazenda",
                   height=34, fg_color="#285a36", hover_color="#347548",
                   command=_install_fazenda).pack(side="left", padx=(0, 10))
+    ctk.CTkButton(act_row, text="🛡  Instalar Moderation",
+                  height=34, fg_color="#7a3b54", hover_color="#934961",
+                  command=_install_moderation).pack(side="left", padx=(0, 10))
     ctk.CTkButton(act_row, text="📢  Propagar mestre → mapas + loja",
                   height=34, fg_color="#b45309", hover_color="#c2410c",
                   command=_apply_plugins).pack(side="left", padx=(0, 10))

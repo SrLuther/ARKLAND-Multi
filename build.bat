@@ -193,6 +193,29 @@ if exist "%~dp0plugin\FazendaRecursos\build_cl.bat" (
 :skip_fazendarecursos_build
 echo.
 
+echo [1f/4] Building Moderation.dll...
+if defined BUILD_PLUGIN_LIST (
+    echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",Moderation," >nul
+    if errorlevel 1 goto :skip_moderation_build
+)
+if exist "%~dp0plugin\Moderation\build_cl.bat" (
+    pushd "%~dp0plugin\Moderation"
+    call build_cl.bat
+    set MOD_BUILD=!errorlevel!
+    popd
+    if !MOD_BUILD! neq 0 (
+        echo [ERRO] Moderation build failed; refusing to package an old DLL.
+        exit /b 1
+    ) else (
+        echo       Moderation.dll updated in plugin\Moderation\bin\
+    )
+) else (
+    echo [ERRO] plugin\Moderation\build_cl.bat not found.
+    exit /b 1
+)
+:skip_moderation_build
+echo.
+
 :after_plugin_builds
 
 :: -- Gera o execut?vel --------------------------------------------------------
