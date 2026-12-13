@@ -2971,6 +2971,21 @@ def bundled_chatarkland_files() -> Dict[str, Path]:
     return found
 
 
+def _default_chatarkland_config_template() -> Path:
+    """Resolve ChatArkland's default config from the app bundle or source tree."""
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False):
+        candidates.extend((
+            Path(sys._MEIPASS) / "plugins" / "chatarkland" / "config.json",  # type: ignore[attr-defined]
+            Path(sys.executable).resolve().parent / "plugins" / "chatarkland" / "config.json",
+        ))
+    candidates.extend((
+        _DEFAULT_CHATARKLAND_CONFIG,
+        _DEV_CHATARKLAND_BIN_DIR / "config.json",
+    ))
+    return next((path for path in candidates if path.is_file()), _DEFAULT_CHATARKLAND_CONFIG)
+
+
 def install_chatarkland_to_server(
     install_dir: str,
     *,
@@ -2999,9 +3014,13 @@ def install_chatarkland_to_server(
     ok.extend(info_ok)
     notes.extend(info_notes)
     cfg = dest / "config.json"
-    if not cfg.is_file() and _DEFAULT_CHATARKLAND_CONFIG.is_file():
-        shutil.copy2(_DEFAULT_CHATARKLAND_CONFIG, cfg)
-        ok.append("config.json padrão criado")
+    if not cfg.is_file():
+        config_template = _default_chatarkland_config_template()
+        if config_template.is_file():
+            shutil.copy2(config_template, cfg)
+            ok.append("config.json padrão criado")
+        else:
+            notes.append("config.json padrão não encontrado no bundle")
     return ok, notes
 
 
@@ -4040,6 +4059,37 @@ def install_customdino_all(
             detail += f" (+{len(copied) - 4})"
         warn = f" — {'; '.join(notes)}" if notes else ""
         ok.append(f"{name}: {detail}{warn}")
+
+    return ok, errors
+
+
+def install_chatarkland_all(
+    cm: "ConfigManager",
+    asm_cm: Optional["AsmConfigManager"] = None,
+    *,
+    overwrite_dlls: bool = True,
+) -> Tuple[List[str], List[str]]:
+    """Instala ChatArkland nos servidores cadastrados, preservando configs locais."""
+    ok: List[str] = []
+    errors: List[str] = []
+
+    for _kind, srv in iter_shop_servers(cm, asm_cm):
+        name = getattr(srv, "name", "") or getattr(srv, "id", "")
+        install_dir = getattr(srv, "install_dir", "")
+        if not install_dir:
+            errors.append(f"{name}: sem install_dir")
+            continue
+        copied, notes = install_chatarkland_to_server(
+            install_dir, overwrite_dlls=overwrite_dlls,
+        )
+        if not copied and notes:
+            errors.append(f"{name}: {'; '.join(notes)}")
+            continue
+        detail = ", ".join(copied[:4])
+        if len(copied) > 4:
+            detail += f" (+{len(copied) - 4})"
+        warning = f" — {'; '.join(notes)}" if notes else ""
+        ok.append(f"{name}: {detail}{warning}")
 
     return ok, errors
 

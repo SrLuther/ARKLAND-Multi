@@ -1,9 +1,17 @@
 # Changelog
 
-<!-- Gerado: 2026-12-12 20:59:27 -->
-<!-- Total de versões: 609 | Primeira: 1.12.54 -->
+<!-- Gerado: 2026-12-13 10:15:29 -->
+<!-- Total de versões: 610 | Primeira: 1.12.55 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.55] - 2026-12-13
+
+### Other
+
+- Gerenciador: adiciona a instalação em lote do ChatArkland à aba Loja, mostra sua versão por servidor e preserva config.json personalizada.
+- Gerenciador: reorganiza as ações de plugins em grade de botões uniformes com três linhas e corrige a cópia do config.json padrão a partir do bundle congelado.
+- Limitação conhecida: a opção ShowTimestamp está no config.json, mas o formatador do chat ainda não a aplica; a hora permanece conforme o template da mensagem.
 
 ## [1.12.54] - 2026-12-12
 
@@ -11,9 +19,10 @@
 
 - Gerenciador: inclui a configuracao padrao do CustomDinoDeliver no bundle congelado e resolve o arquivo em instalacoes novas, preservando configuracoes personalizadas.
 - Configuracoes globais: corrige o uso de messagebox ao salvar preferencias de inicializacao e isola o teste de migracao da migracao independente de backup.
-- Chat Arkland: corrige a implementação JavaScript da página dedicada e mantém o contrato site ↔ Gateway Discord ↔ plugin com mensagens simuladas e fallback seguro.
+- Chat Arkland: corrige a implementação JavaScript da página dedicada, integra provedores de catálogo/licenças com consultas somente leitura e resolve contas Discord verificadas para Steam ID sem escolher vínculos ambíguos; transporte continua sujeito à homologação online.
 - Gerenciador: inclui ChatArkland no catálogo oficial, build, bundle PyInstaller, instalação, atualização, preservação de config.json e verificação de versão/manifesto.
 - Plugins oficiais: corrige as lacunas de build e atualização de ArkEventHunt, EngramLevel e Moderation no fluxo consolidado de distribuição.
+- Gerenciador: corrige a criação de pastas locais de cluster em unidades Windows e restaura contagem A2S, rótulos e cache isolado no painel Discord.
 - Validação: adiciona a compilação e os testes offline do Chat Arkland; testes dentro do jogo e comunicação com servidores ARK online continuam pendentes durante a reinstalação dos mapas 01–04.
 
 ## [1.12.52] - 2026-12-09

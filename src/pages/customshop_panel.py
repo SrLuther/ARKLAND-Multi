@@ -60,6 +60,7 @@ from ..shop_integration import (
     install_fazendarecursos_to_server,
     install_moderation_to_server,
     install_moderation_all,
+    install_chatarkland_all,
     install_customshop_all,
     install_customdino_all,
     install_arkplayer_all,
@@ -2353,6 +2354,9 @@ def _build_webstore_tab(
             _moderation_status, moderation_txt = describe_plugin_version(
                 srv.install_dir, "Moderation", short_label="Moderation",
             )
+            _chat_status, chat_txt = describe_plugin_version(
+                srv.install_dir, "ChatArkland", short_label="Chat",
+            )
             _ver_fg = "#55cc77" if (
                 _shop_status == "match"
                 and _dino_status in ("match", "not_installed")
@@ -2361,6 +2365,7 @@ def _build_webstore_tab(
                 and _engram_status in ("match", "not_installed")
                 and _farm_status in ("match", "not_installed")
                 and _moderation_status in ("match", "not_installed")
+                and _chat_status in ("match", "not_installed")
             ) else (
                 "#ccaa55" if (
                     _shop_status in ("outdated", "missing")
@@ -2370,6 +2375,7 @@ def _build_webstore_tab(
                     or _engram_status in ("outdated", "missing")
                     or _farm_status in ("outdated", "missing")
                     or _moderation_status in ("outdated", "missing")
+                    or _chat_status in ("outdated", "missing")
                 ) else "gray55"
             )
             tk.Label(
@@ -2377,7 +2383,7 @@ def _build_webstore_tab(
                 text=(
                     f"{shop_txt}  |  {dino_txt}  |  {player_txt}  |  "
                     f"{hunt_txt}  |  {engram_txt}  |  {farm_txt}"
-                    f"  |  {moderation_txt}"
+                    f"  |  {moderation_txt}  |  {chat_txt}"
                 ),
                 bg="#1a1a30",
                 fg=_ver_fg,
@@ -2633,6 +2639,31 @@ def _build_webstore_tab(
         except AttributeError:
             messagebox.showinfo("Instalar Moderation", msg)
 
+    def _install_chatarkland() -> None:
+        asm_cm = getattr(app, "asm_config_manager", None)
+        targets = iter_shop_servers(app.config_manager, asm_cm)
+        if not targets:
+            messagebox.showwarning("Instalar", "Nenhum servidor cadastrado no app.")
+            return
+        if not messagebox.askyesno(
+            "Instalar ChatArkland",
+            f"Copiar/atualizar ChatArkland.dll e PluginInfo.json em {len(targets)} servidor(es)?\n\n"
+            "config.json existente será preservado; se estiver ausente, será criado a partir do padrão.\n"
+            "A ativação requer o schema do banco previamente provisionado e validação no servidor.",
+        ):
+            return
+        ok, errs = install_chatarkland_all(
+            app.config_manager, asm_cm, overwrite_dlls=True,
+        )
+        _rebuild_server_rows()
+        msg = f"ChatArkland instalado/atualizado em {len(ok)} servidor(es)."
+        if errs:
+            msg += "\n" + "\n".join(errs[:5])
+        try:
+            app._show_toast(msg[:120], "success" if ok and not errs else "warning")  # type: ignore[attr-defined]
+        except AttributeError:
+            messagebox.showinfo("Instalar ChatArkland", msg)
+
     def _reload_customshop_all_servers() -> None:
         if not _validate_shared_shop_requirements():
             return
@@ -2739,43 +2770,51 @@ def _build_webstore_tab(
 
     act_row = tk.Frame(card_srv, bg=_INNER)
     act_row.pack(fill="x", padx=10, pady=(6, 10))
-    ctk.CTkButton(act_row, text="📦  Instalar CustomShop",
-                  height=34, fg_color="#1a4a6a", hover_color="#1a5a8a",
-                  command=_install_customshop).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="🦕  Instalar Dino Lab",
-                  height=34, fg_color="#1a4a3a", hover_color="#1a5a4a",
-                  command=_install_customdino).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="🎮  Instalar ArkPlayer",
-                  height=34, fg_color="#3a2d5a", hover_color="#4a3d6a",
-                  command=_install_arkplayer).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="🎯  Instalar ArkEventHunt",
-                  height=34, fg_color="#5a3a1a", hover_color="#6a4a2a",
-                  command=_install_arkeventhunt).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="📜  Instalar EngramLevel",
-                  height=34, fg_color="#1a3a4a", hover_color="#1a4a5a",
-                  command=_install_engramlevel).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="🌾  Instalar Fazenda",
-                  height=34, fg_color="#285a36", hover_color="#347548",
-                  command=_install_fazenda).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="🛡  Instalar Moderation",
-                  height=34, fg_color="#7a3b54", hover_color="#934961",
-                  command=_install_moderation).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="📢  Propagar mestre → mapas + loja",
-                  height=34, fg_color="#b45309", hover_color="#c2410c",
-                  command=_apply_plugins).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="♻  Propagar + Reload RCON",
-                  height=34, fg_color="#0e7490", hover_color="#155e75",
-                  command=_reload_customshop_all_servers).pack(side="left", padx=(0, 10))
-    ctk.CTkButton(act_row, text="👥  Provisionar grupos (RCON)",
-                  height=34, fg_color="#4a3728", hover_color="#5c4632",
-                  command=_provision_groups).pack(side="left", padx=(0, 10))
-    ctk.CTkCheckBox(act_row, text="Auto-propagar ao salvar mestre",
-                    variable=_auto_sync_var).pack(side="left")
-    tk.Label(act_row, text="Cross-chat integrado: desativado",
-             fg="gray50", font=ctk.CTkFont(size=10)).pack(side="left", padx=(12, 0))
-    ctk.CTkButton(act_row, text="↻  Atualizar lista",
-                  height=30, width=120, fg_color="#252540",
-                  command=_rebuild_server_rows).pack(side="left", padx=(10, 0))
+    for column in range(4):
+        act_row.grid_columnconfigure(column, weight=1, uniform="shop-actions")
+    action_buttons = (
+        ("📦  Instalar CustomShop", "#1a4a6a", "#1a5a8a", _install_customshop),
+        ("🦕  Instalar Dino Lab", "#1a4a3a", "#1a5a4a", _install_customdino),
+        ("🎮  Instalar ArkPlayer", "#3a2d5a", "#4a3d6a", _install_arkplayer),
+        ("🎯  Instalar ArkEventHunt", "#5a3a1a", "#6a4a2a", _install_arkeventhunt),
+        ("📜  Instalar EngramLevel", "#1a3a4a", "#1a4a5a", _install_engramlevel),
+        ("🌾  Instalar Fazenda", "#285a36", "#347548", _install_fazenda),
+        ("🛡  Instalar Moderation", "#7a3b54", "#934961", _install_moderation),
+        ("💬  Instalar ChatArkland", "#285078", "#356b9b", _install_chatarkland),
+        ("📢  Propagar mestre → mapas + loja", "#b45309", "#c2410c", _apply_plugins),
+        ("♻  Propagar + Reload RCON", "#0e7490", "#155e75", _reload_customshop_all_servers),
+        ("👥  Provisionar grupos (RCON)", "#4a3728", "#5c4632", _provision_groups),
+        ("↻  Atualizar lista", "#252540", "#34345a", _rebuild_server_rows),
+    )
+    for index, (label, color, hover, command) in enumerate(action_buttons):
+        ctk.CTkButton(
+            act_row,
+            text=label,
+            height=36,
+            fg_color=color,
+            hover_color=hover,
+            command=command,
+        ).grid(
+            row=index // 4,
+            column=index % 4,
+            sticky="ew",
+            padx=4,
+            pady=4,
+        )
+    options_row = tk.Frame(card_srv, bg=_INNER)
+    options_row.pack(fill="x", padx=14, pady=(0, 8))
+    ctk.CTkCheckBox(
+        options_row,
+        text="Auto-propagar ao salvar mestre",
+        variable=_auto_sync_var,
+    ).pack(side="left")
+    tk.Label(
+        options_row,
+        text="Cross-chat integrado: desativado",
+        fg="gray50",
+        bg=_INNER,
+        font=ctk.CTkFont(size=10),
+    ).pack(side="left", padx=(16, 0))
 
     # ── Admins SteamID ────────────────────────────────────────────────────
     card_admins = tk.Frame(servers_scr, bg=_INNER, highlightthickness=1, highlightbackground=_BDR)

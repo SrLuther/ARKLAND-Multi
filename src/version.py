@@ -4,13 +4,22 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.54"
-BUILD_DATE: str = "2026-12-12"
+APP_VERSION: str = "1.12.55"
+BUILD_DATE: str = "2026-12-13"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.55",
+        "date": "2026-12-13",
+        "changes": [
+            "Gerenciador: adiciona a instalação em lote do ChatArkland à aba Loja, mostra sua versão por servidor e preserva config.json personalizada.",
+            "Gerenciador: reorganiza as ações de plugins em grade de botões uniformes com três linhas e corrige a cópia do config.json padrão a partir do bundle congelado.",
+            "Limitação conhecida: a opção ShowTimestamp está no config.json, mas o formatador do chat ainda não a aplica; a hora permanece conforme o template da mensagem.",
+        ],
+    },
     {
         "version": "1.12.54",
         "date": "2026-12-12",
