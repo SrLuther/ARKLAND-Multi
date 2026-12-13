@@ -203,7 +203,7 @@ class TestSteamMasterListCache(unittest.TestCase):
             {"addr": "179.185.19.88:27021", "appid": 730},
         ]}}
         with patch("src.server_visibility.urllib.request.urlopen", return_value=self._response(payload)) as get, \
-             patch("src.server_visibility.time.monotonic", return_value=100.0):
+             patch("src.server_visibility.monotonic", return_value=100.0):
             self.assertTrue(check_steam_master_list("179.185.19.88", 7777, 27015))
             self.assertTrue(check_steam_master_list("179.185.19.88", 7781, 27017))
             self.assertTrue(check_steam_master_list("179.185.19.88", 7787, 27020))
@@ -220,7 +220,7 @@ class TestSteamMasterListCache(unittest.TestCase):
             "success": False, "message": "Please don't call this API more often than once per minute for a given IP.",
         }})
         with patch("src.server_visibility.urllib.request.urlopen", side_effect=[listed, limited]) as get, \
-             patch("src.server_visibility.time.monotonic", side_effect=[100.0, 161.0, 162.0]):
+             patch("src.server_visibility.monotonic", side_effect=[100.0, 161.0, 162.0]):
             self.assertTrue(check_steam_master_list("179.185.19.88", 7777, 27015))
             self.assertTrue(check_steam_master_list("179.185.19.88", 7777, 27015))
             # A later same-minute poll reuses the previous positive listing
@@ -232,6 +232,10 @@ class TestSteamMasterListCache(unittest.TestCase):
 
 class TestSteamStatusPollerMasterRetention(unittest.TestCase):
     def test_confirmed_master_result_survives_intermediate_ui_polls(self) -> None:
+        # Earlier master-list tests may cache a hostname result; keep this
+        # isolated from listing-name cache lookups as well as poll timing.
+        with server_visibility._steam_master_cache_lock:
+            server_visibility._steam_master_cache.clear()
         poller = server_visibility.SteamStatusPoller()
         cfg = SimpleNamespace(
             additional_args="",
@@ -252,7 +256,7 @@ class TestSteamStatusPollerMasterRetention(unittest.TestCase):
         with patch("src.server_visibility.probe_a2s_info", return_value={"players": 0, "max_players": 35}), \
              patch("src.server_visibility.probe_a2s_query", return_value=True), \
              patch("src.server_visibility.check_steam_master_list", return_value=True) as check_master, \
-             patch("src.server_visibility.time.monotonic", side_effect=[100.0, 105.0]):
+             patch("src.server_visibility.monotonic", side_effect=[100.0, 105.0]):
             poller._poll_one(reg)
             self.assertEqual(inst.steam_status, STEAM_AVAILABLE)
 

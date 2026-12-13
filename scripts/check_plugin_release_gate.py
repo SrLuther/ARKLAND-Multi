@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate de release: plugins com código alterado exigem bump + CHANGELOG.
 
-Para cada plugin oficial registrado, incluindo FazendaRecursos e Moderation:
+Para cada plugin oficial registrado, incluindo FazendaRecursos, Moderation e ChatArkland:
   1. plugin_version.txt, PluginInfo.json (VersionLabel) e plugin_version.h
      têm de estar alinhados.
   2. CHANGELOG.md tem de existir com secção ``## [X.Y.Z]`` da versão actual.
@@ -68,6 +68,12 @@ def _git_ok(*args: str) -> str | None:
 def last_version_bump_commit(plugin_dir: Path) -> str | None:
     rel = (plugin_dir / "plugin_version.txt").relative_to(ROOT).as_posix()
     return _git_ok("log", "-1", "--format=%H", "--", rel) or None
+
+
+def existed_at_head(path: Path) -> bool:
+    """Return whether a plugin version path exists in the current base commit."""
+    rel = path.relative_to(ROOT).as_posix()
+    return _run_git("cat-file", "-e", f"HEAD:{rel}").returncode == 0
 
 
 def version_at_commit(plugin_dir: Path, commit: str) -> str | None:
@@ -167,7 +173,8 @@ def check_plugin(plugin_dir: Path) -> list[str]:
     previous = version_at_commit(plugin_dir, bump_commit) if bump_commit else None
     changed = changed_watched_files(plugin_dir, bump_commit)
 
-    if changed:
+    is_new_plugin = not existed_at_head(plugin_dir / "plugin_version.txt")
+    if changed and not is_new_plugin:
         if previous is None or compare_versions(current, previous) <= 0:
             sample = ", ".join(changed[:5])
             more = f" (+{len(changed) - 5})" if len(changed) > 5 else ""
@@ -216,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "OK: gate de versão dos plugins "
-            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + Moderation)"
+            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + Moderation + ChatArkland)"
         )
     return 1 if errors else 0
 

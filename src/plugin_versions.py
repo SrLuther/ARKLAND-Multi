@@ -19,6 +19,7 @@ OFFICIAL_PLUGINS: dict[str, dict[str, str]] = {
     "EngramLevel": {"folder": "EngramLevel", "dll": "EngramLevel.dll"},
     "FazendaRecursos": {"folder": "FazendaRecursos", "dll": "FazendaRecursos.dll"},
     "Moderation": {"folder": "Moderation", "dll": "Moderation.dll"},
+    "ChatArkland": {"folder": "ChatArkland", "dll": "ChatArkland.dll"},
 }
 
 # Slug da pasta PluginInfo no bundle PyInstaller (plugins/<slug>/PluginInfo.json)
@@ -30,6 +31,7 @@ _BUNDLE_INFO_SLUGS: dict[str, str] = {
     "EngramLevel": "engramlevel",
     "FazendaRecursos": "fazenda",
     "Moderation": "moderation",
+    "ChatArkland": "chatarkland",
 }
 
 PluginVersionStatus = Literal["missing", "match", "outdated", "newer", "unknown", "not_installed"]

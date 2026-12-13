@@ -53,6 +53,8 @@ _DEV_FARM_BIN_DIR = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "bin"
 _DEFAULT_FARM_CONFIG = _PROJECT_ROOT / "plugin" / "FazendaRecursos" / "configs" / "config.json"
 _DEV_MODERATION_BIN_DIR = _PROJECT_ROOT / "plugin" / "Moderation" / "bin"
 _DEFAULT_MODERATION_CONFIG = _PROJECT_ROOT / "plugin" / "Moderation" / "configs" / "config.json"
+_DEV_CHATARKLAND_BIN_DIR = _PROJECT_ROOT / "plugin" / "ChatArkland" / "bin"
+_DEFAULT_CHATARKLAND_CONFIG = _PROJECT_ROOT / "plugin" / "ChatArkland" / "configs" / "config.json"
 DEFAULT_SHOP_PUBLIC_URL = "https://arkland.com.br"
 DEFAULT_SHOP_PORT = 27199
 DEFAULT_REMOTE_SHOP_HOST = "192.168.15.51"
@@ -67,6 +69,7 @@ _ARKEVENTHUNT_DLLS = ("ArkEventHunt.dll",)
 _ENGRAMLEVEL_DLLS = ("EngramLevel.dll",)
 _FARM_DLLS = ("FazendaRecursos.dll", "libmysql.dll", "z.dll")
 _MODERATION_DLLS = ("Moderation.dll",)
+_CHATARKLAND_DLLS = ("ChatArkland.dll",)
 
 logger = logging.getLogger(__name__)
 
@@ -2137,6 +2140,19 @@ def permissions_plugin_dir(install_dir: str) -> Path:
     )
 
 
+def chatarkland_plugin_dir(install_dir: str) -> Path:
+    """Retorna a pasta oficial do Chat Arkland no servidor ARK."""
+    return (
+        Path(install_dir)
+        / "ShooterGame"
+        / "Binaries"
+        / "Win64"
+        / "ArkApi"
+        / "Plugins"
+        / "ChatArkland"
+    )
+
+
 def default_permissions_config_path(install_dir: str) -> str:
     if not install_dir or not install_dir.strip():
         return ""
@@ -2244,6 +2260,19 @@ def bundled_customdino_files() -> Dict[str, Path]:
     return found
 
 
+def _default_customdino_config_template() -> Path:
+    """Resolve the safe default config from a frozen bundle or source tree."""
+    if getattr(sys, "frozen", False):
+        meipass = Path(sys._MEIPASS)  # type: ignore[attr-defined]
+        bundled = meipass / "plugins" / "customdino" / "config.json"
+        if bundled.is_file():
+            return bundled
+    for candidate in (_DEFAULT_DINO_CONFIG, _DEV_DINO_BIN_DIR / "config.json"):
+        if candidate.is_file():
+            return candidate
+    return _DEFAULT_DINO_CONFIG
+
+
 def is_customdino_installed(install_dir: str) -> bool:
     if not install_dir or not install_dir.strip():
         return False
@@ -2337,7 +2366,7 @@ def install_customdino_to_server(
 
     cfg_dest = dest / "config.json"
     if not cfg_dest.is_file():
-        template = _DEFAULT_DINO_CONFIG if _DEFAULT_DINO_CONFIG.is_file() else _DEV_DINO_BIN_DIR / "config.json"
+        template = _default_customdino_config_template()
         if template.is_file():
             shutil.copy2(template, cfg_dest)
             ok.append("config.json (padrão)")
@@ -2924,6 +2953,56 @@ def install_moderation_all(
         warn = f" — {'; '.join(notes)}" if notes else ""
         ok.append(f"{name}: {detail}{warn}")
     return ok, errors
+
+
+def bundled_chatarkland_files() -> Dict[str, Path]:
+    """Localiza os artefatos do Chat Arkland no bundle ou no checkout."""
+    candidates: list[Path] = [_DEV_CHATARKLAND_BIN_DIR]
+    if getattr(sys, "frozen", False):
+        candidates.insert(0, Path(sys._MEIPASS) / "plugins" / "chatarkland")  # type: ignore[attr-defined]
+        candidates.append(Path(sys.executable).resolve().parent / "plugins" / "chatarkland")
+    found: Dict[str, Path] = {}
+    for name in _CHATARKLAND_DLLS:
+        for root in candidates:
+            path = root / name
+            if path.is_file():
+                found[name] = path
+                break
+    return found
+
+
+def install_chatarkland_to_server(
+    install_dir: str,
+    *,
+    overwrite_dlls: bool = True,
+) -> Tuple[List[str], List[str]]:
+    """Instala/atualiza Chat Arkland preservando config.json existente."""
+    ok: List[str] = []
+    notes: List[str] = []
+    if not install_dir or not install_dir.strip():
+        return ok, ["install_dir vazio"]
+    root = Path(install_dir)
+    if not root.is_dir():
+        return ok, [f"pasta não encontrada: {install_dir}"]
+    bundled = bundled_chatarkland_files()
+    if "ChatArkland.dll" not in bundled:
+        return ok, ["ChatArkland.dll não encontrado no bundle do app"]
+    dest = chatarkland_plugin_dir(install_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / "ChatArkland.dll"
+    if target.is_file() and not overwrite_dlls:
+        ok.append("ChatArkland.dll (já existia)")
+    else:
+        shutil.copy2(bundled["ChatArkland.dll"], target)
+        ok.append("ChatArkland.dll → Plugins/ChatArkland/")
+    info_ok, info_notes = _copy_bundled_plugin_info("ChatArkland", dest, overwrite=overwrite_dlls)
+    ok.extend(info_ok)
+    notes.extend(info_notes)
+    cfg = dest / "config.json"
+    if not cfg.is_file() and _DEFAULT_CHATARKLAND_CONFIG.is_file():
+        shutil.copy2(_DEFAULT_CHATARKLAND_CONFIG, cfg)
+        ok.append("config.json padrão criado")
+    return ok, notes
 
 
 def _default_engramlevel_config_template() -> Path:
@@ -5116,6 +5195,11 @@ def _collect_server_registry(
         active_refs.add(ref)
         entry = _server_rcon_entry(srv, shop, app_config=getattr(cm, "config", None))
         entry["arkland_ref"] = ref
+        # O identificador permanente e o ServerId do plugin são contratos
+        # distintos. Envie os aliases atuais para a presença entre mapas.
+        entry["identity_server_ids"] = list(dict.fromkeys((
+            entry["server_id"], _cross_chat_server_label(srv),
+        )))
         entry["machine_label"] = machine_label
         if include_snapshots:
             try:

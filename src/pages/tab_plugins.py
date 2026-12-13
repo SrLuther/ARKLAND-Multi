@@ -22,6 +22,7 @@ from ..shop_integration import (
     install_engramlevel_to_server,
     install_fazendarecursos_to_server,
     install_moderation_to_server,
+    install_chatarkland_to_server,
 )
 from ..ui_constants import (
     _CARD_BG,
@@ -40,7 +41,7 @@ _PLUGINS = _ARKAPI / "Plugins"
 
 # Plugins ARKLAND com versão sincronizada ao app (instalação embutida)
 _ARKLAND_PLUGINS = frozenset({
-    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos", "Moderation",
+    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos", "Moderation", "ChatArkland",
 })
 
 # ── Definição dos plugins oficiais ───────────────────────────────────────────
@@ -165,6 +166,18 @@ _OFFICIAL_PLUGINS = [
                       "Inclui o ItemManager da Web Store.",
         "url":        "",
         "detect":     lambda d: (d / _PLUGINS / "Moderation" / "Moderation.dll").is_file(),
+        "install_to": lambda d: d / _PLUGINS,
+    },
+    {
+        "name":       "ChatArkland",
+        "version":    expected_plugin_version("ChatArkland"),
+        "author":     "ARKLAND",
+        "tag":        "Plugin — chat e ponte Discord",
+        "tag_color":  "#345b82",
+        "desc":       "Chat observacional entre o jogo, o site e o Gateway Discord.\n"
+                      "Preserva config.json e não executa migrações automaticamente.",
+        "url":        "",
+        "detect":     lambda d: (d / _PLUGINS / "ChatArkland" / "ChatArkland.dll").is_file(),
         "install_to": lambda d: d / _PLUGINS,
     },
 ]
@@ -352,6 +365,10 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
                         )
                     elif name == "Moderation":
                         copied, notes = install_moderation_to_server(
+                            srv.install_dir, overwrite_dlls=True,
+                        )
+                    elif name == "ChatArkland":
+                        copied, notes = install_chatarkland_to_server(
                             srv.install_dir, overwrite_dlls=True,
                         )
                     else:

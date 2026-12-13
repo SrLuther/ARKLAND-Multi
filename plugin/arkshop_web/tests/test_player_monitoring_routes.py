@@ -3,11 +3,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from flask import Flask
+from player_monitoring_routes import register_player_monitoring_routes
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-
-from player_monitoring_routes import register_player_monitoring_routes
-
 
 STEAM_ID = "76561198000000001"
 
@@ -26,6 +24,16 @@ def _client(tmp_path):
     )
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE store_users (steam_id TEXT PRIMARY KEY)"))
+        connection.execute(text("""CREATE TABLE game_players (
+            steam_id TEXT PRIMARY KEY, player_name TEXT, character_id TEXT, tribe_id TEXT,
+            tribe_name TEXT, server_id TEXT, first_seen_at DATETIME, last_seen_at DATETIME
+        )"""))
+        connection.execute(text("""CREATE TABLE game_player_sessions (
+            session_id TEXT PRIMARY KEY, server_id TEXT, steam_id TEXT, connected_at DATETIME,
+            last_seen_at DATETIME, disconnected_at DATETIME, duration_seconds INTEGER
+        )"""))
+        connection.execute(text("CREATE INDEX ix_game_player_sessions_player ON game_player_sessions (steam_id)"))
+        connection.execute(text("CREATE INDEX ix_game_player_sessions_server ON game_player_sessions (server_id)"))
     return app.test_client(), Session
 
 

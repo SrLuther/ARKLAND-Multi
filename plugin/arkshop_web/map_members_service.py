@@ -2,12 +2,68 @@
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 log = logging.getLogger("arkshop_web.map_members")
+_SERVER_ID_RE = re.compile(r"^[A-Za-z0-9._ -]{1,80}$")
+_ARKLAND_REF_RE = re.compile(r"^(?:tek|classic):[A-Za-z0-9._-]{1,80}$")
+
+
+def server_identity_catalog(servers: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
+    """Return safe, unambiguous map identities for Chat Arkland.
+
+    The permanent ``arkland_ref`` is the chat instance key. Plugin ServerIds
+    are aliases for locating presence rows and may differ from the Web Store
+    ``server_id``. Credentials and operational configuration are never copied.
+    Duplicate references or aliases across maps fail closed instead of routing
+    a player's session to an arbitrary map.
+    """
+    catalog: list[dict[str, object]] = []
+    refs: set[str] = set()
+    owners: dict[str, str] = {}
+    for server in servers:
+        ref = str(server.get("arkland_ref") or "").strip()
+        server_id = str(server.get("server_id") or "").strip()
+        if not ref or not server_id:
+            continue  # Unmanaged/legacy records have no permanent chat identity.
+        if not _ARKLAND_REF_RE.fullmatch(ref) or not _SERVER_ID_RE.fullmatch(server_id):
+            raise ValueError("Identidade permanente de servidor inválida")
+        if ref in refs:
+            raise ValueError("Referência permanente de servidor duplicada")
+        aliases = [server_id]
+        provided = server.get("identity_server_ids")
+        if provided is not None:
+            if not isinstance(provided, list):
+                raise TypeError("Aliases de servidor inválidos")
+            if len(provided) > 16:
+                raise ValueError("Aliases de servidor em excesso")
+            for raw_alias in provided:
+                if not isinstance(raw_alias, str):
+                    raise TypeError("Alias de servidor inválido")
+                alias = raw_alias.strip()
+                if not _SERVER_ID_RE.fullmatch(alias):
+                    raise ValueError("Alias de servidor inválido")
+                if alias not in aliases:
+                    aliases.append(alias)
+        for alias in aliases:
+            normalized = alias.casefold()
+            owner = owners.get(normalized)
+            if owner is not None and owner != ref:
+                raise ValueError("Alias de servidor associado a mais de um mapa")
+            owners[normalized] = ref
+        refs.add(ref)
+        catalog.append({
+            "arkland_ref": ref,
+            "server_id": server_id,
+            "label": str(server.get("label") or server_id).strip()[:160],
+            "identity_server_ids": aliases,
+        })
+    return catalog
 
 
 def _as_int(value: Any) -> int | None:

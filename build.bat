@@ -112,11 +112,11 @@ if defined BUILD_PLUGIN_LIST (
     echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",CustomShop," >nul
     if errorlevel 1 goto :skip_customshop_build
 )
+if not exist "%~dp0plugin\CustomShop\build_cl.bat" goto :plugin_build_failed
 if exist "%~dp0plugin\CustomShop\build_cl.bat" (
-    pushd "%~dp0plugin\CustomShop"
-    call build_cl.bat
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName CustomShop -BuildScript "%~dp0plugin\CustomShop\build_cl.bat"
     set CS_BUILD=!errorlevel!
-    popd
+    if !CS_BUILD! neq 0 goto :plugin_build_failed
     if !CS_BUILD! neq 0 (
         echo [AVISO] build CustomShop falhou — usando DLL existente em plugin\CustomShop\bin\
     ) else (
@@ -133,11 +133,11 @@ if defined BUILD_PLUGIN_LIST (
     echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",CustomDinoDeliver," >nul
     if errorlevel 1 goto :skip_customdinodeliver_build
 )
+if not exist "%~dp0plugin\CustomDinoDeliver\build_cl.bat" goto :plugin_build_failed
 if exist "%~dp0plugin\CustomDinoDeliver\build_cl.bat" (
-    pushd "%~dp0plugin\CustomDinoDeliver"
-    call build_cl.bat
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName CustomDinoDeliver -BuildScript "%~dp0plugin\CustomDinoDeliver\build_cl.bat"
     set CD_BUILD=!errorlevel!
-    popd
+    if !CD_BUILD! neq 0 goto :plugin_build_failed
     if !CD_BUILD! neq 0 (
         echo [AVISO] build CustomDinoDeliver falhou — usando DLL existente em plugin\CustomDinoDeliver\bin\
     ) else (
@@ -154,11 +154,11 @@ if defined BUILD_PLUGIN_LIST (
     echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",ArkPlayer," >nul
     if errorlevel 1 goto :skip_arkplayer_build
 )
+if not exist "%~dp0plugin\ArkPlayer\build_cl.bat" goto :plugin_build_failed
 if exist "%~dp0plugin\ArkPlayer\build_cl.bat" (
-    pushd "%~dp0plugin\ArkPlayer"
-    call build_cl.bat
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName ArkPlayer -BuildScript "%~dp0plugin\ArkPlayer\build_cl.bat"
     set AP_BUILD=!errorlevel!
-    popd
+    if !AP_BUILD! neq 0 goto :plugin_build_failed
     if !AP_BUILD! neq 0 (
         echo [AVISO] build ArkPlayer falhou — usando DLL existente em plugin\ArkPlayer\bin\
     ) else (
@@ -176,10 +176,8 @@ if defined BUILD_PLUGIN_LIST (
     if errorlevel 1 goto :skip_fazendarecursos_build
 )
 if exist "%~dp0plugin\FazendaRecursos\build_cl.bat" (
-    pushd "%~dp0plugin\FazendaRecursos"
-    call build_cl.bat
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName FazendaRecursos -BuildScript "%~dp0plugin\FazendaRecursos\build_cl.bat"
     set FR_BUILD=!errorlevel!
-    popd
     if !FR_BUILD! neq 0 (
         echo [ERRO] FazendaRecursos build failed; refusing to package an old DLL.
         exit /b 1
@@ -199,10 +197,8 @@ if defined BUILD_PLUGIN_LIST (
     if errorlevel 1 goto :skip_moderation_build
 )
 if exist "%~dp0plugin\Moderation\build_cl.bat" (
-    pushd "%~dp0plugin\Moderation"
-    call build_cl.bat
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName Moderation -BuildScript "%~dp0plugin\Moderation\build_cl.bat"
     set MOD_BUILD=!errorlevel!
-    popd
     if !MOD_BUILD! neq 0 (
         echo [ERRO] Moderation build failed; refusing to package an old DLL.
         exit /b 1
@@ -214,6 +210,64 @@ if exist "%~dp0plugin\Moderation\build_cl.bat" (
     exit /b 1
 )
 :skip_moderation_build
+echo.
+
+echo [1g/4] Building ArkEventHunt.dll...
+if defined BUILD_PLUGIN_LIST (
+    echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",ArkEventHunt," >nul
+    if errorlevel 1 goto :skip_arkeventhunt_build
+)
+if exist "%~dp0plugin\ArkEventHunt\build_cl.bat" (
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName ArkEventHunt -BuildScript "%~dp0plugin\ArkEventHunt\build_cl.bat"
+    set AEH_BUILD=!errorlevel!
+    if !AEH_BUILD! neq 0 (
+        echo [ERRO] ArkEventHunt build failed; refusing to package an old DLL.
+        exit /b 1
+    )
+) else (
+    echo [ERRO] plugin\ArkEventHunt\build_cl.bat not found.
+    exit /b 1
+)
+:skip_arkeventhunt_build
+echo.
+
+echo [1h/4] Building EngramLevel.dll...
+if defined BUILD_PLUGIN_LIST (
+    echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",EngramLevel," >nul
+    if errorlevel 1 goto :skip_engramlevel_build
+)
+if exist "%~dp0plugin\EngramLevel\build_cl.bat" (
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName EngramLevel -BuildScript "%~dp0plugin\EngramLevel\build_cl.bat"
+    set EL_BUILD=!errorlevel!
+    if !EL_BUILD! neq 0 (
+        echo [ERRO] EngramLevel build failed; refusing to package an old DLL.
+        exit /b 1
+    )
+) else (
+    echo [ERRO] plugin\EngramLevel\build_cl.bat not found.
+    exit /b 1
+)
+:skip_engramlevel_build
+echo.
+
+echo [1i/4] Building ChatArkland.dll...
+if defined BUILD_PLUGIN_LIST (
+    echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",ChatArkland," >nul
+    if errorlevel 1 goto :skip_chatarkland_build
+)
+if exist "%~dp0plugin\ChatArkland\build_cl.bat" (
+    set "CHAT_PYTHON=%PYTHON%"
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName ChatArkland -BuildScript "%~dp0plugin\ChatArkland\build_cl.bat"
+    set CHAT_BUILD=!errorlevel!
+    if !CHAT_BUILD! neq 0 (
+        echo [ERRO] ChatArkland build failed; refusing to package an old DLL.
+        exit /b 1
+    )
+) else (
+    echo [ERRO] plugin\ChatArkland\build_cl.bat not found.
+    exit /b 1
+)
+:skip_chatarkland_build
 echo.
 
 :after_plugin_builds
@@ -304,3 +358,8 @@ if exist "%~dp0installer\" (
     echo   Installer       : installer\ARKLAND-ServerManager-Setup-*.exe
 )
 echo.
+goto :eof
+
+:plugin_build_failed
+echo [ERRO] Build de plugin falhou ou script oficial ausente; pacote antigo nao sera aceito.
+exit /b 1

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -18,13 +19,19 @@ def test_startup_enabled_by_default_for_new_configuration() -> None:
 
 
 def test_old_saved_default_is_migrated_once_and_can_then_be_disabled(
-    tmp_path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config_dir = tmp_path / "ARKLAND-ServerManager"
     config_dir.mkdir()
     config_path = config_dir / "config.json"
     config_path.write_text(
-        json.dumps({"startup_with_windows": False, "remote_agent_token": "test-token"}),
+        json.dumps(
+            {
+                "startup_with_windows": False,
+                "backup_policy_version": 1,
+                "remote_agent_token": "test-token",
+            }
+        ),
         encoding="utf-8",
     )
     monkeypatch.setenv("APPDATA", str(tmp_path))

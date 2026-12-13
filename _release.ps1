@@ -19,7 +19,7 @@
 
     Gates obrigatórios (falham o release se em falta):
       - Entrada CHANGELOG em src/version.py para a versão do app
-      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, Moderation):
+      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, Moderation, ChatArkland):
         se o código C++ mudou desde o último bump, exige plugin_version.txt maior
         + secção no plugin/*/CHANGELOG.md (scripts/check_plugin_release_gate.py)
 
@@ -161,7 +161,7 @@ Write-Ok "src\version.py  →  BUILD_DATE = $date"
 # PluginInfo.json sincronizado a partir de plugin_version.txt (sem --from-app)
 & $python (Join-Path $root "scripts\sync_plugin_versions.py") --all
 if ($LASTEXITCODE -ne 0) { Write-Fail "scripts\sync_plugin_versions.py --all falhou" }
-Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + Moderation)"
+Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (8 plugins oficiais)"
 
 # CHANGELOG.md gerado a partir de version.py
 & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
@@ -179,6 +179,9 @@ $pluginBuildPaths = [ordered]@{
     ArkPlayer = "plugin/ArkPlayer/src"
     FazendaRecursos = "plugin/FazendaRecursos/src"
     Moderation = "plugin/Moderation/src"
+    ArkEventHunt = "plugin/ArkEventHunt/src"
+    EngramLevel = "plugin/EngramLevel/src"
+    ChatArkland = "plugin/ChatArkland/src"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
@@ -222,14 +225,13 @@ Write-Ok "Size gate OK ($installerMb MB <= 200 MB)"
 
 # ── 7) Git commit + push ──────────────────────────────────────────────────────
 Write-Step 4 7 "Commitando alteracoes..."
-# Stage apenas arquivos já versionados. Artefatos, backups e dados de usuário
-# soltos na pasta não devem entrar no commit automático do release.
+# O release deve commitar apenas os arquivos previamente revisados e staged.
+# Nunca usar `git add -u` em um checkout compartilhado: isso incorpora toda
+# alteração preexistente do usuário, inclusive fora do escopo desta release.
 # Redirect stderr→stdout: git CRLF warnings viram NativeCommandError com
 # $ErrorActionPreference=Stop / StrictMode e abortam o release a meio.
 $gitErrorActionPreference = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-cmd.exe /d /c 'git add -u 2>&1'
-if ($LASTEXITCODE -ne 0) { Write-Fail "git add falhou (exit $LASTEXITCODE)" }
 # Fontes novas da reestruturação não aparecem em `git add -u`; liste-as
 # explicitamente para que o código-fonte do release corresponda ao executável.
 $releaseNewFiles = @(
@@ -261,6 +263,54 @@ $releaseNewFiles = @(
     "plugin/Moderation/src/plugin_version.h",
     "plugin/Moderation/bin/Moderation.dll",
     "plugin/Moderation/bin/PluginInfo.json",
+    "plugin/ChatArkland/CHANGELOG.md",
+    "plugin/ChatArkland/README.md",
+    "plugin/ChatArkland/CMakeLists.txt",
+    "plugin/ChatArkland/build_cl.bat",
+    "plugin/ChatArkland/package.py",
+    "plugin/ChatArkland/generate_assets.py",
+    "plugin/ChatArkland/migrations/001_down.sql",
+    "plugin/ChatArkland/migrations/001_up_mysql.sql",
+    "plugin/ChatArkland/migrations/001_up_sqlite.sql",
+    "plugin/ChatArkland/migrations/002_monitor_unicode_mysql.sql",
+    "plugin/ChatArkland/migrations/003_instance_session_ledger_mysql.sql",
+    "plugin/ChatArkland/migrations/004_discord_channel_sources_mysql.sql",
+    "plugin/ChatArkland/migrations/004_discord_channel_sources_sqlite.sql",
+    "plugin/ChatArkland/configs/config.json",
+    "plugin/ChatArkland/configs/PluginInfo.json",
+    "plugin/ChatArkland/plugin_version.txt",
+    "plugin/ChatArkland/src/ChatCore.cpp",
+    "plugin/ChatArkland/src/ChatCore.h",
+    "plugin/ChatArkland/src/ChatDefaults.h",
+    "plugin/ChatArkland/src/ChatEmojis.h",
+    "plugin/ChatArkland/src/ChatTransport.cpp",
+    "plugin/ChatArkland/src/ChatTransport.h",
+    "plugin/ChatArkland/src/Main.cpp",
+    "plugin/ChatArkland/src/plugin_version.h",
+    "plugin/ChatArkland/tests/core_tests.cpp",
+    "plugin/ChatArkland/bin/ChatArkland.dll",
+    "plugin/ChatArkland/bin/PluginInfo.json",
+    "plugin/ChatArkland/bin/config.json",
+    "plugin/arkshop_web/chat_arkland_config.py",
+    "plugin/arkshop_web/chat_arkland_discord.py",
+    "plugin/arkshop_web/chat_arkland_emojis.py",
+    "plugin/arkshop_web/chat_arkland_mirrors.py",
+    "plugin/arkshop_web/chat_arkland_online.py",
+    "plugin/arkshop_web/chat_arkland_online_metrics.py",
+    "plugin/arkshop_web/chat_arkland_routes.py",
+    "plugin/arkshop_web/chat_arkland_service.py",
+    "plugin/arkshop_web/static/chat-arkland.css",
+    "plugin/arkshop_web/static/chat-arkland.js",
+    "plugin/arkshop_web/tests/test_group_a_contracts.py",
+    "plugin/arkshop_web/tests/test_chat_schema_readiness.py",
+    "tests/test_chatarkland_deploy.py",
+    "scripts/run_plugin_build.ps1",
+    "docs/CHAT_ARKLAND/INSTALACAO_E_MIGRACAO.md",
+    "docs/CHAT_ARKLAND/TESTES.md",
+    "AGENTS.md",
+    "docs/ARKLAND_MULTI_AGENT_WORKFLOW.md",
+    "plugin/CustomDinoDeliver/configs/config.json",
+    "docs/CHAT_ARKLAND",
     "plugin/arkshop_web/MODERATION.md",
     "plugin/arkshop_web/moderation_cooldown.py",
     "plugin/arkshop_web/moderation_preview.py",
@@ -376,13 +426,53 @@ $releaseNewFiles = @(
     "plugin/StructureLimits/src/StructureLimitsCore.h",
     "plugin/StructureLimits/tests/core_tests.cpp"
 )
+# Restringe o stage automático às adições desta entrega. Os arquivos tracked
+# devem ser revisados e staged explicitamente antes de executar o release.
+$releaseNewFiles = @($releaseNewFiles | Where-Object {
+    $_ -like "plugin/ChatArkland/*" -or
+    $_ -like "plugin/arkshop_web/chat_arkland_*" -or
+    $_ -like "plugin/arkshop_web/static/chat-arkland.*" -or
+    $_ -eq "plugin/arkshop_web/tests/test_group_a_contracts.py" -or
+    $_ -eq "plugin/arkshop_web/tests/test_chat_schema_readiness.py" -or
+    $_ -eq "tests/test_chatarkland_deploy.py" -or
+    $_ -eq "scripts/run_plugin_build.ps1" -or
+    $_ -like "docs/CHAT_ARKLAND/*" -or
+    $_ -eq "AGENTS.md" -or
+    $_ -eq "docs/ARKLAND_MULTI_AGENT_WORKFLOW.md" -or
+    $_ -eq "plugin/CustomDinoDeliver/configs/config.json"
+})
 # Capture Git's CRLF warnings through cmd, as above. PowerShell 7 can surface
 # native stderr as NativeCommandError even when git add succeeds.
 $releaseAddArgs = $releaseNewFiles -join " "
 cmd.exe /d /c "git add -- $releaseAddArgs 2>&1"
 if ($LASTEXITCODE -ne 0) { Write-Fail "git add de fontes novas falhou (exit $LASTEXITCODE)" }
-& git add -- "PROJETO DE LIMITES DE ESTRUTURAS.md" 2>&1
-if ($LASTEXITCODE -ne 0) { Write-Fail "nao foi possivel adicionar a documentacao do StructureLimits" }
+$releaseTrackedAllowlist = @(
+    "ARKLAND-Multi.spec", "CHANGELOG.md", "_release.ps1", "build.bat", "setup.iss", "version.json",
+    "plugin/ArkEventHunt/bin/ArkEventHunt.dll", "plugin/ArkPlayer/bin/ArkPlayer.dll",
+    "plugin/CustomDinoDeliver/bin/CustomDinoDeliver.dll", "plugin/CustomShop/bin/CustomShop.dll",
+    "plugin/EngramLevel/bin/EngramLevel.dll", "plugin/FazendaRecursos/bin/FazendaRecursos.dll",
+    "plugin/Moderation/bin/Moderation.dll", "plugin/arkshop_web/app.py",
+    "plugin/arkshop_web/map_members_service.py",
+    "plugin/arkshop_web/player_monitoring_routes.py",
+    "plugin/arkshop_web/tests/test_player_monitoring_routes.py",
+    "plugin/arkshop_web/static/index.html", "scripts/check_plugin_release_gate.py",
+    "scripts/sync_plugin_versions.py", "src/pages/save_global_config_tek.py",
+    "src/pages/tab_plugins.py", "src/plugin_auto_update.py", "src/plugin_versions.py",
+    "src/cluster_paths.py", "src/discord_status_board.py", "src/server_visibility.py",
+    "src/shop_integration.py", "src/version.py", "tests/test_asm_process_reconnect.py",
+    "tests/test_cluster_network.py", "tests/test_customdino_deploy.py",
+    "tests/test_discord_status_board.py", "tests/test_steam_status.py",
+    "tests/test_windows_startup_preference.py"
+)
+$releaseAllowedStagePaths = @($releaseNewFiles + $releaseTrackedAllowlist)
+$initialStagedNames = @(& git diff --cached --name-only)
+$unexpectedStagedNames = @($initialStagedNames | Where-Object {
+    $normalized = ([string]$_ -replace '\\', '/')
+    $normalized -notin $releaseAllowedStagePaths
+})
+if ($unexpectedStagedNames.Count -gt 0) {
+    Write-Fail ("Arquivos staged fora do manifesto desta release: " + ($unexpectedStagedNames -join ", "))
+}
 # catalog.json do usuário: tira do stage sem alterar o working tree.
 & git reset HEAD -- plugin/CustomShop/catalog.json 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Fail "git reset HEAD do catalog.json falhou (exit $LASTEXITCODE)" }

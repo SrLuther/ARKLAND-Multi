@@ -7,8 +7,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 from typing import Any, Callable, Optional
 
 # ── Estados de disponibilidade (paridade ASM SteamStatus) ─────────────────────
@@ -50,7 +51,7 @@ def steam_master_listing_name(host: str, query_port: int) -> str:
         cached = _steam_master_cache.get((host or "").strip())
         if not cached:
             return ""
-        if time.monotonic() - float(cached.get("last_success") or 0.0) > _STEAM_MASTER_STALE_MAX_S:
+        if monotonic() - float(cached.get("last_success") or 0.0) > _STEAM_MASTER_STALE_MAX_S:
             return ""
         return str((cached.get("names_by_port") or {}).get(int(query_port or 0), ""))
 
@@ -205,7 +206,7 @@ def check_steam_master_list(host: str, game_port: int, query_port: int, timeout:
     if not host or not query_port:
         return False
 
-    now = time.monotonic()
+    now = monotonic()
     with _steam_master_cache_lock:
         cached = _steam_master_cache.get(host)
         if cached and now - float(cached.get("last_attempt") or 0.0) < _STEAM_MASTER_CACHE_TTL_S:
@@ -414,7 +415,7 @@ class SteamStatusPoller:
         steam_master_ok = False
         if running and local_ok and public_ip and not lan_cfg:
             public_ok = probe_a2s_query(public_ip, query_port)
-            now = time.monotonic()
+            now = monotonic()
             last = self._last_remote.get(sid, 0.0)
             if now - last >= REMOTE_POLL_DELAY:
                 steam_master_ok = check_steam_master_list(public_ip, game_port, query_port)

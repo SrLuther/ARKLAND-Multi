@@ -4,13 +4,26 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.53"
-BUILD_DATE: str = "2026-12-10"
+APP_VERSION: str = "1.12.54"
+BUILD_DATE: str = "2026-12-12"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.54",
+        "date": "2026-12-12",
+        "changes": [
+            "Gerenciador: inclui a configuracao padrao do CustomDinoDeliver no bundle congelado e resolve o arquivo em instalacoes novas, preservando configuracoes personalizadas.",
+            "Configuracoes globais: corrige o uso de messagebox ao salvar preferencias de inicializacao e isola o teste de migracao da migracao independente de backup.",
+            "Chat Arkland: corrige a implementação JavaScript da página dedicada, integra provedores de catálogo/licenças com consultas somente leitura e resolve contas Discord verificadas para Steam ID sem escolher vínculos ambíguos; transporte continua sujeito à homologação online.",
+            "Gerenciador: inclui ChatArkland no catálogo oficial, build, bundle PyInstaller, instalação, atualização, preservação de config.json e verificação de versão/manifesto.",
+            "Plugins oficiais: corrige as lacunas de build e atualização de ArkEventHunt, EngramLevel e Moderation no fluxo consolidado de distribuição.",
+            "Gerenciador: corrige a criação de pastas locais de cluster em unidades Windows e restaura contagem A2S, rótulos e cache isolado no painel Discord.",
+            "Validação: adiciona a compilação e os testes offline do Chat Arkland; testes dentro do jogo e comunicação com servidores ARK online continuam pendentes durante a reinstalação dos mapas 01–04.",
+        ],
+    },
     {
         "version": "1.12.52",
         "date": "2026-12-09",

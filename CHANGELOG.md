@@ -1,9 +1,20 @@
 # Changelog
 
-<!-- Gerado: 2026-12-10 00:52:08 -->
-<!-- Total de versões: 608 | Primeira: 1.12.52 -->
+<!-- Gerado: 2026-12-12 20:59:27 -->
+<!-- Total de versões: 609 | Primeira: 1.12.54 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.54] - 2026-12-12
+
+### Other
+
+- Gerenciador: inclui a configuracao padrao do CustomDinoDeliver no bundle congelado e resolve o arquivo em instalacoes novas, preservando configuracoes personalizadas.
+- Configuracoes globais: corrige o uso de messagebox ao salvar preferencias de inicializacao e isola o teste de migracao da migracao independente de backup.
+- Chat Arkland: corrige a implementação JavaScript da página dedicada e mantém o contrato site ↔ Gateway Discord ↔ plugin com mensagens simuladas e fallback seguro.
+- Gerenciador: inclui ChatArkland no catálogo oficial, build, bundle PyInstaller, instalação, atualização, preservação de config.json e verificação de versão/manifesto.
+- Plugins oficiais: corrige as lacunas de build e atualização de ArkEventHunt, EngramLevel e Moderation no fluxo consolidado de distribuição.
+- Validação: adiciona a compilação e os testes offline do Chat Arkland; testes dentro do jogo e comunicação com servidores ARK online continuam pendentes durante a reinstalação dos mapas 01–04.
 
 ## [1.12.52] - 2026-12-09
 

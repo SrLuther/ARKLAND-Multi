@@ -10964,7 +10964,7 @@ def sync_servers_from_client():
                 "arkland_ref", "show_on_home", "retry_max_attempts",
                 "delivery_command_template", "config_snapshot",
                 "join_host", "game_host", "game_port", "public_ip",
-                "server_map", "query_port",
+                "server_map", "query_port", "identity_server_ids",
             ) and v not in (None, "")
         }
         entry["server_id"] = sid
@@ -10979,6 +10979,12 @@ def sync_servers_from_client():
     registered = apply_machine_server_registry(
         by_id, machine_label, incoming, active_refs,
     )
+    from map_members_service import server_identity_catalog
+
+    try:
+        server_identity_catalog(list(by_id.values()))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "Identidades de servidor ambíguas"}), 400
     _save_servers(list(by_id.values()))
     _invalidate_public_home_cache()
     _log(
@@ -14980,6 +14986,61 @@ def _farm_discord_linked(db, steam_id: str) -> bool:
     """Farm and cloud access require a verified Discord identity on the web account."""
     link = db.get(SupportTicketDiscordLink, str(steam_id))
     return bool(link and str(link.discord_user_id or "").strip())
+
+
+def _chat_arkland_discord_identity(db, discord_user_id: str) -> dict[str, str] | None:
+    """Resolve a verified Discord account to its linked in-game Steam identity."""
+    discord_id = str(discord_user_id or "").strip()
+    if not discord_id.isdigit() or not 17 <= len(discord_id) <= 20:
+        return None
+    links = (
+        db.query(SupportTicketDiscordLink)
+        .filter(SupportTicketDiscordLink.discord_user_id == discord_id)
+        .limit(2)
+        .all()
+    )
+    # Fail closed if legacy/corrupt data binds one Discord account to multiple
+    # Steam accounts; never choose an identity based on row order or recency.
+    if len(links) != 1:
+        return None
+    link = links[0]
+    return {
+        "steam_id": str(link.steam_id),
+        "name": str(link.discord_username or "Discord"),
+        "tribe_name": "",
+        "tribe_id": "",
+    }
+
+
+def _chat_arkland_license_provider(
+    db: Any, steam_ids: list[str],
+) -> dict[str, list[dict[str, Any]]]:
+    """Load active entitlements through the existing DB without schema writes."""
+    return _get_player_entitlements_batch(db, steam_ids, allow_ddl=False)
+
+
+def _chat_arkland_license_listing_provider(
+    db: Any, steam_ids: list[str],
+) -> dict[str, list[dict[str, Any]]]:
+    """Format verified active licenses for the in-game `/licencas` command."""
+    entitlements = _chat_arkland_license_provider(db, steam_ids)
+    result: dict[str, list[dict[str, Any]]] = {}
+    for steam_id in steam_ids:
+        entries: list[dict[str, Any]] = []
+        for entitlement in entitlements.get(steam_id, []):
+            expires_at = entitlement.get("expires_at")
+            expires_epoch = None
+            if expires_at:
+                expiry = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=UTC)
+                expires_epoch = int(expiry.timestamp())
+            entries.append({
+                "group": str(entitlement["group"]),
+                "expires_epoch": expires_epoch,
+            })
+        result[steam_id] = entries
+    return result
 
 
 def _farm_discord_required_response():
@@ -20116,6 +20177,27 @@ register_lumo_routes(
     index_view=index,
     db_ready=_db_ready,
     source_provider=_lumo_source_provider,
+)
+
+from chat_arkland_routes import register_chat_arkland_routes
+
+register_chat_arkland_routes(
+    app,
+    db_ready=_db_ready,
+    session_factory=_db_session_factory,
+    engine_getter=lambda: _ENGINE,
+    load_servers=lambda: _load_servers(decrypt_secrets=True),
+    admin_required=admin_required,
+    api_key_required=api_key_required,
+    actor_getter=lambda: _steam_id_from_session() or "admin",
+    license_provider=_chat_arkland_license_provider,
+    license_catalog=_catalog_license_options,
+    discord_identity=_chat_arkland_discord_identity,
+    load_settings=_load_settings,
+    limiter=limiter,
+    bootstrap_key=lambda: _get_service_key(),
+    public_url=lambda: _public_url(),
+    license_listing_provider=_chat_arkland_license_listing_provider,
 )
 
 if os.environ.get("ARKSHOP_SKIP_DB_BOOT") != "1":

@@ -4,11 +4,6 @@ import os
 import sys
 import tkinter as tk
 from tkinter import messagebox
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from ..app_tek import ARKTEKApp
-
-
 def _g(app, attr: str, ty=tk.StringVar, strip: bool = False):
     v = getattr(app, attr, ty()).get()
     return v.strip() if strip else v
@@ -157,7 +152,6 @@ def save_global_config_tek(app) -> None:
         if getattr(cfg.db_backup, "use_shared_backup_location", False):
             ensure_backup_destination(shared_db_backup_dir(selected_backup_dir))
     except OSError as exc:
-        from tkinter import messagebox
         messagebox.showerror(
             "Destino de backup indisponível",
             f"Não foi possível gravar no disco/pasta selecionado.\n\n{exc}",

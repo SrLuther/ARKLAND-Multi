@@ -3,6 +3,7 @@ from src.cluster_paths import (
     default_local_cluster_dir,
     ensure_cluster_directories,
     format_cluster_dir_launch_flag,
+    is_network_share_path,
     normalize_cluster_path,
     resolve_cluster_dir_override,
     validate_network_cluster_dir,
@@ -49,6 +50,15 @@ def test_network_sync_uses_per_server_local():
 def test_default_local_cluster_dir():
     p = default_local_cluster_dir(r"C:\ARK")
     assert p.endswith(r"ShooterGame\Saved\clusters")
+
+
+def test_drive_path_is_network_only_when_windows_reports_remote(monkeypatch):
+    import src.cluster_paths as cluster_paths
+
+    monkeypatch.setattr(cluster_paths, "_is_mapped_network_drive", lambda _root: False)
+    assert not is_network_share_path(r"D:\ARK\ShooterGame\Saved\clusters")
+    monkeypatch.setattr(cluster_paths, "_is_mapped_network_drive", lambda _root: True)
+    assert is_network_share_path(r"D:\ARK\ShooterGame\Saved\clusters")
 
 
 def test_ensure_creates_local_cluster_dir(tmp_path):

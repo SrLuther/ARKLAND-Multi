@@ -56,9 +56,9 @@ _STATUS_META: dict[str, tuple[str, int]] = {
 
 _STATUS_SECTIONS: tuple[tuple[str, str], ...] = (
     (STATUS_ONLINE, "\U0001F7E2 ONLINE"),
-    (STATUS_ONLINE_UNLISTED, "\U0001F7E1 AGUARDANDO STEAM"),
+    (STATUS_ONLINE_UNLISTED, "\U0001F7E1 ONLINE \u00b7 AGUARDANDO STEAM"),
     (STATUS_QUERY_PENDING, "\U0001F7E0 AGUARDANDO QUERY"),
-    (STATUS_PARADO, "\U0001F534 OFFLINE"),
+    (STATUS_PARADO, "\U0001F534 OFFLINE / PARADO"),
     (STATUS_INDISPONIVEL, "\u26AA INDISPON\u00cdVEL"),
     (STATUS_ONLINE_LAN, "\U0001F535 ONLINE NA REDE LOCAL"),
     (STATUS_INICIANDO, "\U0001F7E1 INICIANDO"),
@@ -92,7 +92,10 @@ def _status_changed_at(server_id: str, status: str, label: str, unix_time: float
 
 def connected_label(status: str, players: Optional[int]) -> str:
     """Retorna a contagem A2S atual ou travess?o quando indispon?vel."""
-    if status in (STATUS_PARADO, STATUS_INICIANDO, STATUS_ATUALIZANDO, STATUS_QUERY_PENDING):
+    if status in (
+        STATUS_PARADO, STATUS_INICIANDO, STATUS_ATUALIZANDO,
+        STATUS_QUERY_PENDING, STATUS_ONLINE_UNLISTED,
+    ):
         return "\u2014"
     if players is None:
         return "\u2014"
@@ -102,18 +105,42 @@ def connected_label(status: str, players: Optional[int]) -> str:
 def build_embed(rows: list) -> dict:
     updated_at = _now_brasilia_label()
     counted: list[str] = []
-    grouped: dict[str, list[tuple[str, str, float]]] = {
+    grouped: dict[str, list[tuple[str, str, str, float]]] = {
         status: [] for status, _ in _STATUS_SECTIONS
     }
     for row in rows or []:
         try:
-            name = str(row[0])
-            status = str(row[1]) if len(row) > 1 else STATUS_INDISPONIVEL
+            if isinstance(row, dict):
+                name = str(row.get("name") or "?")
+                status = str(row.get("status") or STATUS_INDISPONIVEL)
+            else:
+                name = str(row[0])
+                status = str(row[1]) if len(row) > 1 else STATUS_INDISPONIVEL
             if status not in grouped:
                 status = STATUS_INDISPONIVEL
-            changed_label = str(row[2]) if len(row) > 2 and isinstance(row[2], str) else updated_at
-            changed_unix = float(row[3]) if len(row) > 3 and row[3] is not None else 0.0
-            grouped[status].append((name, changed_label or updated_at, changed_unix))
+            players = None
+            changed_label = updated_at
+            changed_unix = 0.0
+            if isinstance(row, dict):
+                players = _opt_int(row.get("players"))
+                changed_label = str(row.get("changed_label") or updated_at)
+                changed_unix = float(row.get("changed_unix") or 0.0)
+            elif len(row) > 2:
+                if isinstance(row[2], int) or row[2] is None:
+                    players = _opt_int(row[2])
+                    if len(row) > 3 and isinstance(row[3], str):
+                        changed_label = row[3]
+                    if len(row) > 4 and row[4] is not None:
+                        changed_unix = float(row[4])
+                elif isinstance(row[2], str):
+                    # Compatibility with the previous 4-item transition tuple.
+                    changed_label = row[2]
+                    if len(row) > 3 and row[3] is not None:
+                        changed_unix = float(row[3])
+            grouped[status].append((
+                name, connected_label(status, players), changed_label or updated_at,
+                changed_unix,
+            ))
             counted.append(status)
         except Exception:
             _logger.debug("Linha do painel Discord ignorada", exc_info=True)
@@ -125,21 +152,26 @@ def build_embed(rows: list) -> dict:
         members = grouped[status]
         if not members:
             continue
-        latest = max(members, key=lambda item: item[2])
-        lines.append(f"**{title} - {latest[1]}**")
+        latest = max(members, key=lambda item: item[3])
+        lines.append(f"**{title} - {latest[2]}**")
         lines.extend(
-            f"\u2022 {name}"
-            for name, _timestamp, _unix in sorted(members, key=lambda item: item[0].casefold())
+            f"\u2022 {name} — {players_label}"
+            for name, players_label, _timestamp, _unix in sorted(
+                members, key=lambda item: item[0].casefold(),
+            )
         )
 
-    online_n = sum(1 for s in counted if s in (STATUS_ONLINE, STATUS_ONLINE_LAN))
+    online_n = sum(
+        1 for s in counted
+        if s in (STATUS_ONLINE, STATUS_ONLINE_UNLISTED, STATUS_ONLINE_LAN)
+    )
     waiting_n = sum(1 for s in counted if s in (STATUS_ONLINE_UNLISTED, STATUS_QUERY_PENDING, STATUS_INICIANDO, STATUS_ATUALIZANDO))
     offline_n = sum(1 for s in counted if s == STATUS_PARADO)
     unavailable_n = sum(1 for s in counted if s == STATUS_INDISPONIVEL)
     total_n = len(counted)
     counts = (
-        f"{online_n} online \u00b7 {waiting_n} aguardando \u00b7 {offline_n} offline \u00b7 "
-        f"{unavailable_n} indispon\u00edvel \u00b7 {total_n} total"
+        f"{online_n}/{total_n} online \u00b7 {waiting_n} aguardando \u00b7 "
+        f"{offline_n} offline \u00b7 {unavailable_n} indispon\u00edvel"
     )
     warning = (
         "\u26a0\ufe0f O painel \u00e9 atualizado periodicamente e pode ter atraso. "
@@ -154,7 +186,7 @@ def build_embed(rows: list) -> dict:
         "color": color,
         "footer": {
             "text": (
-                f"{_FOOTER} \u00b7 {counts} \u00b7 Dados consultados em "
+                f"{_FOOTER} \u00b7 {counts} \u00b7 Atualizado em "
                 f"{updated_at} (hor\u00e1rio de Bras\u00edlia)"
             )[:2048],
         },
@@ -593,10 +625,12 @@ def boot_webstore_status_push(app: Any) -> None:
     ).start()
 
 
-def _rows_for_embed(payload: list[dict[str, Any]]) -> list[tuple[str, str, str, float]]:
+def _rows_for_embed(
+    payload: list[dict[str, Any]],
+) -> list[tuple[str, str, Optional[int], str, float]]:
     """Uma linha por servidor: nome exibido, estado e instante da transiÃ§Ã£o."""
     seen: set[str] = set()
-    rows: list[tuple[str, str, str, float]] = []
+    rows: list[tuple[str, str, Optional[int], str, float]] = []
     for item in payload:
         try:
             status = str(item.get("discord_status") or item.get("status") or STATUS_PARADO)
@@ -610,14 +644,17 @@ def _rows_for_embed(payload: list[dict[str, Any]]) -> list[tuple[str, str, str, 
             seen.add(key)
             changed_at = str(item.get("status_changed_at") or item.get("updated_at") or "")
             changed_unix = _opt_int(item.get("status_changed_at_unix")) or 0
-            rows.append((name, status, changed_at, float(changed_unix)))
+            rows.append((
+                name, status, _opt_int(item.get("players")), changed_at,
+                float(changed_unix),
+            ))
         except Exception:
             _logger.debug("Item de status ignorado no card", exc_info=True)
     rows.sort(key=lambda r: r[0].lower())
     return rows
 
 
-def _collect_rows(app: Any) -> list[tuple[str, str, str, float]]:
+def _collect_rows(app: Any) -> list[tuple[str, str, Optional[int], str, float]]:
     """Lista (nome, estado, instante da transiÃ§Ã£o) ordenada por nome."""
     return _rows_for_embed(collect_status_payload(app))
 

@@ -6,80 +6,56 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from weakref import WeakSet
 
 from flask import Flask, jsonify, request
-from sqlalchemy import text
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 _SCHEMA_LOCK = threading.Lock()
-_SCHEMA_READY: set[str] = set()
+_SCHEMA_READY: WeakSet[Engine] = WeakSet()
 _STEAM_ID_RE = re.compile(r"^\d{17}$")
-_SERVER_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+_SERVER_ID_RE = re.compile(r"^[A-Za-z0-9._ -]{1,80}$")
 
 
-def _ensure_schema(engine: Any) -> None:
-    identity = str(engine.url)
-    if identity in _SCHEMA_READY:
+def _ensure_schema(engine: Engine) -> None:
+    """Validate the pre-provisioned monitoring schema without changing it.
+
+    Schema creation belongs to an explicitly reviewed database migration, never
+    to an API request or plugin startup. Metadata inspection is read-only.
+    """
+    if engine in _SCHEMA_READY:
         return
     with _SCHEMA_LOCK:
-        if identity in _SCHEMA_READY:
+        if engine in _SCHEMA_READY:
             return
-        mysql = "mysql" in identity.lower()
-        with engine.begin() as conn:
-            if mysql:
-                conn.execute(text(
-                    "CREATE TABLE IF NOT EXISTS game_players ("
-                    "steam_id VARCHAR(32) NOT NULL PRIMARY KEY, "
-                    "player_name VARCHAR(128) NOT NULL DEFAULT '', "
-                    "character_id VARCHAR(32) NOT NULL DEFAULT '', "
-                    "tribe_id VARCHAR(32) NOT NULL DEFAULT '', "
-                    "tribe_name VARCHAR(128) NOT NULL DEFAULT '', "
-                    "server_id VARCHAR(80) NOT NULL DEFAULT '', "
-                    "first_seen_at DATETIME NOT NULL, last_seen_at DATETIME NOT NULL)"
-                ))
-                conn.execute(text(
-                    "CREATE TABLE IF NOT EXISTS game_player_sessions ("
-                    "session_id VARCHAR(64) NOT NULL PRIMARY KEY, "
-                    "server_id VARCHAR(80) NOT NULL, steam_id VARCHAR(32) NOT NULL, "
-                    "connected_at DATETIME NOT NULL, last_seen_at DATETIME NOT NULL, "
-                    "disconnected_at DATETIME NULL, duration_seconds INT NOT NULL DEFAULT 0)"
-                ))
-                for name, ddl in (
-                    ("ix_game_players_last_seen", "CREATE INDEX ix_game_players_last_seen ON game_players (last_seen_at)"),
-                    ("ix_game_player_sessions_steam", "CREATE INDEX ix_game_player_sessions_steam ON game_player_sessions (steam_id, connected_at)"),
-                    ("ix_game_player_sessions_server", "CREATE INDEX ix_game_player_sessions_server ON game_player_sessions (server_id, steam_id, disconnected_at)"),
-                ):
-                    try:
-                        conn.execute(text(ddl))
-                    except Exception:
-                        # MySQL has no portable CREATE INDEX IF NOT EXISTS.
-                        pass
-            else:
-                conn.execute(text(
-                    "CREATE TABLE IF NOT EXISTS game_players ("
-                    "steam_id VARCHAR(32) PRIMARY KEY, player_name VARCHAR(128) NOT NULL DEFAULT '', "
-                    "character_id VARCHAR(32) NOT NULL DEFAULT '', tribe_id VARCHAR(32) NOT NULL DEFAULT '', "
-                    "tribe_name VARCHAR(128) NOT NULL DEFAULT '', server_id VARCHAR(80) NOT NULL DEFAULT '', "
-                    "first_seen_at DATETIME NOT NULL, last_seen_at DATETIME NOT NULL)"
-                ))
-                conn.execute(text(
-                    "CREATE TABLE IF NOT EXISTS game_player_sessions ("
-                    "session_id VARCHAR(64) PRIMARY KEY, server_id VARCHAR(80) NOT NULL, "
-                    "steam_id VARCHAR(32) NOT NULL, connected_at DATETIME NOT NULL, "
-                    "last_seen_at DATETIME NOT NULL, disconnected_at DATETIME NULL, "
-                    "duration_seconds INTEGER NOT NULL DEFAULT 0)"
-                ))
-                conn.execute(text(
-                    "CREATE INDEX IF NOT EXISTS ix_game_players_last_seen ON game_players (last_seen_at)"
-                ))
-                conn.execute(text(
-                    "CREATE INDEX IF NOT EXISTS ix_game_player_sessions_steam "
-                    "ON game_player_sessions (steam_id, connected_at)"
-                ))
-                conn.execute(text(
-                    "CREATE INDEX IF NOT EXISTS ix_game_player_sessions_server "
-                    "ON game_player_sessions (server_id, steam_id, disconnected_at)"
-                ))
-        _SCHEMA_READY.add(identity)
+        inspector = inspect(engine)
+        required_columns = {
+            "game_players": {
+                "steam_id", "player_name", "character_id", "tribe_id", "tribe_name",
+                "server_id", "first_seen_at", "last_seen_at",
+            },
+            "game_player_sessions": {
+                "session_id", "server_id", "steam_id", "connected_at", "last_seen_at",
+                "disconnected_at", "duration_seconds",
+            },
+        }
+        missing_tables = [name for name in required_columns if not inspector.has_table(name)]
+        if missing_tables:
+            raise RuntimeError(
+                "Player monitoring schema is not provisioned; missing tables: "
+                + ", ".join(missing_tables)
+            )
+        for table_name, required in required_columns.items():
+            actual = {column["name"] for column in inspector.get_columns(table_name)}
+            missing = sorted(required - actual)
+            if missing:
+                raise RuntimeError(
+                    f"Player monitoring schema is incomplete for {table_name}; "
+                    "missing columns: " + ", ".join(missing)
+                )
+        _SCHEMA_READY.add(engine)
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -99,7 +75,7 @@ def _as_datetime(value: Any) -> datetime | None:
         return value.replace(tzinfo=None) if value.tzinfo else value
     if isinstance(value, str) and value:
         try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))  # noqa: FURB162 - support Python versions where fromisoformat rejects Z
             return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
         except ValueError:
             return None
@@ -159,6 +135,100 @@ def _upsert_profile(db: Any, now: datetime, payload: dict[str, Any]) -> None:
         ), values)
 
 
+def ingest_session_event(
+    db: Session,
+    payload: dict[str, object],
+    event: str,
+    *,
+    now: datetime | None = None,
+    update_profile: bool = True,
+) -> tuple[dict[str, object], int]:
+    """Apply one player-session event in the caller's transaction.
+
+    Both the plugin HTTP route and Chat Arkland use this canonical state
+    transition. The caller owns commit/rollback so chat snapshots and session
+    events can be committed atomically. A disconnect from a former map may
+    disable profile updates to avoid overwriting the current map identity.
+    """
+    kind = _clean(event, 16).lower()
+    if kind not in {"connect", "heartbeat", "disconnect"}:
+        return {"ok": False, "error": "invalid_event"}, 400
+    values = {
+        "steam_id": _clean(payload.get("steam_id"), 32),
+        "server_id": _clean(payload.get("server_id"), 80),
+        "session_id": _clean(payload.get("session_id"), 64),
+        "player_name": _clean(payload.get("player_name"), 128),
+        "character_id": _clean(payload.get("character_id"), 32),
+        "tribe_id": _clean(payload.get("tribe_id"), 32),
+        "tribe_name": _clean(payload.get("tribe_name"), 128),
+    }
+    if (
+        not _SERVER_ID_RE.fullmatch(values["server_id"])
+        or not _STEAM_ID_RE.fullmatch(values["steam_id"])
+        or not values["session_id"]
+    ):
+        return {"ok": False, "error": "invalid_identity"}, 400
+
+    checked_at = now or datetime.now(UTC)
+    if checked_at.tzinfo is not None:
+        checked_at = checked_at.astimezone(UTC).replace(tzinfo=None)
+    _ensure_schema(db.get_bind())
+    if update_profile:
+        _upsert_profile(db, checked_at, values)
+    row = db.execute(text(
+        "SELECT connected_at, duration_seconds, disconnected_at FROM game_player_sessions "
+        "WHERE session_id=:session_id AND steam_id=:steam_id AND server_id=:server_id"
+    ), values).first()
+
+    if kind == "connect":
+        old_sessions = db.execute(text(
+            "SELECT session_id, connected_at, last_seen_at, duration_seconds "
+            "FROM game_player_sessions WHERE server_id=:server_id AND steam_id=:steam_id "
+            "AND disconnected_at IS NULL AND session_id<>:session_id"
+        ), values).mappings().all()
+        for old in old_sessions:
+            db.execute(text(
+                "UPDATE game_player_sessions SET disconnected_at=:ended, duration_seconds=:duration "
+                "WHERE session_id=:session_id AND disconnected_at IS NULL"
+            ), {
+                "ended": old["last_seen_at"],
+                "duration": _completed_session_duration(
+                    old["connected_at"], old["last_seen_at"], old["duration_seconds"]
+                ),
+                "session_id": old["session_id"],
+            })
+        if row is None:
+            db.execute(text(
+                "INSERT INTO game_player_sessions "
+                "(session_id, server_id, steam_id, connected_at, last_seen_at, duration_seconds) "
+                "VALUES (:session_id, :server_id, :steam_id, :now, :now, 0)"
+            ), {**values, "now": checked_at})
+        elif row[2] is not None:
+            return {"ok": True, "duplicate": True}, 200
+        else:
+            db.execute(text(
+                "UPDATE game_player_sessions SET last_seen_at=:now WHERE session_id=:session_id"
+            ), {"now": checked_at, "session_id": values["session_id"]})
+    elif row is not None and row[2] is None:
+        connected = _as_datetime(row[0])
+        elapsed = max(0, int((checked_at - connected).total_seconds())) if connected else 0
+        duration = max(int(row[1] or 0), elapsed)
+        ended = checked_at if kind == "disconnect" else None
+        db.execute(text(
+            "UPDATE game_player_sessions SET last_seen_at=:now, duration_seconds=:duration, "
+            "disconnected_at=:ended WHERE session_id=:session_id"
+        ), {"now": checked_at, "duration": duration, "ended": ended, "session_id": values["session_id"]})
+    elif row is None and kind == "heartbeat":
+        db.execute(text(
+            "INSERT INTO game_player_sessions "
+            "(session_id, server_id, steam_id, connected_at, last_seen_at, duration_seconds) "
+            "VALUES (:session_id, :server_id, :steam_id, :now, :now, 0)"
+        ), {**values, "now": checked_at})
+    elif row is None:
+        return {"ok": False, "error": "session_not_found"}, 404
+    return {"ok": True}, 200
+
+
 def register_player_monitoring_routes(
     app: Flask,
     *,
@@ -179,88 +249,14 @@ def register_player_monitoring_routes(
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             return jsonify({"ok": False, "error": "invalid_json"}), 400
-        event = _clean(body.get("event"), 16).lower()
-        server_id = _clean(body.get("server_id"), 80)
-        steam_id = _clean(body.get("steam_id"), 32)
-        session_id = _clean(body.get("session_id"), 64)
-        if event not in {"connect", "heartbeat", "disconnect"}:
-            return jsonify({"ok": False, "error": "invalid_event"}), 400
-        if not _SERVER_ID_RE.fullmatch(server_id) or not _STEAM_ID_RE.fullmatch(steam_id) or not session_id:
-            return jsonify({"ok": False, "error": "invalid_identity"}), 400
-
-        now = datetime.now(UTC).replace(tzinfo=None)
-        payload = {
-            "steam_id": steam_id,
-            "server_id": server_id,
-            "session_id": session_id,
-            "player_name": _clean(body.get("player_name"), 128),
-            "character_id": _clean(body.get("character_id"), 32),
-            "tribe_id": _clean(body.get("tribe_id"), 32),
-            "tribe_name": _clean(body.get("tribe_name"), 128),
-        }
         db = session_factory()
         try:
-            _ensure_schema(db.get_bind())
-            _upsert_profile(db, now, payload)
-            row = db.execute(text(
-                "SELECT connected_at, duration_seconds, disconnected_at FROM game_player_sessions "
-                "WHERE session_id=:session_id AND steam_id=:steam_id AND server_id=:server_id"
-            ), payload).first()
-            if event == "connect":
-                # A duplicate connection on the same server closes the old session at its last heartbeat.
-                old_sessions = db.execute(text(
-                    "SELECT session_id, connected_at, last_seen_at, duration_seconds "
-                    "FROM game_player_sessions "
-                    "WHERE server_id=:server_id AND steam_id=:steam_id "
-                    "AND disconnected_at IS NULL AND session_id<>:session_id"
-                ), payload).mappings().all()
-                for old in old_sessions:
-                    db.execute(text(
-                        "UPDATE game_player_sessions SET disconnected_at=:ended, duration_seconds=:duration "
-                        "WHERE session_id=:session_id AND disconnected_at IS NULL"
-                    ), {
-                        "ended": old["last_seen_at"],
-                        "duration": _completed_session_duration(old["connected_at"], old["last_seen_at"], old["duration_seconds"]),
-                        "session_id": old["session_id"],
-                    })
-                if row is None:
-                    db.execute(text(
-                        "INSERT INTO game_player_sessions "
-                        "(session_id, server_id, steam_id, connected_at, last_seen_at, duration_seconds) "
-                        "VALUES (:session_id, :server_id, :steam_id, :now, :now, 0)"
-                    ), {**payload, "now": now})
-                elif row[2] is not None:
-                    # Replays are expected when the plugin retries after a lost response.
-                    db.commit()
-                    return jsonify({"ok": True, "duplicate": True})
-                else:
-                    db.execute(text(
-                        "UPDATE game_player_sessions SET last_seen_at=:now "
-                        "WHERE session_id=:session_id"
-                    ), {"now": now, "session_id": session_id})
-            elif row is not None and row[2] is None:
-                connected = row[0]
-                if isinstance(connected, str):
-                    connected = datetime.fromisoformat(connected)
-                elapsed = max(0, int((now - connected).total_seconds()))
-                duration = max(int(row[1] or 0), elapsed)
-                ended = now if event == "disconnect" else None
-                db.execute(text(
-                    "UPDATE game_player_sessions SET last_seen_at=:now, duration_seconds=:duration, "
-                    "disconnected_at=:ended WHERE session_id=:session_id"
-                ), {"now": now, "duration": duration, "ended": ended, "session_id": session_id})
-            elif row is None and event == "heartbeat":
-                # A heartbeat after a plugin/server restart recovers a missed connect event.
-                db.execute(text(
-                    "INSERT INTO game_player_sessions "
-                    "(session_id, server_id, steam_id, connected_at, last_seen_at, duration_seconds) "
-                    "VALUES (:session_id, :server_id, :steam_id, :now, :now, 0)"
-                ), {**payload, "now": now})
-            elif row is None:
+            result, code = ingest_session_event(db, body, body.get("event", ""))
+            if code >= 400:
                 db.rollback()
-                return jsonify({"ok": False, "error": "session_not_found"}), 404
+                return jsonify(result), code
             db.commit()
-            return jsonify({"ok": True})
+            return jsonify(result)
         except Exception:
             db.rollback()
             app.logger.exception("player_monitoring_ingest_failed")

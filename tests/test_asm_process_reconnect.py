@@ -290,8 +290,13 @@ def test_psutil_wrapper_poll_no_such_process_marks_dead():
     assert wrap.poll() == -1
 
 
-def test_scan_reconnects_like_v11036_via_exe(monkeypatch):
+def test_scan_reconnects_like_v11036_via_exe(monkeypatch, tmp_path: Path):
     import src.asm_engine.asm_server_manager as mgr
+
+    # Keep the persistence path inside pytest's isolated temporary directory;
+    # scanning fake processes must never read operational manager state.
+    last_pids_path = tmp_path / "asm_last_pids.json"
+    monkeypatch.setattr(mgr, "_last_pids_path", lambda: last_pids_path)
 
     cfg = _cfg(id="map-a")
     events: list[tuple[str, str]] = []

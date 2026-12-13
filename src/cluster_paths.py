@@ -38,13 +38,26 @@ def is_network_share_path(path: str) -> bool:
     if p.startswith("\\\\"):
         return True
     if len(p) >= 3 and p[1] == ":" and p[2] == "\\":
-        letter = p[0].upper()
-        if letter not in ("C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-                          "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"):
-            return False
-        # Unidade mapeada (Z:) — aceito em cluster de rede
-        return letter != "C" or p.lower().startswith("c:\\") is False
+        return _is_mapped_network_drive(p[:3])
     return False
+
+
+def _is_mapped_network_drive(drive_root: str) -> bool:
+    """Detecta unidades remotas sem presumir que D:, E: etc. sejam de rede."""
+    import os
+
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        get_drive_type = ctypes.windll.kernel32.GetDriveTypeW
+        get_drive_type.argtypes = [ctypes.c_wchar_p]
+        get_drive_type.restype = ctypes.c_uint
+        # DRIVE_REMOTE = 4; fixed, removable and unknown drives are local here.
+        return get_drive_type(drive_root) == 4
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def looks_like_local_drive_path(path: str) -> bool:

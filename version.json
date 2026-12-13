@@ -1,7 +1,7 @@
 {
-    "version": "1.12.53",
-    "date": "2026-12-10",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.53/ARKLAND-Multi-Setup-v1.12.53.exe",
+    "version": "1.12.54",
+    "date": "2026-12-12",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.54/ARKLAND-Multi-Setup-v1.12.54.exe",
     "changelog": [
         "Documentação: registra a retomada do StructureLimits em 03/12, o checkout atual 0.9.16-dev e a consulta aos cinco mapas; diferencia a cópia antiga do código principal e explicita certificação, homologação e licença persistente ainda pendentes.",
         "Atendimento: espelha horizontalmente somente o robô do botão de ajuda para olhar à esquerda, mantendo a placa legível e compensando o movimento horizontal das pupilas para acompanhar o cursor. Recupera neste checkout o componente do robô já presente na versão publicada.",
