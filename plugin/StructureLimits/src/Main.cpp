@@ -4,6 +4,8 @@
 #include "StructureLimitsConfig.h"
 #include "DurableOutbox.h"
 #include "LocalSnapshotStore.h"
+#include "LiveInventoryRuntime.h"
+#include "PlacementRuntime.h"
 
 #include <memory>
 #include <set>
@@ -17,12 +19,15 @@ namespace {
 
 bool g_probeHookInstalled = false;
 bool g_beginPlayHookInstalled = false;
+bool g_traceBeginPlay = false;
 bool g_destroyedHookInstalled = false;
 bool g_demolishHookInstalled = false;
 bool g_pickupHookInstalled = false;
 bool g_multiUseHookInstalled = false;
 bool g_residentProbeTimerInstalled = false;
 bool g_residentProbeCompleted = false;
+bool g_finalPlacementInstalled = false;
+bool g_worldCleanupInstalled = false;
 UClass* g_supplyCrateBaseClass = nullptr;
 std::unique_ptr<StructureLimits::LimitEngine> g_limitEngine;
 std::unique_ptr<StructureLimits::LocalSnapshotStore> g_snapshotStore;
@@ -45,6 +50,9 @@ DECLARE_HOOK(APrimalStructure_BPOnStructurePickup, void, APrimalStructure*,
     APlayerController*, TSubclassOf<UPrimalItem>, UPrimalItem*, bool);
 DECLARE_HOOK(APrimalStructure_TryMultiUse, bool, APrimalStructure*,
     APlayerController*, int);
+DECLARE_HOOK(APrimalStructure_FinalStructurePlacement, bool, APrimalStructure*,
+    APlayerController*, FVector, FRotator, FRotator, APawn*, FName, bool);
+DECLARE_HOOK(UWorld_CleanupWorld,void,UWorld*,bool,bool,UWorld*);
 
 namespace {
 
@@ -147,13 +155,36 @@ void __fastcall Hook_APrimalStructure_BeginPlay(APrimalStructure* structure) {
     APrimalStructure_BeginPlay_original(structure);
     // BeginPlay also fires for structures loaded from a save. This is evidence
     // of actor lifecycle only; it must never be counted as a new placement.
-    LogStructureLifecycle("begin_play", structure);
+    if(g_traceBeginPlay)LogStructureLifecycle("begin_play", structure);
+    try {StructureLimits::ObserveLiveSpawn(structure);}
+    catch(const std::exception& error){StructureLimits::SuspendPlacementRuntime(error.what());}
+}
+
+void __fastcall Hook_UWorld_CleanupWorld(UWorld* world,bool sessionEnded,bool resources,UWorld* nextWorld){
+    if(world==ArkApi::GetApiUtils().GetWorld())StructureLimits::SuspendLiveInventory();
+    UWorld_CleanupWorld_original(world,sessionEnded,resources,nextWorld);
 }
 
 void __fastcall Hook_APrimalStructure_Destroyed(APrimalStructure* structure) {
     // Capture identity before the original teardown can invalidate actor data.
     LogStructureLifecycle("destroyed_callback", structure);
+    try { StructureLimits::ObserveLiveDestruction(structure); }
+    catch (const std::exception& e) { StructureLimits::SuspendPlacementRuntime(e.what());Log::GetLog()->error("StructureLimits live destruction: {}",e.what()); }
+    try { StructureLimits::RemovePlacementGate(structure); }
+    catch(const std::exception& e){StructureLimits::SuspendPlacementRuntime(e.what());}
     APrimalStructure_Destroyed_original(structure);
+}
+
+bool __fastcall Hook_APrimalStructure_FinalStructurePlacement(
+    APrimalStructure* structure,APlayerController* player,FVector location,
+    FRotator rotation,FRotator view,APawn* attach,FName bone,bool flipped) {
+    const bool placed=APrimalStructure_FinalStructurePlacement_original(
+        structure,player,location,rotation,view,attach,bone,flipped);
+    try { StructureLimits::CompletePlacementGate(structure,player,placed); }
+    catch(const std::exception& e){StructureLimits::SuspendPlacementRuntime(e.what());}
+    if(placed)try { StructureLimits::ObserveCompletedPlacement(structure,player); }
+    catch(const std::exception& e){StructureLimits::SuspendPlacementRuntime(e.what());Log::GetLog()->error("StructureLimits completed placement: {}",e.what());}
+    return placed;
 }
 
 void __fastcall Hook_APrimalStructure_Demolish(
@@ -227,12 +258,14 @@ int __fastcall Hook_APrimalStructure_IsAllowedToBuild(
     APrimalStructure* structure, APlayerController* controller,
     FVector atLocation, FRotator atRotation, FPlacementData* placementData,
     bool dontAdjustForMaxRange, FRotator playerViewRotation, bool finalPlacement) {
+    StructureLimits::PlacementProbe probe;
+    try{probe=StructureLimits::ProbeBeforePlacement(structure,controller,finalPlacement);}
+    catch(const std::exception& error){StructureLimits::SuspendPlacementRuntime(error.what());}
     const int originalResult = APrimalStructure_IsAllowedToBuild_original(
         structure, controller, atLocation, atRotation, placementData,
         dontAdjustForMaxRange, playerViewRotation, finalPlacement);
 
-    // Diagnostic only: observe final checks after the game's decision. Never
-    // veto, reserve capacity, consume items, or claim that placement succeeded.
+    // Preserve the game's result. The gate only handles otherwise allowed final checks.
     if (finalPlacement && structure != nullptr) {
         std::string blueprint = "<unknown>";
         if (structure->ClassField() != nullptr) {
@@ -254,11 +287,20 @@ int __fastcall Hook_APrimalStructure_IsAllowedToBuild(
             structure->TargetingTeamField(), blueprint, blueprintKey,
             atLocation.X, atLocation.Y, atLocation.Z);
     }
-    return originalResult;
+    try{return StructureLimits::CheckPlacementGate(structure,controller,atLocation,finalPlacement,originalResult,probe);}
+    catch(const std::exception& e){StructureLimits::SuspendPlacementRuntime(e.what());return originalResult;}
 }
 
 namespace {
 void DisableInstalledHooks() {
+    if(g_worldCleanupInstalled){
+        ArkApi::GetHooks().DisableHook("UWorld.CleanupWorld",Hook_UWorld_CleanupWorld);
+        g_worldCleanupInstalled=false;
+    }
+    if(g_finalPlacementInstalled){
+        ArkApi::GetHooks().DisableHook("APrimalStructure.FinalStructurePlacement",Hook_APrimalStructure_FinalStructurePlacement);
+        g_finalPlacementInstalled=false;
+    }
     if (g_probeHookInstalled) {
         ArkApi::GetHooks().DisableHook(
             "APrimalStructure.IsAllowedToBuild",
@@ -310,7 +352,9 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
         g_supplyCrateBaseClass =
             APrimalStructureItemContainer_SupplyCrate::GetPrivateStaticClass(nullptr);
         g_limitEngine = std::make_unique<StructureLimits::LimitEngine>(
-            config.limits, identity);
+            config.limits, identity,
+            config.liveInventoryEnabled && !config.placementPilotEnabled &&
+                !config.generalEnforcementEnabled);
         g_snapshotStore = std::make_unique<StructureLimits::LocalSnapshotStore>(
             config.localSnapshotFile, identity);
         g_outbox = std::make_unique<StructureLimits::DurableOutbox>(
@@ -339,12 +383,13 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
         if (!outboxError.empty())
             Log::GetLog()->warn("StructureLimits: outbox needs attention: {}", outboxError);
 
-        const bool observePlacement = config.observationProbeEnabled;
+        const bool observePlacement = config.observationProbeEnabled || config.liveInventoryEnabled;
         const bool observeLifecycle = config.lifecycleObservationEnabled;
         const bool observeResidentInventory = config.residentInventoryProbeEnabled;
-        const bool observeBeginPlay = observeLifecycle &&
-            config.lifecycleBeginPlayObservationEnabled;
-        if (!observePlacement && !observeLifecycle && !observeResidentInventory) {
+        const bool liveInventory = config.liveInventoryEnabled;
+        g_traceBeginPlay=observeLifecycle&&config.lifecycleBeginPlayObservationEnabled;
+        const bool observeBeginPlay = liveInventory||g_traceBeginPlay;
+        if (!observePlacement && !observeLifecycle && !observeResidentInventory && !liveInventory) {
             Log::GetLog()->warn("StructureLimits: observers are disabled; no game hooks installed");
             Log::GetLog()->warn("StructureLimits: enforcement suspended; complete live inventory and validated placement hook are unavailable");
             return;
@@ -364,7 +409,7 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
                 &APrimalStructure_BeginPlay_original);
             g_beginPlayHookInstalled = true;
         }
-        if (observeLifecycle) {
+        if (observeLifecycle || liveInventory) {
             ArkApi::GetHooks().SetHook(
                 "APrimalStructure.Destroyed",
                 Hook_APrimalStructure_Destroyed,
@@ -392,9 +437,17 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
                 &ProbeResidentWorldOncePlayersArePresent);
             g_residentProbeTimerInstalled = true;
         }
+        if(liveInventory){
+            ArkApi::GetHooks().SetHook("UWorld.CleanupWorld",Hook_UWorld_CleanupWorld,&UWorld_CleanupWorld_original);
+            g_worldCleanupInstalled=true;
+            ArkApi::GetHooks().SetHook("APrimalStructure.FinalStructurePlacement",Hook_APrimalStructure_FinalStructurePlacement,&APrimalStructure_FinalStructurePlacement_original);
+            g_finalPlacementInstalled=true;
+            StructureLimits::StartLiveInventory(config,*g_outbox,*g_limitEngine);
+        }
         Log::GetLog()->warn(
-            "StructureLimits: observer hooks only; enforcement suspended; removal action hooks (Demolish/BPOnStructurePickup/TryMultiUse) are diagnostic candidates and require validation before counting");
+            "StructureLimits: enforcement suspended; live ledger is observational; complete coverage and pre-consumption veto are not validated");
     } catch (const std::exception& e) {
+        StructureLimits::StopLiveInventory();
         DisableInstalledHooks();
         if (g_residentProbeTimerInstalled) {
             ArkApi::GetCommands().RemoveOnTimerCallback(
@@ -411,6 +464,7 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
 
 extern "C" __declspec(dllexport) void Plugin_Unload() {
     DisableInstalledHooks();
+    StructureLimits::StopLiveInventory();
     if (g_residentProbeTimerInstalled) {
         ArkApi::GetCommands().RemoveOnTimerCallback(
             "StructureLimitsResidentInventoryProbe");

@@ -5,13 +5,20 @@
     "LifecycleObservationEnabled": false,
     "LifecycleBeginPlayObservationEnabled": false,
     "ResidentInventoryProbeEnabled": false,
+    "LiveInventoryEnabled": false,
+    "PlacementPilotEnabled": false,
+    "GeneralEnforcementEnabled": false,
+    "PersistentLicensesEnabled": false,
+    "PersistentLicensesFile": "",
+    "LicenseOfflinePolicy": "",
     "MapName": "",
     "InstancePath": "",
     "LPG": 0,
-    "ExtraPercentage": 25,
+    "ExtraPercentage": 75,
     "SpecificBlueprints": [],
     "EnforcementRequiresValidatedInventory": true,
     "LocalSnapshotFile": "",
-    "LocalOutboxDirectory": ""
+    "LocalOutboxDirectory": "",
+    "OfflineOwnersFile": ""
   }
 }

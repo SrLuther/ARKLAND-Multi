@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +22,7 @@ OFFICIAL_PLUGINS: dict[str, dict[str, str]] = {
     "FazendaRecursos": {"folder": "FazendaRecursos", "dll": "FazendaRecursos.dll"},
     "Moderation": {"folder": "Moderation", "dll": "Moderation.dll"},
     "ChatArkland": {"folder": "ChatArkland", "dll": "ChatArkland.dll"},
+    "StructureLimits": {"folder": "StructureLimits", "dll": "StructureLimits.dll"},
 }
 
 # Slug da pasta PluginInfo no bundle PyInstaller (plugins/<slug>/PluginInfo.json)
@@ -32,30 +35,66 @@ _BUNDLE_INFO_SLUGS: dict[str, str] = {
     "FazendaRecursos": "fazenda",
     "Moderation": "moderation",
     "ChatArkland": "chatarkland",
+    "StructureLimits": "structurelimits",
 }
 
 PluginVersionStatus = Literal["missing", "match", "outdated", "newer", "unknown", "not_installed"]
 
 
-def parse_version_tuple(version: str | int | float | None) -> tuple[int, ...]:
+@dataclass(frozen=True)
+class _ParsedVersion:
+    """Comparable SemVer core and prerelease identifiers."""
+
+    core: tuple[int, int, int]
+    prerelease: tuple[int | str, ...] | None
+
+
+_VERSION_PATTERN = re.compile(
+    r"^(?P<core>\d+(?:\.\d+){0,2})"
+    r"(?:-(?P<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+)
+
+
+def _parse_version(version: str | int | float | None) -> _ParsedVersion | None:
+    """Parse release versions and SemVer prereleases such as ``0.9.20-dev``."""
     if version is None:
-        return (0,)
+        return None
     if isinstance(version, (int, float)):
         text = _decode_arkapi_float_version(float(version))
     else:
         text = str(version).strip().lstrip("vV")
-    if not text:
-        return (0,)
-    parts: list[int] = []
-    for piece in text.split("."):
-        piece = piece.strip()
-        if not piece:
-            continue
-        try:
-            parts.append(int(piece))
-        except ValueError:
-            return (0,)
-    return tuple(parts) or (0,)
+    match = _VERSION_PATTERN.fullmatch(text)
+    if not match:
+        return None
+
+    core_parts = [int(part) for part in match.group("core").split(".")]
+    core_parts.extend([0] * (3 - len(core_parts)))
+    prerelease_text = match.group("prerelease")
+    prerelease: tuple[int | str, ...] | None = None
+    if prerelease_text is not None:
+        identifiers: list[int | str] = []
+        for identifier in prerelease_text.split("."):
+            if identifier.isdigit():
+                # SemVer numeric prerelease identifiers cannot have leading zeros.
+                if len(identifier) > 1 and identifier.startswith("0"):
+                    return None
+                identifiers.append(int(identifier))
+            else:
+                identifiers.append(identifier)
+        prerelease = tuple(identifiers)
+    return _ParsedVersion((core_parts[0], core_parts[1], core_parts[2]), prerelease)
+
+
+def is_comparable_version(version: str | int | float | None) -> bool:
+    """Return whether a version label can be ordered without guessing."""
+    return _parse_version(version) is not None
+
+
+def parse_version_tuple(version: str | int | float | None) -> tuple[int, ...]:
+    """Return the numeric release core, preserving the legacy invalid sentinel."""
+    parsed = _parse_version(version)
+    return parsed.core if parsed is not None else (0,)
 
 
 def _decode_arkapi_float_version(value: float) -> str:
@@ -76,17 +115,39 @@ def format_plugin_version(version: str | int | float | None) -> str:
 
 
 def compare_versions(left: str | int | float | None, right: str | int | float | None) -> int:
-    """Retorna -1 se left < right, 0 se igual, 1 se left > right."""
-    a = parse_version_tuple(left)
-    b = parse_version_tuple(right)
-    length = max(len(a), len(b))
-    a_padded = a + (0,) * (length - len(a))
-    b_padded = b + (0,) * (length - len(b))
-    if a_padded < b_padded:
+    """Compare releases and prereleases using SemVer precedence."""
+    parsed_left = _parse_version(left)
+    parsed_right = _parse_version(right)
+    if parsed_left is None or parsed_right is None:
+        # Preserve the previous behavior for callers comparing malformed labels;
+        # callers that perform updates must first require is_comparable_version.
+        a = parse_version_tuple(left)
+        b = parse_version_tuple(right)
+        length = max(len(a), len(b))
+        a_padded = a + (0,) * (length - len(a))
+        b_padded = b + (0,) * (length - len(b))
+        return (a_padded > b_padded) - (a_padded < b_padded)
+
+    if parsed_left.core < parsed_right.core:
         return -1
-    if a_padded > b_padded:
+    if parsed_left.core > parsed_right.core:
         return 1
-    return 0
+    left_pre = parsed_left.prerelease
+    right_pre = parsed_right.prerelease
+    if left_pre is None or right_pre is None:
+        if left_pre is None and right_pre is None:
+            return 0
+        return 1 if left_pre is None else -1
+
+    for left_id, right_id in zip(left_pre, right_pre):
+        if left_id == right_id:
+            continue
+        if isinstance(left_id, int) and isinstance(right_id, str):
+            return -1
+        if isinstance(left_id, str) and isinstance(right_id, int):
+            return 1
+        return 1 if left_id > right_id else -1
+    return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
 
 
 def read_plugin_info_version(path: Path) -> str | None:

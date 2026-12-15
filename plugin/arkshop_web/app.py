@@ -3058,6 +3058,8 @@ def _load_settings() -> dict[str, Any]:
         "lumo_bot_token": "",
         "lumo_guild_id": "",
         "lumo_interaction_channel_id": "",
+        "lumo_game_chat_enabled": False,
+        "lumo_game_chat_channel_id": "",
         "lumo_status_channel_id": "",
         "lumo_trigger_enabled": {"STATUS": True, "BETLAND": True, "LICENCAS": True, "VOTACAO": True},
         "lumo_trigger_aliases": {},
@@ -20353,7 +20355,10 @@ if __name__ == "__main__":
     try:
         from lumo_gateway import get_lumo_runtime
         _lumo_runtime = get_lumo_runtime()
-        if _lumo_runtime is not None and _load_settings().get("lumo_assistant_enabled"):
+        if _lumo_runtime is not None and (
+            _load_settings().get("lumo_assistant_enabled")
+            or _load_settings().get("lumo_game_chat_enabled")
+        ):
             _lumo_ok, _lumo_message = _lumo_runtime.reconfigure()
             log.info("Lumo Gateway boot: %s", _lumo_message)
         atexit.register(lambda: _lumo_runtime.stop() if _lumo_runtime is not None else None)

@@ -1,10 +1,9 @@
 {
-    "version": "1.12.55",
-    "date": "2026-12-13",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.55/ARKLAND-Multi-Setup-v1.12.55.exe",
+    "version": "1.12.56",
+    "date": "2026-12-14",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.56/ARKLAND-Multi-Setup-v1.12.56.exe",
     "changelog": [
-        "Gerenciador: adiciona a instalação em lote do ChatArkland à aba Loja, mostra sua versão por servidor e preserva config.json personalizada.",
-        "Gerenciador: reorganiza as ações de plugins em grade de botões uniformes com três linhas e corrige a cópia do config.json padrão a partir do bundle congelado.",
-        "Limitação conhecida: a opção ShowTimestamp está no config.json, mas o formatador do chat ainda não a aplica; a hora permanece conforme o template da mensagem."
+        "StructureLimits 0.9.20-dev: adiciona /limites em modo observacional, instalação pelo gerenciador e indexador offline empacotado. Novas instalações mantêm pilotos, licenças e fiscalização geral desligados; validação em servidor e release continuam pendentes.",
+        "Fix: Chat Arkland: conecta o transporte Discord ao Gateway do Lumo, separa o canal dedicado do canal de interação e mantém a ponte desativada até configuração explícita; publicação e homologação online pendentes."
     ]
 }

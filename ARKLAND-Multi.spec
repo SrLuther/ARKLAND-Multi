@@ -49,6 +49,13 @@ a = Analysis(
         ('plugin/ChatArkland/bin/ChatArkland.dll',     'plugins/chatarkland'),
         ('plugin/ChatArkland/bin/PluginInfo.json',     'plugins/chatarkland'),
         ('plugin/ChatArkland/configs/config.json',     'plugins/chatarkland'),
+        # StructureLimits package is produced by its serial plugin build. Keep
+        # the helper and metadata beside the installer assets so an installed
+        # manager can deploy the plugin without relying on the source checkout.
+        ('plugin/StructureLimits/bin/StructureLimits.dll', 'plugins/structurelimits'),
+        ('plugin/StructureLimits/bin/ARKLAND-OwnerIndexer.exe', 'plugins/structurelimits'),
+        ('plugin/StructureLimits/configs/PluginInfo.json', 'plugins/structurelimits'),
+        ('plugin/StructureLimits/configs/config.json.example', 'plugins/structurelimits'),
         ('plugin/Permissions/configs/config.json',   'Permissions/configs'),
         ('config/mapas_cross_chat_ids.json',         'config'),
         ('src/data/nivel200.txt',                    'src/data'),

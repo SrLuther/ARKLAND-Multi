@@ -186,8 +186,9 @@ $pluginBuildPaths = [ordered]@{
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
     $sourceRoot = $pluginBuildPaths[$pluginName]
-    $changed = @(& git diff --name-only HEAD -- $sourceRoot 2>$null)
-    $changed += @(& git ls-files --others --exclude-standard -- $sourceRoot 2>$null)
+    $changed = @()
+    try { $changed = @(& git diff --name-only HEAD -- $sourceRoot 2>$null -ErrorAction SilentlyContinue) } catch {}
+    try { $changed += @(& git ls-files --others --exclude-standard -- $sourceRoot 2>$null -ErrorAction SilentlyContinue) } catch {}
     if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' }) {
         $pluginsToBuild.Add($pluginName)
     }
@@ -197,7 +198,7 @@ $env:BUILD_PLUGIN_LIST = if ($pluginsToBuild.Count) { $pluginsToBuild -join "," 
 Write-Host "      Plugins recompilados nesta versao: $($env:BUILD_PLUGIN_LIST)"
 # 2>&1 faz o merge de stderr→stdout no nível do cmd, evitando NativeCommandError
 # quando $ErrorActionPreference = Stop e o script está num pipeline (Tee-Object).
-cmd /c "build.bat 2>&1"
+cmd /c "`"$root\\build.bat`" 2>&1"
 $buildExit = $LASTEXITCODE
 if ($null -eq $oldBuildPluginList) { Remove-Item Env:BUILD_PLUGIN_LIST -ErrorAction SilentlyContinue } else { $env:BUILD_PLUGIN_LIST = $oldBuildPluginList }
 Pop-Location

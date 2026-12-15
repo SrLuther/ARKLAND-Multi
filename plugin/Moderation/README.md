@@ -3,7 +3,9 @@
 ## Ajustes de atributos — homologação
 
 O módulo opcional `EnableItemAttributes` lê `item_attributes.json` na pasta do
-plugin. O arquivo é um array de regras por `class_path`, com campos opcionais
+plugin. Ele configura limites individuais por classe de item; não substitui o
+multiplicador global `ItemStackSizeMultiplier` do `GameUserSettings.ini` nem os
+overrides `ConfigOverrideItemMaxQuantity` do `Game.ini`. O arquivo é um array de regras por `class_path`, com campos opcionais
 `stack`, `stack_weight` (peso da pilha cheia) e `cooldown_seconds`. O painel
 exporta uma regra a partir do rascunho, sem dados do jogador. Nenhum save de
 outro mod é lido.
@@ -27,6 +29,10 @@ Ao resolver um servidor por `plugin_config_path`, a raiz é a pasta anterior a
 `ShooterGame`; o próprio caminho do plugin é montado a partir dela.
 
 Plugin único ASE/ArkServerAPI com **TribeNotifications** e **ItemManager**. Build de homologação: não representa a implementação integral das duas especificações.
+
+Relatórios `/tribo` usam a transformação mundial da estrutura selecionada para
+registrar coordenadas. Em estruturas anexadas a plataformas, a posição relativa
+ao pai não deve ser interpretada como coordenada do mapa.
 
 ## Instalação confirmada — servidor 05, 05/12/2026
 
@@ -68,9 +74,13 @@ Uma demonstração separada, com SQLite e exemplos fictícios, está em http://1
 
 ## Configuração e build
 
-Usar [configs/config.json](configs/config.json) como modelo, sem versionar credenciais reais. `WebUrl` deve ser HTTPS, exceto no teste local explicitamente habilitado; `ApiKey` deve coincidir com o backend. `ServerId` identifica o servidor, não apenas o mapa. `AdminSteamIds` controla `/tribo` junto com o estado admin nativo. `/item` é público.
+Usar [configs/config.json](configs/config.json) como modelo, sem versionar credenciais reais. `WebUrl` deve ser HTTPS; HTTP só é aceito para `localhost`, `127.0.0.1` ou `::1` com `AllowInsecureLocalTest=true`. A chave é rejeitada se contiver caracteres de controle ou exceder o limite. `ServerId` identifica o servidor, não apenas o mapa. `AdminSteamIds` controla `/tribo` junto com o estado admin nativo. `/item` é público.
 
 Compilar com [build_cl.bat](build_cl.bat). Binários em [bin/](bin/). O console é compilado pelo [spec dedicado](../../Moderation-Console.spec), sem catálogo privado incorporado.
+
+O teste unitário da extração XYZ de transformações pode ser executado por
+[build_tests.bat](build_tests.bat); ele compila e roda em `%TEMP%`, sem iniciar
+o jogo ou escrever em `bin/`.
 
 Instalações futuras: copiar DLL, PluginInfo e configuração para a pasta Moderation; carregar por RCON `plugins.load Moderation`. Para rollback, `plugins.unload Moderation` antes de retirar arquivos. Não sobrescrever DLL carregada.
 
@@ -86,7 +96,7 @@ Instalações futuras: copiar DLL, PluginInfo e configuração para a pasta Mode
 
 ## Limites desta primeira versão
 
-Ainda pendentes: upload/limpeza de mídia, avisos individuais 15min/3h, deduplicação distribuída e entrega persistente; catálogo completo, importações, aprovação/configurações por destino e mutações de propriedades ItemManager. Não há hooks de alteração de stack, peso, cooldown, crafting ou equipamentos. Nenhum arquivo de outro plugin foi removido e nenhuma personalização/punição foi aplicada.
+Ainda pendentes: upload/limpeza de mídia, avisos individuais 15min/3h, deduplicação distribuída e entrega persistente; catálogo completo, importações, aprovação/configurações por destino e mutações de propriedades ItemManager. Stack e peso são configurados por valores da classe e atualização periódica do inventário do jogador, sem hook dedicado; não há integração de crafting/equipamentos ou suporte a inventários de dinos/estruturas. Cooldown usa hook de uso do item. Nenhum arquivo de outro plugin foi removido e nenhuma personalização/punição foi aplicada.
 
 As sessões usam limites preliminares de homologação (60 segundos e 2000 bytes); não consolidam as decisões pendentes da especificação. A coleta de tribos lê o cache nativo com tamanho refletido: falha explicitamente se os dados não estiverem carregados. Steam ID não resolvido é vazio, nunca inventado. Coordenadas atuais vêm do componente raiz; estruturas anexadas exigem validação antes de uso administrativo definitivo.
 

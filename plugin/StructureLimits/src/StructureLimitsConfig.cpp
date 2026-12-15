@@ -96,6 +96,24 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
         section, "LifecycleBeginPlayObservationEnabled", false);
     result.residentInventoryProbeEnabled = ReadBoolean(
         section, "ResidentInventoryProbeEnabled", false);
+    result.liveInventoryEnabled = ReadBoolean(section,"LiveInventoryEnabled",false);
+    result.placementPilotEnabled = ReadBoolean(section,"PlacementPilotEnabled",false);
+    result.generalEnforcementEnabled = ReadBoolean(section,"GeneralEnforcementEnabled",false);
+    result.persistentLicensesEnabled = ReadBoolean(section,"PersistentLicensesEnabled",false);
+    result.persistentLicensesFile = PathFromUtf8(ReadString(section,"PersistentLicensesFile"));
+    result.licenseOfflinePolicy = ReadString(section,"LicenseOfflinePolicy");
+    if(result.persistentLicensesEnabled&&(!result.persistentLicensesFile.is_absolute()||
+       result.licenseOfflinePolicy!="confirmed_until_expiry"))
+        throw std::invalid_argument("Persistent licenses require an absolute file and explicit confirmed_until_expiry policy");
+    if(result.placementPilotEnabled&&!result.liveInventoryEnabled)
+        throw std::invalid_argument("PlacementPilotEnabled requires LiveInventoryEnabled");
+    if(result.generalEnforcementEnabled&&(!result.enabled||!result.liveInventoryEnabled||!result.persistentLicensesEnabled))
+        throw std::invalid_argument("GeneralEnforcementEnabled requires enabled live inventory and persistent licenses");
+    if(result.generalEnforcementEnabled&&result.placementPilotEnabled)
+        throw std::invalid_argument("General enforcement and temporary pilots are mutually exclusive");
+    const bool observerOnly = result.liveInventoryEnabled &&
+        !result.placementPilotEnabled && !result.generalEnforcementEnabled;
+    const bool requireConfiguredLimits = !observerOnly;
     result.enforcementRequiresValidatedInventory =
         ReadBoolean(section, "EnforcementRequiresValidatedInventory", true);
     if (!result.enforcementRequiresValidatedInventory)
@@ -121,11 +139,20 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
                 throw std::invalid_argument("Specific blueprint requires Blueprint and positive LEG");
             if (!result.limits.specificPrimary.emplace(blueprint, limit).second)
                 throw std::invalid_argument("Duplicate specific blueprint: " + blueprint);
+            const auto name=ReadString(item,"Name");
+            if(name.size()>480||name.find_first_of("\r\n<>")!=std::string::npos)
+                throw std::invalid_argument("Specific structure Name is invalid");
+            if(!name.empty())result.limits.specificNames.emplace(blueprint,name);
+            if (item.contains("LEE") && !item.at("LEE").is_null())
+                result.limits.specificExtraOverrides.emplace(blueprint, ReadUnsigned(item, "LEE", 0));
         }
     }
 
     result.localOutboxDirectory = PathFromUtf8(
         ReadString(section, "LocalOutboxDirectory"));
+    result.offlineOwnersFile = PathFromUtf8(ReadString(section, "OfflineOwnersFile"));
+    if(!result.offlineOwnersFile.empty()&&!result.offlineOwnersFile.is_absolute())
+        throw std::invalid_argument("OfflineOwnersFile must be absolute");
     result.localSnapshotFile = PathFromUtf8(
         ReadString(section, "LocalSnapshotFile"));
     if (result.enabled) {
@@ -139,7 +166,7 @@ PluginConfiguration ParsePluginConfiguration(const std::string& jsonText) {
             throw std::invalid_argument("LocalOutboxDirectory must be absolute");
         if (result.localSnapshotFile.empty() || !result.localSnapshotFile.is_absolute())
             throw std::invalid_argument("Enabled plugin requires an absolute LocalSnapshotFile");
-        result.limits.Validate();
+        result.limits.Validate(requireConfiguredLimits);
         (void)result.Identity();
     } else if (result.limits.globalPrimary != 0) {
         result.limits.Validate();
@@ -155,6 +182,56 @@ PluginConfiguration LoadPluginConfiguration(const std::filesystem::path& path) {
     if (!input.good() && !input.eof())
         throw std::runtime_error("Cannot read Structure Limits configuration");
     return ParsePluginConfiguration(contents.str());
+}
+
+std::string ReloadConfigurationPolicyError(
+    const PluginConfiguration& current,
+    const PluginConfiguration& candidate) {
+    std::vector<std::string> changed;
+    const auto compare = [&changed](bool equal, const char* field) {
+        if (!equal) changed.emplace_back(field);
+    };
+    compare(current.enabled == candidate.enabled, "Enabled");
+    compare(current.observationProbeEnabled == candidate.observationProbeEnabled,
+            "ObservationProbeEnabled");
+    compare(current.lifecycleObservationEnabled == candidate.lifecycleObservationEnabled,
+            "LifecycleObservationEnabled");
+    compare(current.lifecycleBeginPlayObservationEnabled == candidate.lifecycleBeginPlayObservationEnabled,
+            "LifecycleBeginPlayObservationEnabled");
+    compare(current.residentInventoryProbeEnabled == candidate.residentInventoryProbeEnabled,
+            "ResidentInventoryProbeEnabled");
+    compare(current.liveInventoryEnabled == candidate.liveInventoryEnabled,
+            "LiveInventoryEnabled");
+    compare(current.placementPilotEnabled == candidate.placementPilotEnabled,
+            "PlacementPilotEnabled");
+    compare(current.generalEnforcementEnabled == candidate.generalEnforcementEnabled,
+            "GeneralEnforcementEnabled");
+    compare(current.persistentLicensesEnabled == candidate.persistentLicensesEnabled,
+            "PersistentLicensesEnabled");
+    compare(current.persistentLicensesFile == candidate.persistentLicensesFile,
+            "PersistentLicensesFile");
+    compare(current.licenseOfflinePolicy == candidate.licenseOfflinePolicy,
+            "LicenseOfflinePolicy");
+    compare(current.enforcementRequiresValidatedInventory == candidate.enforcementRequiresValidatedInventory,
+            "EnforcementRequiresValidatedInventory");
+    compare(current.mapName == candidate.mapName, "MapName");
+    compare(current.instancePath == candidate.instancePath, "InstancePath");
+    compare(current.localSnapshotFile == candidate.localSnapshotFile,
+            "LocalSnapshotFile");
+    compare(current.localOutboxDirectory == candidate.localOutboxDirectory,
+            "LocalOutboxDirectory");
+    compare(current.offlineOwnersFile == candidate.offlineOwnersFile,
+            "OfflineOwnersFile");
+    if (changed.empty()) return {};
+
+    std::ostringstream message;
+    message << "Reload rejected; immutable configuration changed: ";
+    for (std::size_t i = 0; i < changed.size(); ++i) {
+        if (i != 0) message << ", ";
+        message << changed[i];
+    }
+    message << ". Previous configuration retained.";
+    return message.str();
 }
 
 } // namespace StructureLimits

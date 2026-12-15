@@ -23,6 +23,7 @@ from ..shop_integration import (
     install_fazendarecursos_to_server,
     install_moderation_to_server,
     install_chatarkland_to_server,
+    install_structurelimits_to_server,
 )
 from ..ui_constants import (
     _CARD_BG,
@@ -41,7 +42,7 @@ _PLUGINS = _ARKAPI / "Plugins"
 
 # Plugins ARKLAND com versão sincronizada ao app (instalação embutida)
 _ARKLAND_PLUGINS = frozenset({
-    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos", "Moderation", "ChatArkland",
+    "CustomShop", "CustomDinoDeliver", "ArkPlayer", "ArkEventHunt", "EngramLevel", "FazendaRecursos", "Moderation", "ChatArkland", "StructureLimits",
 })
 
 # ── Definição dos plugins oficiais ───────────────────────────────────────────
@@ -178,6 +179,19 @@ _OFFICIAL_PLUGINS = [
                       "Preserva config.json e não executa migrações automaticamente.",
         "url":        "",
         "detect":     lambda d: (d / _PLUGINS / "ChatArkland" / "ChatArkland.dll").is_file(),
+        "install_to": lambda d: d / _PLUGINS,
+    },
+    {
+        "name":       "StructureLimits",
+        "version":    expected_plugin_version("StructureLimits"),
+        "author":     "ARKLAND",
+        "tag":        "Plugin — observação e limites",
+        "tag_color":  "#1a3a4a",
+        "desc":       "Registra /limites e observa o inventário do mapa. Novas instalações "
+                      "começam sem fiscalização, pilotos ou licenças; configure os limites "
+                      "depois da instalação e valide o inventário antes de ativar qualquer bloqueio.",
+        "url":        "",
+        "detect":     lambda d: (d / _PLUGINS / "StructureLimits" / "StructureLimits.dll").is_file(),
         "install_to": lambda d: d / _PLUGINS,
     },
 ]
@@ -370,6 +384,12 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
                     elif name == "ChatArkland":
                         copied, notes = install_chatarkland_to_server(
                             srv.install_dir, overwrite_dlls=True,
+                        )
+                    elif name == "StructureLimits":
+                        copied, notes = install_structurelimits_to_server(
+                            srv.install_dir,
+                            overwrite_dlls=True,
+                            map_name=str(getattr(srv, "map", "") or ""),
                         )
                     else:
                         copied, notes = install_arkplayer_to_server(

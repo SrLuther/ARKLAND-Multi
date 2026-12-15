@@ -1,4 +1,5 @@
 #include "Moderation.h"
+#include "TransportPolicy.h"
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <winhttp.h>
@@ -56,11 +57,14 @@ std::string Post(const Job& job) {
     URL_COMPONENTS parts{}; parts.dwStructSize = sizeof(parts);
     parts.dwHostNameLength = parts.dwUrlPathLength = static_cast<DWORD>(-1);
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts)) throw std::runtime_error("WebUrl invalida");
-    if (parts.nScheme != INTERNET_SCHEME_HTTPS && !config.value("AllowInsecureLocalTest", false))
-        throw std::runtime_error("HTTPS obrigatorio (HTTP somente em teste local explicitamente habilitado)");
+    const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
+    if (parts.nScheme != INTERNET_SCHEME_HTTPS &&
+        !(parts.nScheme == INTERNET_SCHEME_HTTP &&
+          IsAllowedInsecureHttpHost(host, config.value("AllowInsecureLocalTest", false))))
+        throw std::runtime_error("HTTPS obrigatorio; HTTP permitido apenas em loopback de teste");
     Handle session(WinHttpOpen(L"ARKLAND-Moderation/0.1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0));
     WinHttpSetTimeouts(session.value, 3000, 3000, 5000, 5000);
-    const std::wstring host(parts.lpszHostName, parts.dwHostNameLength), path(parts.lpszUrlPath, parts.dwUrlPathLength);
+    const std::wstring path(parts.lpszUrlPath, parts.dwUrlPathLength);
     Handle connection(WinHttpConnect(session.value, host.c_str(), parts.nPort, 0));
     Handle req(WinHttpOpenRequest(connection.value, L"POST", path.c_str(), nullptr, WINHTTP_NO_REFERER,
         WINHTTP_DEFAULT_ACCEPT_TYPES, parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0));
@@ -107,7 +111,18 @@ void StartTransport() {
                     Log::GetLog()->warn("Moderation aviso: {}", e.what());
                     std::lock_guard<std::mutex> lock(mutex);
                     if (job.kind == Request::Poll) pollResult = Json::array();
-                    else receipts = Json::parse(job.body).at("receipts");
+                    else {
+                        try {
+                            const auto retry = Json::parse(job.body).at("receipts");
+                            if (retry.is_array()) {
+                                for (const auto& receipt : retry)
+                                    if (std::find(receipts.begin(), receipts.end(), receipt) == receipts.end())
+                                        receipts.push_back(receipt);
+                            }
+                        } catch (...) {
+                            Log::GetLog()->error("Moderation could not restore delivery acknowledgements after a network failure");
+                        }
+                    }
                 }
                 continue;
             }

@@ -4,13 +4,21 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.55"
-BUILD_DATE: str = "2026-12-13"
+APP_VERSION: str = "1.12.56"
+BUILD_DATE: str = "2026-12-14"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.56",
+        "date": "2026-12-14",
+        "changes": [
+            "StructureLimits 0.9.20-dev: adiciona /limites em modo observacional, instalação pelo gerenciador e indexador offline empacotado. Novas instalações mantêm pilotos, licenças e fiscalização geral desligados; validação em servidor e release continuam pendentes.",
+            "Fix: Chat Arkland: conecta o transporte Discord ao Gateway do Lumo, separa o canal dedicado do canal de interação e mantém a ponte desativada até configuração explícita; publicação e homologação online pendentes.",
+        ],
+    },
     {
         "version": "1.12.55",
         "date": "2026-12-13",

@@ -55,6 +55,8 @@ _DEV_MODERATION_BIN_DIR = _PROJECT_ROOT / "plugin" / "Moderation" / "bin"
 _DEFAULT_MODERATION_CONFIG = _PROJECT_ROOT / "plugin" / "Moderation" / "configs" / "config.json"
 _DEV_CHATARKLAND_BIN_DIR = _PROJECT_ROOT / "plugin" / "ChatArkland" / "bin"
 _DEFAULT_CHATARKLAND_CONFIG = _PROJECT_ROOT / "plugin" / "ChatArkland" / "configs" / "config.json"
+_DEV_STRUCTURELIMITS_BIN_DIR = _PROJECT_ROOT / "plugin" / "StructureLimits" / "bin"
+_DEFAULT_STRUCTURELIMITS_CONFIG = _PROJECT_ROOT / "plugin" / "StructureLimits" / "configs" / "config.json.example"
 DEFAULT_SHOP_PUBLIC_URL = "https://arkland.com.br"
 DEFAULT_SHOP_PORT = 27199
 DEFAULT_REMOTE_SHOP_HOST = "192.168.15.51"
@@ -70,6 +72,7 @@ _ENGRAMLEVEL_DLLS = ("EngramLevel.dll",)
 _FARM_DLLS = ("FazendaRecursos.dll", "libmysql.dll", "z.dll")
 _MODERATION_DLLS = ("Moderation.dll",)
 _CHATARKLAND_DLLS = ("ChatArkland.dll",)
+_STRUCTURELIMITS_FILES = ("StructureLimits.dll", "ARKLAND-OwnerIndexer.exe")
 
 logger = logging.getLogger(__name__)
 
@@ -3022,6 +3025,247 @@ def install_chatarkland_to_server(
         else:
             notes.append("config.json padrão não encontrado no bundle")
     return ok, notes
+
+
+def structurelimits_plugin_dir(install_dir: str) -> Path:
+    """Return the ArkServerAPI directory for StructureLimits."""
+    return (
+        Path(install_dir)
+        / "ShooterGame"
+        / "Binaries"
+        / "Win64"
+        / "ArkApi"
+        / "Plugins"
+        / "StructureLimits"
+    )
+
+
+def bundled_structurelimits_files() -> Dict[str, Path]:
+    """Locate the StructureLimits runtime payload in a frozen app or source tree."""
+    candidates: list[Path] = [_DEV_STRUCTURELIMITS_BIN_DIR]
+    if getattr(sys, "frozen", False):
+        candidates = [
+            Path(sys._MEIPASS) / "plugins" / "structurelimits",  # type: ignore[attr-defined]
+            Path(sys.executable).resolve().parent / "plugins" / "structurelimits",
+            _DEV_STRUCTURELIMITS_BIN_DIR,
+        ]
+
+    for root in candidates:
+        payload = {name: root / name for name in _STRUCTURELIMITS_FILES}
+        if all(path.is_file() for path in payload.values()):
+            return payload
+    return {}
+
+
+def _structurelimits_config_template() -> Path | None:
+    """Resolve the disabled example template shipped with StructureLimits."""
+    candidates: list[Path] = [_DEFAULT_STRUCTURELIMITS_CONFIG]
+    if getattr(sys, "frozen", False):
+        candidates = [
+            Path(sys._MEIPASS) / "plugins" / "structurelimits" / "config.json.example",  # type: ignore[attr-defined]
+            Path(sys.executable).resolve().parent / "plugins" / "structurelimits" / "config.json.example",
+            _DEFAULT_STRUCTURELIMITS_CONFIG,
+        ]
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def _structurelimits_server_is_running(install_dir: Path) -> tuple[bool, str | None]:
+    """Refuse plugin replacement when the selected server process is running."""
+    try:
+        import psutil
+    except ImportError:
+        return False, "psutil indisponível; não foi possível conferir se o servidor está parado."
+
+    expected = (install_dir / "ShooterGame" / "Binaries" / "Win64").resolve()
+    try:
+        for process in psutil.process_iter(["name", "exe"]):
+            try:
+                name = str(process.info.get("name") or "").casefold()
+                if name != "shootergameserver.exe":
+                    continue
+                executable = process.info.get("exe")
+                if not executable:
+                    return False, "Não foi possível conferir o caminho de um servidor ativo."
+                if Path(executable).resolve().parent == expected:
+                    return False, "Pare somente o servidor selecionado antes de instalar ou substituir a DLL."
+            except (psutil.NoSuchProcess, psutil.ZombieProcess):
+                continue
+            except psutil.AccessDenied:
+                return False, "Sem acesso para conferir os processos do servidor."
+    except Exception as exc:
+        return False, f"Falha ao verificar o estado do servidor: {exc}"
+    return True, None
+
+
+def install_structurelimits_to_server(
+    install_dir: str,
+    *,
+    overwrite_dlls: bool = True,
+    map_name: str = "",
+) -> Tuple[List[str], List[str]]:
+    """Install StructureLimits in observation mode, preserving existing settings.
+
+    New configurations enable only the read-only inventory/chat command path;
+    placement pilots and general enforcement remain disabled.
+    """
+    if not install_dir or not install_dir.strip():
+        return [], ["Diretório do servidor vazio."]
+    root = Path(install_dir).expanduser()
+    if not root.is_dir():
+        return [], [f"Pasta do servidor não encontrada: {install_dir}"]
+    api_dir = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi"
+    if not api_dir.is_dir():
+        return [], ["ArkApi não encontrado no diretório selecionado; instale o ASE Server API primeiro."]
+    normalized_map = str(map_name or "").strip()
+    if not normalized_map or any(ord(char) < 32 for char in normalized_map):
+        return [], ["Mapa não identificado. Selecione um servidor com o nome do mapa configurado."]
+
+    stopped, reason = _structurelimits_server_is_running(root)
+    if not stopped:
+        return [], [reason or "Não foi possível confirmar que o servidor está parado."]
+
+    payload = bundled_structurelimits_files()
+    if set(payload) != set(_STRUCTURELIMITS_FILES):
+        return [], [
+            "Pacote StructureLimits incompleto: StructureLimits.dll e "
+            "ARKLAND-OwnerIndexer.exe são obrigatórios. Atualize/recompile o gerenciador."
+        ]
+    info_source = bundled_plugin_info_path("StructureLimits")
+    template = _structurelimits_config_template()
+    if not info_source or not info_source.is_file() or template is None:
+        return [], ["Pacote StructureLimits incompleto: PluginInfo.json ou config.json.example ausente."]
+
+    try:
+        template_data = json.loads(template.read_text(encoding="utf-8-sig"))
+        if not isinstance(template_data, dict) or not isinstance(template_data.get("StructureLimits"), dict):
+            return [], ["Modelo de configuração StructureLimits inválido."]
+    except (OSError, json.JSONDecodeError) as exc:
+        return [], [f"Não foi possível ler o modelo de configuração: {exc}"]
+
+    dest = structurelimits_plugin_dir(str(root.resolve()))
+    config_path = dest / "config.json"
+    # The initial setup is diagnostic/read-only. This registers /limites but
+    # cannot veto construction, start pilots, or activate license enforcement.
+    initial_config = {
+        "Enabled": True,
+        "LiveInventoryEnabled": True,
+        "PlacementPilotEnabled": False,
+        "GeneralEnforcementEnabled": False,
+        "PersistentLicensesEnabled": False,
+        "PersistentLicensesFile": "",
+        "MapName": normalized_map,
+        "InstancePath": str(root.resolve()),
+        "LocalSnapshotFile": str((dest / "state" / "snapshot.json").resolve()),
+        "LocalOutboxDirectory": str((dest / "state" / "outbox").resolve()),
+        "OfflineOwnersFile": str((dest / "offline-owners.json").resolve()),
+    }
+
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        notes: list[str] = []
+        if not config_path.exists():
+            config = template_data
+            config["StructureLimits"].update(initial_config)
+            with config_path.open("x", encoding="utf-8") as output:
+                output.write(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
+            config_created = True
+        else:
+            # Existing settings are intentionally not overwritten. The user
+            # can use the manager's status view to see that manual activation
+            # may be required if this is an older disabled configuration.
+            config_created = False
+            try:
+                existing_config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+                existing_limits = existing_config.get("StructureLimits", {})
+                if not (
+                    isinstance(existing_limits, dict)
+                    and existing_limits.get("Enabled") is True
+                    and existing_limits.get("LiveInventoryEnabled") is True
+                ):
+                    notes.append(
+                        "config.json preservado, mas /limites exige Enabled=true e "
+                        "LiveInventoryEnabled=true; a configuração não foi alterada."
+                    )
+            except (OSError, json.JSONDecodeError, AttributeError):
+                notes.append(
+                    "config.json preservado, mas não foi possível validar se /limites "
+                    "será registrado."
+                )
+
+        to_copy: dict[str, Path] = {}
+        for filename, source in payload.items():
+            target = dest / filename
+            if overwrite_dlls or not target.is_file():
+                to_copy[filename] = source
+
+        info_target = dest / "PluginInfo.json"
+        if overwrite_dlls or not info_target.is_file():
+            to_copy["PluginInfo.json"] = info_source
+
+        existing_names = {name for name in to_copy if (dest / name).is_file()}
+        existing = [dest / name for name in sorted(existing_names)]
+        backup_dir: Path | None = None
+        if existing:
+            from datetime import datetime, timezone
+
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+            backup_dir = api_dir / "Backups" / "StructureLimits" / stamp
+            backup_dir.mkdir(parents=True, exist_ok=False)
+            manifest: list[dict[str, Any]] = []
+            for source_path in existing:
+                backup_path = backup_dir / source_path.name
+                shutil.copy2(source_path, backup_path)
+                digest = hashlib.sha256(backup_path.read_bytes()).hexdigest()
+                manifest.append({
+                    "file": source_path.name,
+                    "size_bytes": backup_path.stat().st_size,
+                    "sha256": digest,
+                })
+            (backup_dir / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+
+        # Copy support files first and the DLL last so failed dependency
+        # copies do not leave a new primary binary in place.
+        written_names: set[str] = set()
+        for filename in _STRUCTURELIMITS_FILES[1:] + _STRUCTURELIMITS_FILES[:1]:
+            if filename in to_copy:
+                target = dest / filename
+                temporary = dest / f".{filename}.installing"
+                shutil.copy2(to_copy[filename], temporary)
+                os.replace(temporary, target)
+                written_names.add(filename)
+        if "PluginInfo.json" in to_copy:
+            temporary = dest / ".PluginInfo.json.installing"
+            shutil.copy2(to_copy["PluginInfo.json"], temporary)
+            os.replace(temporary, info_target)
+            written_names.add("PluginInfo.json")
+
+        result = [*to_copy.keys()]
+        if config_created:
+            result.append("config.json criado em modo observação (fiscalização desligada)")
+        else:
+            result.append("config.json existente preservado")
+        if backup_dir:
+            result.append(f"backup verificável criado: {backup_dir}")
+        return result, notes
+    except (OSError, ValueError, TypeError) as exc:
+        if "backup_dir" in locals() and backup_dir:
+            for old_file in backup_dir.iterdir():
+                if old_file.name == "manifest.json" or not old_file.is_file():
+                    continue
+                try:
+                    shutil.copy2(old_file, dest / old_file.name)
+                except OSError:
+                    pass
+        if "written_names" in locals():
+            for filename in written_names - existing_names:
+                try:
+                    (dest / filename).unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return [], [f"Instalação StructureLimits não concluída: {exc}"]
 
 
 def _default_engramlevel_config_template() -> Path:

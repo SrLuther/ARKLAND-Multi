@@ -25,11 +25,14 @@ struct Configuration {
     std::uint64_t globalPrimary = 0;
     std::uint32_t extraPercentage = 25;
     std::map<std::string, std::uint64_t> specificPrimary;
+    std::map<std::string, std::string> specificNames;
+    std::map<std::string, std::uint64_t> specificExtraOverrides;
 
     std::uint64_t GlobalExtra() const;
     std::uint64_t GlobalCapacity() const;
     std::uint64_t SpecificExtra(std::uint64_t primary) const;
-    void Validate() const;
+    std::uint64_t SpecificExtraForBlueprint(const std::string& blueprint) const;
+    void Validate(bool requireGlobalPrimary = true) const;
 };
 
 struct Owner {
@@ -74,6 +77,7 @@ struct SpecificLimitSummary {
     std::uint64_t used = 0;
     std::uint64_t primary = 0;
     std::uint64_t remainingPrimary = 0;
+    std::string displayName;
 };
 
 struct LimitsSummary {
@@ -84,18 +88,24 @@ struct LimitsSummary {
 };
 
 std::string FormatPrimaryLimitsMessage(const LimitsSummary& summary);
+std::string FormatLicensedCapacityMessage(const LimitsSummary& summary,
+                                         const Configuration& config,
+                                         bool licenseActive);
 
 class LimitEngine {
 public:
-    LimitEngine(Configuration config, MapIdentity map);
+    LimitEngine(Configuration config, MapIdentity map, bool allowUnconfigured = false);
 
     // Enforcement is fail-open until a complete and independently validated
     // world snapshot for this exact map and instance has been loaded.
     bool ActivateFromSnapshot(const WorldSnapshot& snapshot,
                               std::string* error = nullptr);
     void SuspendEnforcement();
+    bool ReloadConfiguration(Configuration config);
+    bool TrackObservedPlacement(const ExistingStructure& structure);
     bool IsEnforcing() const;
 
+    // Zero explicitly revokes a license; negative expiry is invalid.
     void PutLicense(const std::string& steamId,
                     std::int64_t expiresAtUnixSeconds);
     std::int64_t RenewLicense(const std::string& steamId,
@@ -144,6 +154,7 @@ private:
 
     Configuration config_;
     MapIdentity map_;
+    bool allowUnconfigured_ = false;
     mutable std::mutex mutex_;
     bool enforcing_ = false;
     std::unordered_map<std::string, std::uint64_t> globalCounts_;

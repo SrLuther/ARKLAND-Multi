@@ -1,9 +1,19 @@
 # Changelog
 
-<!-- Gerado: 2026-12-13 10:15:29 -->
-<!-- Total de versões: 610 | Primeira: 1.12.55 -->
+<!-- Gerado: 2026-12-14 22:22:56 -->
+<!-- Total de versões: 611 | Primeira: 1.12.56 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.56] - 2026-12-14
+
+### Fix
+
+- Fix: Chat Arkland: conecta o transporte Discord ao Gateway do Lumo, separa o canal dedicado do canal de interação e mantém a ponte desativada até configuração explícita; publicação e homologação online pendentes.
+
+### Other
+
+- StructureLimits 0.9.20-dev: adiciona /limites em modo observacional, instalação pelo gerenciador e indexador offline empacotado. Novas instalações mantêm pilotos, licenças e fiscalização geral desligados; validação em servidor e release continuam pendentes.
 
 ## [1.12.55] - 2026-12-13
 

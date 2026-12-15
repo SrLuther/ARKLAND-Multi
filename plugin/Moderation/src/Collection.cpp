@@ -1,8 +1,10 @@
 #include "Moderation.h"
+#include "WorldPosition.h"
 #include <stdexcept>
 
 namespace Moderation {
 Json Collect(AShooterPlayerController* player) {
+    if (!player) throw std::runtime_error("Jogador indisponivel para coleta.");
     auto& api = ArkApi::GetApiUtils();
     if (api.GetStatus() != ArkApi::ServerStatus::Ready)
         throw std::runtime_error("O mundo ainda nao esta pronto.");
@@ -20,10 +22,15 @@ Json Collect(AShooterPlayerController* player) {
     // reflected stride, not sizeof(FTribeData), and never copy/mutate its data.
     auto& tribes = mode->TribesDataField();
     const int stride = GetStructSize<FTribeData>();
-    if (stride <= 0 || stride > 1024 * 1024) throw std::runtime_error("Tamanho nativo da tribo indisponivel.");
+    const int tribeCount = tribes.Num();
+    auto* tribeData = tribes.GetData();
+    if (stride <= 0 || stride > 1024 * 1024 || tribeCount < 0 ||
+        tribeCount > 65536 || tribeCount > tribes.Max() ||
+        (tribeCount > 0 && !tribeData))
+        throw std::runtime_error("Lista nativa de tribos indisponivel ou inconsistente.");
     FTribeData* tribe = nullptr;
-    for (int i = 0; i < tribes.Num(); ++i) {
-        auto* candidate = reinterpret_cast<FTribeData*>(reinterpret_cast<unsigned char*>(tribes.GetData()) + i * stride);
+    for (int i = 0; i < tribeCount; ++i) {
+        auto* candidate = reinterpret_cast<FTribeData*>(reinterpret_cast<unsigned char*>(tribeData) + i * stride);
         if (candidate->TribeIDField() == tribe_id) { tribe = candidate; break; }
     }
     if (!tribe) throw std::runtime_error("Tribo nao encontrada no cache nativo. Nenhuma coleta parcial foi enviada.");
@@ -40,7 +47,12 @@ Json Collect(AShooterPlayerController* player) {
         if (ids[i] == tribe->OwnerPlayerDataIDField()) owner = person;
     }
     if (owner.is_null()) throw std::runtime_error("Proprietario ausente da lista; coleta cancelada.");
-    const FVector location = structure->RootComponentField()->RelativeLocationField();
+    // RelativeLocation is local to the attachment parent (for example, a
+    // platform saddle or raft). Moderation reports need map/world coordinates.
+    auto* root = structure->RootComponentField();
+    if (!root->IsValidLowLevelFast(false))
+        throw std::runtime_error("Componente raiz da estrutura indisponivel.");
+    const FVector location = WorldPosition(root->ComponentToWorldField());
     const auto coords = api.FVectorToCoords(location);
     FString map;
     mode->GetMapName(&map);

@@ -1,8 +1,8 @@
 {
   "FullName": "Moderation",
   "Description": "ARKLAND - coleta administrativa de tribos, versao de teste",
-  "Version": 0.1,
-  "VersionLabel": "0.1.0",
+  "Version": 0.11,
+  "VersionLabel": "0.1.1",
   "MinApiVersion": 3.54,
   "Dependencies": []
 }

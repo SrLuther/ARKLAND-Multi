@@ -197,8 +197,15 @@ std::uint64_t Configuration::SpecificExtra(std::uint64_t primary) const {
     return CalculateExtra(primary, extraPercentage);
 }
 
-void Configuration::Validate() const {
-    if (globalPrimary == 0)
+std::uint64_t Configuration::SpecificExtraForBlueprint(const std::string& blueprint) const {
+    const auto key = NormalizeBlueprintKey(blueprint);
+    const auto override = specificExtraOverrides.find(specificExtraOverrides.count(key) ? key : blueprint);
+    return override != specificExtraOverrides.end() ? override->second
+        : SpecificExtra(specificPrimary.at(specificPrimary.count(key) ? key : blueprint));
+}
+
+void Configuration::Validate(bool requireGlobalPrimary) const {
+    if (requireGlobalPrimary && globalPrimary == 0)
         throw std::invalid_argument("LPG must be greater than zero");
     (void)GlobalCapacity();
     for (const auto& [blueprint, primary] : specificPrimary) {
@@ -206,10 +213,13 @@ void Configuration::Validate() const {
             throw std::invalid_argument("Specific limit blueprint cannot be empty");
         if (primary == 0)
             throw std::invalid_argument("LEG must be greater than zero");
-        const auto extra = SpecificExtra(primary);
+        const auto extra = SpecificExtraForBlueprint(blueprint);
         if (primary > (std::numeric_limits<std::uint64_t>::max)() - extra)
             throw std::overflow_error("Specific capacity overflows uint64");
     }
+    for (const auto& [blueprint, extra] : specificExtraOverrides)
+        if (!specificPrimary.count(blueprint))
+            throw std::invalid_argument("LEE override requires a configured LEG");
 }
 
 Owner Owner::ForPlayer(const std::string& tribeId, const std::string& steamId) {
@@ -220,27 +230,77 @@ Owner Owner::ForPlayer(const std::string& tribeId, const std::string& steamId) {
 
 std::string FormatPrimaryLimitsMessage(const LimitsSummary& summary) {
     std::ostringstream message;
-    message << "Limites primarios | LPG: " << summary.globalUsed << '/'
-            << summary.globalPrimary << " (restam "
-            << summary.globalRemainingPrimary << ')';
+    if (summary.globalPrimary == 0)
+        message << "LPG nao configurado | estruturas observadas: "
+                << summary.globalUsed;
+    else
+        message << "Limites primarios | LPG: " << summary.globalUsed << '/'
+                << summary.globalPrimary << " (restam "
+                << summary.globalRemainingPrimary << ')';
     for (const auto& specific : summary.specific) {
-        message << " | LEG " << specific.blueprint << ": " << specific.used << '/'
+        std::string label=specific.displayName;
+        if(label.empty()){
+            label=specific.blueprint.substr(specific.blueprint.find_last_of('.')+1);
+            for(const auto* prefix:{"primalitemstructure_","primalstructure_","bp_"})
+                if(label.rfind(prefix,0)==0){label.erase(0,std::string(prefix).size());break;}
+            std::replace(label.begin(),label.end(),'_',' ');
+            if(!label.empty())label[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+        }
+        message << "\nLEG " << (label.empty()?"Estrutura":label) << ": " << specific.used << '/'
                 << specific.primary << " (restam " << specific.remainingPrimary << ')';
     }
-    message << ". Capacidades extras (LPE/LEE) e licença: Minha Área ARKLAND.";
+    message << "\nCapacidades extras (LPE/LEE) e licença: Minha Área ARKLAND.";
     return message.str();
 }
 
-LimitEngine::LimitEngine(Configuration config, MapIdentity map)
-    : config_(std::move(config)), map_(std::move(map)) {
-    std::map<std::string, std::uint64_t> normalizedBlueprints;
-    for (const auto& [blueprint, primary] : config_.specificPrimary) {
-        const auto key = NormalizeBlueprintKey(blueprint);
-        if (key.empty() || !normalizedBlueprints.emplace(key, primary).second)
-            throw std::invalid_argument("Specific blueprint keys collide after normalization");
+std::string FormatLicensedCapacityMessage(const LimitsSummary& summary,
+                                          const Configuration& config,
+                                          bool licenseActive) {
+    if (!licenseActive)
+        return "\nSem licenca ativa; capacidades extras LPE/LEE indisponiveis.";
+
+    std::ostringstream message;
+    message << "\nCapacidade com licenca ativa | LPE: " << summary.globalUsed << '/'
+            << config.GlobalCapacity() << " (LPG " << config.globalPrimary
+            << " + " << config.GlobalExtra() << ')';
+    for (const auto& specific : summary.specific) {
+        const auto extra = config.SpecificExtraForBlueprint(specific.blueprint);
+        const auto capacity = specific.primary + extra;
+        std::string label = specific.displayName;
+        if (label.empty())
+            label = specific.blueprint.substr(specific.blueprint.find_last_of('.') + 1);
+        message << "\nLEE " << (label.empty() ? "estrutura" : label) << ": "
+                << specific.used << '/' << capacity << " (LEG " << specific.primary
+                << " + " << extra << ')';
     }
-    config_.specificPrimary = std::move(normalizedBlueprints);
-    config_.Validate();
+    return message.str();
+}
+
+namespace {
+Configuration NormalizeConfiguration(Configuration config,
+                                     bool requireGlobalPrimary = true) {
+    const auto normalize = [](const auto& source) {
+        auto result = source;
+        result.clear();
+        for (const auto& [blueprint, value] : source) {
+            const auto key = NormalizeBlueprintKey(blueprint);
+            if (key.empty() || !result.emplace(key, value).second)
+                throw std::invalid_argument("Specific blueprint keys collide after normalization");
+        }
+        return result;
+    };
+    config.specificPrimary = normalize(config.specificPrimary);
+    config.specificExtraOverrides = normalize(config.specificExtraOverrides);
+    config.specificNames = normalize(config.specificNames);
+    config.Validate(requireGlobalPrimary);
+    return config;
+}
+}
+
+LimitEngine::LimitEngine(Configuration config, MapIdentity map,
+                         bool allowUnconfigured)
+    : config_(NormalizeConfiguration(std::move(config), !allowUnconfigured)),
+      map_(std::move(map)), allowUnconfigured_(allowUnconfigured) {
     if (map_.displayId.empty() || map_.canonicalInstancePath.empty())
         throw std::invalid_argument("Complete map identity is required");
 }
@@ -257,6 +317,8 @@ bool LimitEngine::ActivateFromSnapshot(const WorldSnapshot& snapshot,
         return fail("World inventory is incomplete or not validated");
     if (!snapshot.placementHookValidated)
         return fail("Placement hook safety has not been validated");
+    if (config_.globalPrimary == 0)
+        return fail("Global structure limit is not configured");
     if (!reservations_.empty())
         return fail("Cannot replace inventory while placement reservations are pending");
     if (snapshot.map.displayId != map_.displayId ||
@@ -300,17 +362,43 @@ void LimitEngine::SuspendEnforcement() {
     // update counts after enforcement has entered fail-open mode.
 }
 
+bool LimitEngine::ReloadConfiguration(Configuration config) {
+    config = NormalizeConfiguration(std::move(config), !allowUnconfigured_);
+    if (config.globalPrimary == 0 && IsEnforcing()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!reservations_.empty()) return false;
+    decltype(specificCounts_) specific;
+    for (const auto& [id, record] : structures_)
+        if (config.specificPrimary.count(record.blueprint)) ++specific[record.owner.key][record.blueprint];
+    std::swap(config_, config);
+    specificCounts_.swap(specific);
+    return true; // Keep structures, global counts, licenses and enforcement state.
+}
+
 bool LimitEngine::IsEnforcing() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return enforcing_;
 }
 
+bool LimitEngine::TrackObservedPlacement(const ExistingStructure& structure) {
+    const auto blueprint=NormalizeBlueprintKey(structure.blueprint);
+    if(structure.structureId.empty()||structure.owner.key.empty()||blueprint.empty())return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if(const auto old=structures_.find(structure.structureId);old!=structures_.end())
+        return old->second.owner.key==structure.owner.key&&old->second.blueprint==blueprint;
+    structures_.emplace(structure.structureId,StructureRecord{structure.owner,blueprint});
+    ++globalCounts_[structure.owner.key];
+    if(config_.specificPrimary.count(blueprint))++specificCounts_[structure.owner.key][blueprint];
+    return true;
+}
+
 void LimitEngine::PutLicense(const std::string& steamId,
                              std::int64_t expiresAtUnixSeconds) {
-    if (steamId.empty() || expiresAtUnixSeconds <= 0)
+    if (steamId.empty() || expiresAtUnixSeconds < 0)
         throw std::invalid_argument("License requires SteamID and expiry");
     std::lock_guard<std::mutex> lock(mutex_);
-    licenses_[steamId] = expiresAtUnixSeconds;
+    if (expiresAtUnixSeconds == 0) licenses_.erase(steamId);
+    else licenses_[steamId] = expiresAtUnixSeconds;
 }
 
 std::int64_t LimitEngine::RenewLicense(const std::string& steamId,
@@ -383,7 +471,7 @@ PlacementDecision LimitEngine::ReservePlacement(
     if (specific) {
         const auto primary = config_.specificPrimary.at(blueprintKey);
         const auto used = EffectiveSpecificCount(owner.key, blueprintKey);
-        const auto extra = config_.SpecificExtra(primary);
+        const auto extra = config_.SpecificExtraForBlueprint(blueprintKey);
         if (used >= primary + extra)
             return {PlacementState::Denied,
                     "Blueprint-specific capacity exhausted", {}, false, false};
@@ -529,7 +617,7 @@ LimitsSummary LimitEngine::GetSummary(const std::string& tribeId,
     for (const auto& [blueprint, primary] : config_.specificPrimary) {
         const auto used = CommittedSpecificCount(owner.key, blueprint);
         result.specific.push_back({blueprint, used, primary,
-            used >= primary ? 0 : primary - used});
+            used >= primary ? 0 : primary - used, config_.specificNames.count(blueprint)?config_.specificNames.at(blueprint):std::string()});
     }
     return result;
 }

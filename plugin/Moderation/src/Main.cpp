@@ -1,4 +1,6 @@
 #include "Moderation.h"
+#include "TransportPolicy.h"
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 
@@ -29,6 +31,11 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
         for (const auto* key : {"WebUrl", "ApiKey", "ServerId", "ServerName"})
             if (!cfg.contains(key) || !cfg[key].is_string() || cfg[key].get<std::string>().empty())
                 throw std::runtime_error(std::string("Configure ") + key);
+        const auto apiKey = cfg.at("ApiKey").get<std::string>();
+        if (!Moderation::IsSafeApiKey(apiKey))
+            throw std::runtime_error("ApiKey contem caracteres invalidos ou excede o limite");
+        if (cfg.at("WebUrl").get<std::string>().size() > 2048)
+            throw std::runtime_error("WebUrl excede o limite de tamanho");
         if (!cfg.contains("AdminSteamIds") || !cfg["AdminSteamIds"].is_array())
             throw std::runtime_error("Configure AdminSteamIds");
         Moderation::StartTransport();

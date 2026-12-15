@@ -1,7 +1,6 @@
 """Atualização automática dos plugins oficiais antes de reinícios agendados."""
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 from typing import Callable
@@ -12,6 +11,7 @@ from .plugin_versions import (
     compare_versions,
     expected_plugin_version,
     get_installed_plugin_version,
+    is_comparable_version,
     is_plugin_dll_installed,
     server_plugin_dir,
 )
@@ -27,6 +27,7 @@ def _bundled_files_by_plugin() -> dict[str, Callable[[], dict[str, Path]]]:
         bundled_fazendarecursos_files,
         bundled_moderation_files,
         bundled_chatarkland_files,
+        bundled_structurelimits_files,
     )
 
     return {
@@ -38,6 +39,7 @@ def _bundled_files_by_plugin() -> dict[str, Callable[[], dict[str, Path]]]:
         "FazendaRecursos": bundled_fazendarecursos_files,
         "Moderation": bundled_moderation_files,
         "ChatArkland": bundled_chatarkland_files,
+        "StructureLimits": bundled_structurelimits_files,
     }
 
 
@@ -62,7 +64,7 @@ def update_outdated_official_plugins(install_dir: str) -> str:
 
         expected = expected_plugin_version(plugin_name)
         installed = get_installed_plugin_version(install_dir, plugin_name)
-        if not expected or not installed or not re.fullmatch(r"\d+(?:\.\d+)*", expected.strip()) or not re.fullmatch(r"\d+(?:\.\d+)*", installed.strip()):
+        if not is_comparable_version(expected) or not is_comparable_version(installed):
             skipped.append(f"{plugin_name} (versão não identificável)")
             continue
         if compare_versions(installed, expected) >= 0:

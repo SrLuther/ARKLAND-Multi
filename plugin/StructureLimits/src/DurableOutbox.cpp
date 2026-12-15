@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <iterator>
 #include <stdexcept>
 
 #ifdef _WIN32
@@ -12,12 +11,27 @@
 
 namespace StructureLimits {
 namespace {
+constexpr std::uintmax_t maximumEventBytes = 4ull * 1024ull * 1024ull;
+constexpr std::uintmax_t maximumBatchBytes = 32ull * 1024ull * 1024ull;
+constexpr std::size_t maximumEnumeratedEvents = 100000;
 
 std::string ReadFile(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Unable to read outbox event");
-    return std::string(std::istreambuf_iterator<char>(input),
-                       std::istreambuf_iterator<char>());
+    std::string contents;
+    char buffer[64 * 1024];
+    while (input) {
+        input.read(buffer, sizeof(buffer));
+        const auto count = input.gcount();
+        if (count > 0) {
+            const auto bytes = static_cast<std::size_t>(count);
+            if (contents.size() > maximumEventBytes - bytes)
+                throw std::runtime_error("Outbox event exceeds the 4 MiB safety limit");
+            contents.append(buffer, bytes);
+        }
+    }
+    if (!input.eof()) throw std::runtime_error("Unable to finish reading outbox event");
+    return contents;
 }
 
 bool SetError(std::string* error, const std::string& message) {
@@ -57,6 +71,8 @@ bool DurableOutbox::Enqueue(const std::string& eventId,
                             std::string* error) {
     if (!IsSafeEventId(eventId))
         return SetError(error, "Event ID contains unsupported characters");
+    if (payload.size() > maximumEventBytes)
+        return SetError(error, "Outbox event exceeds the 4 MiB safety limit");
     const auto destination = EventPath(eventId);
     std::error_code ec;
     const bool destinationExists = std::filesystem::exists(destination, ec);
@@ -135,9 +151,13 @@ std::vector<OutboxEvent> DurableOutbox::Pending(std::string* error) const {
     std::error_code ec;
     for (std::filesystem::directory_iterator it(directory_, ec), end;
          !ec && it != end; it.increment(ec)) {
-        if (it->is_regular_file() && it->path().extension() == ".evt")
+        if (it->is_regular_file() && it->path().extension() == ".evt") {
             paths.push_back(it->path());
-        else if (it->is_regular_file() && it->path().extension() == ".tmp")
+            if (paths.size() > maximumEnumeratedEvents) {
+                if (error) *error = "Outbox exceeds the 100000-event enumeration safety limit";
+                return {};
+            }
+        } else if (it->is_regular_file() && it->path().extension() == ".tmp")
             interruptedWriteFound = true;
     }
     if (ec) {
@@ -146,9 +166,26 @@ std::vector<OutboxEvent> DurableOutbox::Pending(std::string* error) const {
     }
     std::sort(paths.begin(), paths.end());
     std::vector<OutboxEvent> events;
+    std::uintmax_t batchBytes = 0;
     try {
-        for (const auto& path : paths)
-            events.push_back({path.stem().string(), ReadFile(path)});
+        for (const auto& path : paths) {
+            const auto eventId = path.stem().string();
+            if (!IsSafeEventId(eventId)) {
+                if (error) *error = "Outbox contains an event with an invalid ID";
+                return {};
+            }
+            const auto size = std::filesystem::file_size(path);
+            if (size > maximumEventBytes) {
+                if (error) *error = "Outbox event exceeds the 4 MiB safety limit";
+                return {};
+            }
+            if (!events.empty() && batchBytes + size > maximumBatchBytes) break;
+            auto payload = ReadFile(path);
+            if (payload.size() != size)
+                throw std::runtime_error("Outbox event changed while being read");
+            batchBytes += size;
+            events.push_back({eventId, std::move(payload)});
+        }
     } catch (const std::exception& e) {
         if (error) *error = e.what();
         return {};
