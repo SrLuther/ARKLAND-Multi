@@ -7873,16 +7873,10 @@
       #page-catalog #catalog-grid, #page-catalog #catalog-dinos-grid, #page-catalog #catalog-kits-grid,
       #page-catalog .catalog-licenses-grid, #page-catalog #catalog-available-grid, #page-catalog #catalog-recharge-grid { grid-template-columns:1fr; }
     }
-    .support-fab { position:fixed; z-index:10020; right:26px; bottom:24px; width:86px; min-height:104px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:0; border:0; padding:0 0 4px; color:#d9f6fa; background:transparent; font:700 11px Rajdhani,sans-serif; cursor:pointer; filter:drop-shadow(0 6px 10px rgba(0,0,0,.5)); transition:filter .2s,transform .2s; }
-    .support-fab:hover { filter:drop-shadow(0 9px 15px rgba(0,0,0,.64)) drop-shadow(0 0 8px rgba(70,174,197,.28)); }
-    .support-fab__character { position:absolute;z-index:0;inset:0 0 20px;display:block;pointer-events:none; }
-    .support-fab__robot { position:absolute;inset:0;display:block;pointer-events:none;transform:scaleX(-1); }
-    .support-fab__art { display:block;width:100%;height:100%;object-fit:contain; }
-    .support-fab__eyes { position:absolute;z-index:2;inset:0;width:100%;height:100%;overflow:visible; }
-    .support-fab__pupil { fill:none;stroke:#53f3ff;stroke-width:17;stroke-linecap:round;filter:drop-shadow(0 0 5px #12e5ff);transform-box:fill-box;transform-origin:center; }
-    .support-fab.is-blinking .support-fab__pupil { animation:supportRobotBlink .18s ease-in-out; }
-    @keyframes supportRobotBlink { 0%,100%{transform:scaleY(1)}50%{transform:scaleY(.12)} }
-    .support-fab__plaque { position:relative;z-index:1;display:block;width:100%;padding:5px 3px;border:1px solid rgba(117,205,218,.62);border-radius:8px;background:linear-gradient(145deg,#27363a,#0e181d 68%,#18262a);box-shadow:inset 0 1px rgba(255,255,255,.16),inset 0 -2px rgba(0,0,0,.35),0 2px 0 #060b0e;color:#d8f5f7;text-shadow:0 1px 2px #071013;letter-spacing:0;white-space:nowrap; }
+    .support-fab { position:fixed; z-index:10020; right:26px; bottom:24px; width:auto; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; border:0; padding:0; color:#d9f6fa; background:transparent; font:700 11px Rajdhani,sans-serif; cursor:pointer; filter:drop-shadow(0 6px 10px rgba(0,0,0,.5)); transition:filter .2s,transform .2s; }
+    .support-fab:hover { filter:drop-shadow(0 9px 15px rgba(0,0,0,.64)) drop-shadow(0 0 8px rgba(70,174,197,.28)); transform:translateY(-2px); }
+    .support-fab__character { display:none; }
+    .support-fab__plaque { position:relative;z-index:1;display:block;padding:7px 12px;border:1px solid rgba(117,205,218,.62);border-radius:8px;background:linear-gradient(145deg,#27363a,#0e181d 68%,#18262a);box-shadow:inset 0 1px rgba(255,255,255,.16),inset 0 -2px rgba(0,0,0,.35),0 2px 0 #060b0e;color:#d8f5f7;text-shadow:0 1px 2px #071013;letter-spacing:.5px;white-space:nowrap;font-size:12px;text-transform:uppercase; }
     .support-fab:focus-visible { outline:3px solid #ffc65b;outline-offset:4px; }
     .support-window { position:fixed;z-index:10021;right:26px;bottom:84px;width:min(390px,calc(100vw - 28px));height:min(570px,calc(100dvh - 112px));display:none;flex-direction:column;overflow:hidden;border:1px solid rgba(91,163,184,.32);border-radius:18px;background:linear-gradient(160deg,#111e24,#080d11 75%);box-shadow:0 24px 80px rgba(0,0,0,.72),inset 0 1px rgba(255,255,255,.04);color:#e4edf0; }
     .support-window.open { display:flex;animation:supportPop .18s ease-out; }
@@ -37354,19 +37348,6 @@ document.addEventListener("keydown", (e) => {
 
 <!-- Atendimento rápido: widget flutuante de tickets -->
 <button id="support-fab" class="support-fab" type="button" onclick="supportWidgetOpenHelp()" aria-label="Precisa de ajuda? Abrir dúvidas e atendimento" aria-expanded="false" aria-controls="support-window">
-  <span class="support-fab__character" aria-hidden="true">
-    <svg class="support-fab__robot" viewBox="330 220 610 650" width="86" height="84" aria-hidden="true">
-      <defs>
-        <radialGradient id="supportRobotVisor"><stop stop-color="#043749"/><stop offset="1" stop-color="#001622"/></radialGradient>
-        <mask id="supportRobotFace"><rect width="1310" height="1201" fill="white"/><ellipse cx="670" cy="534" rx="70" ry="43" fill="black"/><ellipse cx="826" cy="508" rx="44" ry="42" fill="black"/></mask>
-      </defs>
-      <ellipse cx="670" cy="534" rx="73" ry="46" fill="url(#supportRobotVisor)"/>
-      <ellipse cx="826" cy="508" rx="47" ry="45" fill="url(#supportRobotVisor)"/>
-      <image href="lumo-avatar.png?v=__WEB_BUILD__" width="1310" height="1201" mask="url(#supportRobotFace)"/>
-      <g data-support-pupil="left"><path class="support-fab__pupil" d="M622 550 Q670 493 719 546"/></g>
-      <g data-support-pupil="right"><path class="support-fab__pupil" d="M801 527 Q826 477 854 518"/></g>
-    </svg>
-  </span>
   <span class="support-fab__plaque">Precisa de ajuda?</span>
 </button>
 <section id="support-window" class="support-window" role="dialog" aria-label="Atendimento ARKLAND">
