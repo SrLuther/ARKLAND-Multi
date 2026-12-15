@@ -1,9 +1,8 @@
 {
-    "version": "1.12.56",
-    "date": "2026-12-14",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.56/ARKLAND-Multi-Setup-v1.12.56.exe",
+    "version": "1.12.57",
+    "date": "2026-12-15",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.57/ARKLAND-Multi-Setup-v1.12.57.exe",
     "changelog": [
-        "StructureLimits 0.9.20-dev: adiciona /limites em modo observacional, instalação pelo gerenciador e indexador offline empacotado. Novas instalações mantêm pilotos, licenças e fiscalização geral desligados; validação em servidor e release continuam pendentes.",
-        "Fix: Chat Arkland: conecta o transporte Discord ao Gateway do Lumo, separa o canal dedicado do canal de interação e mantém a ponte desativada até configuração explícita; publicação e homologação online pendentes."
+        "WebStore: remove o boneco do botão flutuante de ajuda, exibindo apenas o plaquinho de texto."
     ]
 }

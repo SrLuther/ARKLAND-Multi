@@ -1,9 +1,15 @@
 # Changelog
 
-<!-- Gerado: 2026-12-14 22:22:56 -->
-<!-- Total de versões: 611 | Primeira: 1.12.56 -->
+<!-- Gerado: 2026-12-15 00:24:59 -->
+<!-- Total de versões: 612 | Primeira: 1.12.57 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.57] - 2026-12-15
+
+### Other
+
+- WebStore: remove o boneco do botão flutuante de ajuda, exibindo apenas o plaquinho de texto.
 
 ## [1.12.56] - 2026-12-14
 
