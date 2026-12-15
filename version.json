@@ -1,8 +1,8 @@
 {
-    "version": "1.12.57",
+    "version": "1.12.58",
     "date": "2026-12-15",
-    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.57/ARKLAND-Multi-Setup-v1.12.57.exe",
+    "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.58/ARKLAND-Multi-Setup-v1.12.58.exe",
     "changelog": [
-        "WebStore: remove o boneco do botão flutuante de ajuda, exibindo apenas o plaquinho de texto."
+        "Servidores: corrige o status preso em INICIANDO (e no painel do Discord) quando o ShooterGame.log fica vazio; a confirmação de mundo carregado passa a usar a resposta A2S válida nesse caso."
     ]
 }

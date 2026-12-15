@@ -4,13 +4,20 @@ Este arquivo é a única fonte de verdade para a versão do aplicativo.
 """
 # flake8: noqa
 
-APP_VERSION: str = "1.12.57"
+APP_VERSION: str = "1.12.58"
 BUILD_DATE: str = "2026-12-15"
 
 # Cada entrada: version, date, changes (lista de strings)
 # Entrada "Unreleased" = notas para a próxima release (não bump APP_VERSION até ship).
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
+    {
+        "version": "1.12.58",
+        "date": "2026-12-15",
+        "changes": [
+            "Servidores: corrige o status preso em INICIANDO (e no painel do Discord) quando o ShooterGame.log fica vazio; a confirmação de mundo carregado passa a usar a resposta A2S válida nesse caso.",
+        ],
+    },
     {
         "version": "1.12.57",
         "date": "2026-12-15",

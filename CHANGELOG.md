@@ -1,9 +1,15 @@
 # Changelog
 
-<!-- Gerado: 2026-12-15 00:24:59 -->
-<!-- Total de versões: 612 | Primeira: 1.12.57 -->
+<!-- Gerado: 2026-12-15 12:31:59 -->
+<!-- Total de versões: 613 | Primeira: 1.12.58 -->
 
 <!-- markdownlint-disable MD024 -->
+
+## [1.12.58] - 2026-12-15
+
+### Other
+
+- Servidores: corrige o status preso em INICIANDO (e no painel do Discord) quando o ShooterGame.log fica vazio; a confirmação de mundo carregado passa a usar a resposta A2S válida nesse caso.
 
 ## [1.12.57] - 2026-12-15
 
