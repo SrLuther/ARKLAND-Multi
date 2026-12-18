@@ -12,7 +12,7 @@ from tkinter import messagebox
 from ..buff_ini_backups import resolve_ini_backup_root
 from ..buff_manager import EMERGENCY_RESTORE_DELAY_SEC
 from ..buff_server_bridge import list_buff_servers
-from ..ui_constants import _CARD_BG, _RED_DARK, _RED_HOVER
+from ..ui_constants import _RED_DARK, _RED_HOVER
 
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp

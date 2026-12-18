@@ -111,6 +111,7 @@ def test_check_plugin_requires_bump_when_src_changed(
 
     monkeypatch.setattr(gate, "last_version_bump_commit", lambda _p: "abc123")
     monkeypatch.setattr(gate, "version_at_commit", lambda _p, _c: "1.0.0")
+    monkeypatch.setattr(gate, "existed_at_head", lambda _p: True)
     monkeypatch.setattr(
         gate,
         "changed_watched_files",

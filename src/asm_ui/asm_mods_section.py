@@ -138,6 +138,8 @@ def build_mods_workshop_section(
                     pass
             _th.Thread(target=_worker, daemon=True).start()
 
+        rd["check_status"] = _check_status
+
         def _del(r=rd, f=rf):
             f.destroy()
             if r in _mod_rows:
@@ -415,7 +417,7 @@ def build_mods_workshop_section(
         for rd in _mod_rows:
             mid = rd["id_var"].get().strip()
             if mid:
-                _check_status(mid)
+                rd["check_status"](mid)
 
     _mod_ids_to_load = list(srv.active_mods)
 

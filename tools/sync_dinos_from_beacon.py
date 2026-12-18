@@ -10,7 +10,6 @@ sync_abyss_shop_catalog.py / sync_market_species_to_shop_catalog.py para esses c
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import unicodedata

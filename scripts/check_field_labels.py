@@ -27,7 +27,7 @@ def main() -> int:
     missing_in_catalog = sorted(cfg_fields - label_fields)
     extra_in_catalog = sorted(label_fields - cfg_fields)
     ini_not_in_cfg = sorted(set(INI_MAP.keys()) - cfg_fields)
-    cfg_not_in_ini = sorted(
+    sorted(
         f for f in cfg_fields
         if f not in INI_MAP
         and not f.endswith("_raw")

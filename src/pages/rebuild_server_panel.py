@@ -1,6 +1,4 @@
 ﻿from __future__ import annotations
-import os
-import tkinter as tk
 from typing import TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import _BG

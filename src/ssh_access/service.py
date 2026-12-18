@@ -4,12 +4,11 @@ import socket
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 import paramiko
 
 from .credential_vault import WindowsCredentialVault
-from .host_keys import HostKeyStore, fingerprint_sha256, host_key_name
+from .host_keys import HostKeyStore, fingerprint_sha256
 from .models import SSHProfile
 
 

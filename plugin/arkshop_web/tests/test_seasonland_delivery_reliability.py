@@ -21,7 +21,6 @@ os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")
 import app as _app_module
 from app import app, _configure_database, _now
 import season_pass_config as spcfg
-import season_pass_routes as sproutes
 import season_pass_service as sps
 
 ADMIN_STEAM = "76561198000000001"

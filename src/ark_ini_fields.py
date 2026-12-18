@@ -5,7 +5,6 @@ Extraído de ark_ini.py para manter o módulo principal abaixo de 1000 linhas.
 from __future__ import annotations
 
 import configparser
-import io
 import re
 from pathlib import Path
 from typing import Optional
@@ -427,63 +426,94 @@ def _read_gus_rcon_motd_mods(parser: configparser.RawConfigParser, config: "Serv
     try:
         if parser.has_option(ss, "RCONEnabled"):
             config.rcon_enabled = _str_to_bool(parser.get(ss, "RCONEnabled"))
-    except Exception: pass
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "RCONPort"):
             config.rcon_port = int(float(parser.get(ss, "RCONPort")))
-    except Exception: pass
+    except Exception:
+        pass
     try:
         if parser.has_option("MessageOfTheDay", "Message"):
             config.motd = parser.get("MessageOfTheDay", "Message")
-    except Exception: pass
+    except Exception:
+        pass
     try:
         if parser.has_option("MessageOfTheDay", "Duration"):
             config.motd_duration = int(float(parser.get("MessageOfTheDay", "Duration")))
-    except Exception: pass
+    except Exception:
+        pass
     if parser.has_option(ss, "ActiveMods"):
         raw = parser.get(ss, "ActiveMods").strip()
         config.mods = [m.strip() for m in raw.split(",") if m.strip()]
     try:
         if parser.has_option(ss, "AutoSavePeriodMinutes"):
             config.auto_save_period = float(parser.get(ss, "AutoSavePeriodMinutes"))
-    except Exception: pass
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "ActiveEvent"):
             from ..ui_constants import normalize_active_event
-            config.active_event = normalize_active_event(parser.get(ss, "ActiveEvent").strip())
-    except Exception: pass
+
+            config.active_event = normalize_active_event(
+                parser.get(ss, "ActiveEvent").strip()
+            )
+    except Exception:
+        pass
 
 
 def _read_gus_inverted_bools(parser: configparser.RawConfigParser, gs, ss: str) -> None:
     """Lê booleanos invertidos e NPC stasis range scale de [ServerSettings]."""
     _safe = [
-        ("DisablePvEGamma",       lambda v: setattr(gs, "allow_pve_gamma",   not _str_to_bool(v))),
-        ("PreventDiseases",       lambda v: setattr(gs, "enable_diseases",    not _str_to_bool(v))),
-        ("PreventTribeAlliances", lambda v: setattr(gs, "allow_tribe_alliances", not _str_to_bool(v))),
-        ("PvPDinoDecay",          lambda v: setattr(gs, "disable_dino_decay_pvp", not _str_to_bool(v))),
-        ("TheMaxStructuresInRange", lambda v: setattr(gs, "max_structures_visible", int(float(v)))),
+        (
+            "DisablePvEGamma",
+            lambda v: setattr(gs, "allow_pve_gamma", not _str_to_bool(v)),
+        ),
+        (
+            "PreventDiseases",
+            lambda v: setattr(gs, "enable_diseases", not _str_to_bool(v)),
+        ),
+        (
+            "PreventTribeAlliances",
+            lambda v: setattr(gs, "allow_tribe_alliances", not _str_to_bool(v)),
+        ),
+        (
+            "PvPDinoDecay",
+            lambda v: setattr(gs, "disable_dino_decay_pvp", not _str_to_bool(v)),
+        ),
+        (
+            "TheMaxStructuresInRange",
+            lambda v: setattr(gs, "max_structures_visible", int(float(v))),
+        ),
     ]
     for key, fn in _safe:
         try:
             if parser.has_option(ss, key):
                 fn(parser.get(ss, key))
-        except Exception: pass
+        except Exception:
+            pass
     try:
         if parser.has_option(ss, "NPCNetworkStasisRangeScalePlayerCountStart"):
             gs.override_npc_network_stasis_range_scale = True
-            gs.npc_network_stasis_range_scale_player_count_start = int(float(
-                parser.get(ss, "NPCNetworkStasisRangeScalePlayerCountStart")))
-    except Exception: pass
+            gs.npc_network_stasis_range_scale_player_count_start = int(
+                float(parser.get(ss, "NPCNetworkStasisRangeScalePlayerCountStart"))
+            )
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "NPCNetworkStasisRangeScalePlayerCountEnd"):
-            gs.npc_network_stasis_range_scale_player_count_end = int(float(
-                parser.get(ss, "NPCNetworkStasisRangeScalePlayerCountEnd")))
-    except Exception: pass
+            gs.npc_network_stasis_range_scale_player_count_end = int(
+                float(parser.get(ss, "NPCNetworkStasisRangeScalePlayerCountEnd"))
+            )
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "NPCNetworkStasisRangeScalePercentEnd"):
             gs.npc_network_stasis_range_scale_percent_end = float(
-                parser.get(ss, "NPCNetworkStasisRangeScalePercentEnd"))
-    except Exception: pass
+                parser.get(ss, "NPCNetworkStasisRangeScalePercentEnd")
+            )
+    except Exception:
+        pass
 
 
 def _read_gus_server_config_fields(
@@ -493,34 +523,40 @@ def _read_gus_server_config_fields(
     try:
         if parser.has_option(ss, "SpectatorPassword"):
             config.spectator_password = parser.get(ss, "SpectatorPassword")
-    except Exception: pass
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "BanListURL"):
             config.enable_ban_list_url = True
             config.ban_list_url = parser.get(ss, "BanListURL").strip('"')
-    except Exception: pass
+    except Exception:
+        pass
     for attr, key in [
-        ("rcon_server_game_log_buffer",         "RCONServerGameLogBuffer"),
+        ("rcon_server_game_log_buffer", "RCONServerGameLogBuffer"),
     ]:
         try:
             if parser.has_option(ss, key):
                 setattr(config, attr, int(float(parser.get(ss, key))))
-        except Exception: pass
+        except Exception:
+            pass
     for attr, key in [
-        ("admin_logging",                       "AdminLogging"),
-        ("allow_hide_damage_source_from_logs",  "AllowHideDamageSourceFromLogs"),
-        ("tribe_log_destroyed_enemy_structures","TribeLogDestroyedEnemyStructures"),
+        ("admin_logging", "AdminLogging"),
+        ("allow_hide_damage_source_from_logs", "AllowHideDamageSourceFromLogs"),
+        ("tribe_log_destroyed_enemy_structures", "TribeLogDestroyedEnemyStructures"),
     ]:
         try:
             if parser.has_option(ss, key):
                 setattr(config, attr, _str_to_bool(parser.get(ss, key)))
-        except Exception: pass
+        except Exception:
+            pass
     try:
         if parser.has_option(ss, "ExtinctionEventTimeInterval"):
             config.enable_extinction_event = True
-            config.extinction_event_time_interval = int(float(
-                parser.get(ss, "ExtinctionEventTimeInterval")))
-    except Exception: pass
+            config.extinction_event_time_interval = int(
+                float(parser.get(ss, "ExtinctionEventTimeInterval"))
+            )
+    except Exception:
+        pass
 
 
 def _read_gus_tribute_crossark(
@@ -529,25 +565,30 @@ def _read_gus_tribute_crossark(
     """Lê campos de tribute, CrossARK e auto-respawn de GUS."""
     for attr, key in [
         ("tribute_character_expiration_seconds", "TributeCharacterExpirationSeconds"),
-        ("tribute_item_expiration_seconds",       "TributeItemExpirationSeconds"),
-        ("tribute_dino_expiration_seconds",       "TributeDinoExpirationSeconds"),
-        ("minimum_dino_reupload_interval",        "MinimumDinoReuploadInterval"),
+        ("tribute_item_expiration_seconds", "TributeItemExpirationSeconds"),
+        ("tribute_dino_expiration_seconds", "TributeDinoExpirationSeconds"),
+        ("minimum_dino_reupload_interval", "MinimumDinoReuploadInterval"),
     ]:
         try:
             if parser.has_option(ss, key):
                 setattr(config, attr, int(float(parser.get(ss, key))))
-        except Exception: pass
+        except Exception:
+            pass
     try:
         if parser.has_option(ss, "CrossARKAllowForeignDinoDownloads"):
             config.cross_ark_allow_foreign_dino_downloads = _str_to_bool(
-                parser.get(ss, "CrossARKAllowForeignDinoDownloads"))
-    except Exception: pass
+                parser.get(ss, "CrossARKAllowForeignDinoDownloads")
+            )
+    except Exception:
+        pass
     try:
         if parser.has_option(ss, "ServerAutoForceRespawnWildDinosInterval"):
             config.enable_auto_force_respawn_wild_dinos_interval = True
-            config.server_auto_force_respawn_wild_dinos_interval = int(float(
-                parser.get(ss, "ServerAutoForceRespawnWildDinosInterval")))
-    except Exception: pass
+            config.server_auto_force_respawn_wild_dinos_interval = int(
+                float(parser.get(ss, "ServerAutoForceRespawnWildDinosInterval"))
+            )
+    except Exception:
+        pass
 
 
 def populate_config_from_gus(
@@ -562,12 +603,14 @@ def populate_config_from_gus(
         try:
             if parser.has_option(section, key):
                 setattr(gs, field_name, _coerce(parser.get(section, key), typ))
-        except Exception: pass
+        except Exception:
+            pass
     for field_name, section, key, typ in _GUS_SESSION_SETTINGS:
         try:
             if parser.has_option(section, key):
                 setattr(config, field_name, _coerce(parser.get(section, key), typ))
-        except Exception: pass
+        except Exception:
+            pass
     _read_gus_rcon_motd_mods(parser, config)
     ss = "ServerSettings"
     _read_gus_inverted_bools(parser, gs, ss)

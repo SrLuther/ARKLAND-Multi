@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import threading
 import tkinter as tk
 from typing import TYPE_CHECKING
 
@@ -12,8 +11,6 @@ from ..ui_constants import (
     _CARD_BG,
     _GREEN_DARK,
     _GREEN_HOVER,
-    _RED_DARK,
-    _RED_HOVER,
 )
 
 if TYPE_CHECKING:

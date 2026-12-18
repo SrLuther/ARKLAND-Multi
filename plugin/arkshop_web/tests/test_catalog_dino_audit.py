@@ -250,7 +250,6 @@ def test_lookup_by_dino_ids_and_canonical(audit_db):
 
 
 def test_plugin_catalog_dino_lookup_endpoint(tmp_path, monkeypatch):
-    import json
 
     import app as _app_module
     from catalog_dino_audit_service import ensure_catalog_dino_generations_schema

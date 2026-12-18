@@ -430,7 +430,6 @@ class TestSettingsHelpers:
         assert "Confira se a URL está acessível" in result.message
 
     def test_validator_returns_success_and_first_link_bonus(self, monkeypatch):
-        import io
         import json
         from src.discord_bot import settings as bot_settings
         from src.discord_bot.settings import DiscordLinkValidatorClient

@@ -11,11 +11,9 @@ from ..buff_manager import (
     BUFF_TYPE_XP, BUFF_TYPE_DOMA, BUFF_TYPE_BREEDING, BUFF_TYPE_FARM,
     BUFF_TYPE_LABELS, QUICK_PRESET_MULTS,
     BUFF_STATUS_SCHEDULED, now_brasilia,
-    BUFF_RECURRENCE_NONE, BUFF_RECURRENCE_DAILY,
-    BUFF_RECURRENCE_WEEKLY, BUFF_RECURRENCE_WEEKEND,
     BUFF_RECURRENCE_LABELS,
 )
-from ..ui_constants import _GREEN_DARK, _GREEN_HOVER, _CARD_BG, _BLUE, _BLUE_HOVER
+from ..ui_constants import _GREEN_DARK, _GREEN_HOVER, _CARD_BG
 from ..buff_server_bridge import list_buff_servers
 from datetime import datetime, timedelta
 import uuid

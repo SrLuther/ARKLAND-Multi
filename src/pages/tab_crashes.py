@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-import tkinter as tk
 from typing import TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import _RED_DARK, _RED_HOVER, _CARD_BG
-import shutil
-import subprocess
 
 from tkinter import messagebox
 if TYPE_CHECKING:
@@ -65,8 +62,10 @@ def build_tab_crashes(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
             log_rec = sum(1 for r in records if r.get("source") == "log")
             total_mb = total_kb / 1024
             parts = [f"{len(records)} crash(es) registrado(s)"]
-            if dumps:    parts.append(f"{dumps} com dump ({total_mb:.1f} MB)")
-            if log_rec:  parts.append(f"{log_rec} só no log")
+            if dumps:
+                parts.append(f"{dumps} com dump ({total_mb:.1f} MB)")
+            if log_rec:
+                parts.append(f"{log_rec} só no log")
             summary_lbl.configure(text="   •   ".join(parts))
         else:
             summary_lbl.configure(text="Nenhum crash registrado")

@@ -44,7 +44,7 @@ for iid in sorted(canonical_l200.keys()):
     if possible_l1:
         print(f'    -> Possible L1: {possible_l1}')
     else:
-        print(f'    -> NO L1 COUNTERPART FOUND')
+        print('    -> NO L1 COUNTERPART FOUND')
 
 print(f'\nSuffixed _200 items (pure L200 variants, to REMOVE): {len(suffixed_l200)}')
 for iid in sorted(suffixed_l200.keys()):

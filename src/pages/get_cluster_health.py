@@ -1,5 +1,4 @@
 from __future__ import annotations
-from pathlib import Path
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
@@ -69,7 +68,6 @@ def get_cluster_health(app: "ARKServerManagerApp", srv: "ServerConfig") -> list:
         is_unc          = effective_cdir.startswith("\\\\")
         is_local_abs    = (len(effective_cdir) >= 2 and effective_cdir[1] == ":"
                            and effective_cdir[0].isalpha())
-        is_network_path = is_unc or (not is_local_abs)
 
         if net_mode and not is_unc and is_local_abs:
             results.append(("warn",

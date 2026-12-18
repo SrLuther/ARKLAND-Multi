@@ -328,6 +328,89 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
             else:
                 lbl.configure(text="⚪  Desconhecido", text_color="gray50")
 
+    def _do_hot_reload(plug: dict) -> None:
+        from ..plugin_hot_reload import hot_reload_block_reason
+
+        name = plug["name"]
+        reason = hot_reload_block_reason(srv.install_dir or "", name)
+        if reason:
+            messagebox.showwarning("Atualização sem reiniciar indisponível", reason, parent=app)
+            return
+        all_servers = list(getattr(getattr(app, "config_manager", None), "servers", None) or [srv])
+        others = [s for s in all_servers if s is not srv and s.install_dir
+                  and _is_installed(plug, s.install_dir)]
+        choice: bool | None = False
+        if others:
+            choice = messagebox.askyesnocancel(
+                f"Atualizar {name} sem reiniciar",
+                f"Trocar {name} pela versão do app (v{plug['version']}) sem reiniciar o servidor?\n\n"
+                f"Sim = todos os mapas com {name} instalado ({len(others) + 1})\n"
+                f"Não = somente este mapa ({srv.name})\n\n"
+                "O plugin é descarregado e carregado de novo por RCON, um mapa por vez, "
+                "com backup da DLL atual. Mapas desligados ou ainda iniciando são pulados. "
+                "config.json não é alterado.",
+                parent=app,
+            )
+            if choice is None:
+                return
+        elif not messagebox.askyesno(
+            f"Atualizar {name} sem reiniciar",
+            f"Trocar {name} pela versão do app (v{plug['version']}) em {srv.name} sem reiniciar?\n\n"
+            "O plugin é descarregado e carregado de novo por RCON, com backup da DLL atual. "
+            "config.json não é alterado.",
+            parent=app,
+        ):
+            return
+        targets = [srv, *others] if choice else [srv]
+        threading.Thread(target=_run_hot_reload, args=(plug, targets), daemon=True).start()
+
+    def _run_hot_reload(plug: dict, targets: list) -> None:
+        from ..plugin_auto_update import _bundled_files_by_plugin
+        from ..plugin_hot_reload import HotReloadError, hot_reload_plugin
+        from ..plugin_versions import bundled_plugin_info_path
+        from ..rcon_client import RconClient
+
+        name = plug["name"]
+        lines: list[str] = []
+        try:
+            payload = _bundled_files_by_plugin()[name]()
+            info = bundled_plugin_info_path(name)
+        except Exception as exc:
+            payload, info = {}, None
+            lines.append(f"Pacote do app indisponível: {exc}")
+        for target in targets if payload else []:
+            label = getattr(target, "name", "") or target.install_dir
+            client = None
+            try:
+                if not (target.rcon_enabled and target.admin_password):
+                    raise HotReloadError("RCON desativado ou sem senha de admin neste servidor.")
+                client = RconClient(target.server_ip or "127.0.0.1", int(target.rcon_port),
+                                    target.admin_password)
+                result = hot_reload_plugin(
+                    target.install_dir, name, client.send_command,
+                    payload=payload, plugin_info=info,
+                    backup_root=Path(target.install_dir) / "ShooterGame" / "Saved" / "ARKLAND_PluginBackups",
+                )
+                line = f"{'✅' if result.ok else '❌'} {label}: {result.message}"
+                if result.log_errors:
+                    line += "\n     Erros no log após carregar:\n     " + "\n     ".join(result.log_errors[:3])
+                lines.append(line)
+            except Exception as exc:
+                lines.append(f"⏭️ {label}: {exc}")
+            finally:
+                if client is not None:
+                    try:
+                        client.disconnect()
+                    except Exception:
+                        pass
+        summary = "\n".join(lines) or "Nenhum servidor processado."
+        failed = any(not line.startswith("✅") for line in lines)
+        app.after(0, lambda: (
+            (messagebox.showwarning if failed else messagebox.showinfo)(
+                f"{name} — atualização sem reiniciar", summary, parent=app),
+            _refresh_all(),
+        ))
+
     def _do_install(plug: dict) -> None:
         if not srv.install_dir:
             messagebox.showerror(
@@ -536,6 +619,15 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
             fg_color=_GREEN_DARK, hover_color=_GREEN_HOVER,
             command=lambda p=plug: _do_install(p),
         ).pack(side="right", padx=(4, 4))
+
+        if plug["name"] in _ARKLAND_PLUGINS:
+            ctk.CTkButton(
+                bot,
+                text="♻ Sem reiniciar",
+                width=120, height=28,
+                fg_color=_BLUE, hover_color=_BLUE_HOVER,
+                command=lambda p=plug: _do_hot_reload(p),
+            ).pack(side="right", padx=(4, 0))
 
         if plug["url"]:
             ctk.CTkButton(

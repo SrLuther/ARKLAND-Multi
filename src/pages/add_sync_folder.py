@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import messagebox
 from typing import TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
-from ..ui_constants import _MAX_SYNC_FOLDERS, _RED_DARK, _BLUE, _BLUE_HOVER, _GREEN_DARK, _GREEN_HOVER
+from ..ui_constants import _MAX_SYNC_FOLDERS, _RED_DARK, _BLUE_HOVER, _GREEN_DARK, _GREEN_HOVER
 from ..sync_engine import _REMOTE_PREFIX, _REMOTE_PREFIX_NEW
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp

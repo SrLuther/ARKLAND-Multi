@@ -1,5 +1,4 @@
 from __future__ import annotations
-import tkinter as tk
 from typing import TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..buff_manager import BUFF_TYPE_LABELS

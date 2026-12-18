@@ -18,7 +18,6 @@ os.environ.setdefault("ARKSHOP_RETRY_INTERVAL", "9999")
 
 import app as _app_module
 import background_tasks as _bg
-import payment_jobs as _pj
 import pending_jobs as _pend
 from app import app, _configure_database, _now
 

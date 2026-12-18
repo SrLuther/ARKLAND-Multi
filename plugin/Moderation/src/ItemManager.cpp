@@ -22,7 +22,6 @@ struct Session {
     std::vector<Candidate> choices;
 };
 std::unordered_map<uint64, Session> sessions;
-std::unordered_map<uint64, Clock::time_point> cooldowns;
 bool initialized = false;
 void Tell(AShooterPlayerController* p, const std::string& msg) {
     ArkApi::GetApiUtils().SendChatMessage(p, L"Moderation", "{}", msg);
@@ -167,10 +166,6 @@ void Command(AShooterPlayerController* player, FString* command, EChatSendMode::
             return;
         }
     }
-    if (cooldowns.count(sid) && cooldowns[sid] > Clock::now()) {
-        Tell(player, "Aguarde 60 segundos entre os relatorios.");
-        return;
-    }
     const FString query = CompactPrefix(argument, 5);
     if (query.Len() > 4) {
         Tell(player, "Use de 1 a 4 letras do inicio do nome. Exemplo: /item setf para Set Fragments.");
@@ -236,7 +231,7 @@ bool Consume(AShooterPlayerController* player, FString* message) {
     if (text.size() > 2000 || text.find_first_not_of(" \t\r\n") == std::string::npos) { Tell(player,"Descreva o problema em 1 a 2000 bytes de texto."); return true; }
     auto snapshot = it->second.snapshot; snapshot["description"] = text;
     if (!SubmitItem(std::to_string(sid), snapshot)) { Tell(player,"Fila ocupada. Tente enviar sua descricao novamente dentro do prazo."); return true; }
-    sessions.erase(it); cooldowns[sid] = Clock::now()+std::chrono::seconds(60);
+    sessions.erase(it);
     Tell(player,"Descricao recebida de forma privada. Aguarde a confirmacao de armazenamento.");
     return true;
 }
@@ -249,7 +244,6 @@ void Tick() {
             it = sessions.erase(it);
         } else ++it;
     }
-    for(auto it=cooldowns.begin();it!=cooldowns.end();) { if(it->second<=Clock::now())it=cooldowns.erase(it);else ++it; }
 }
 }
 void Hook_Moderation_SendChat(AShooterPlayerController* p, FString* msg, EChatSendMode::Type mode) {
@@ -274,6 +268,6 @@ void Shutdown() {
     ArkApi::GetCommands().RemoveRconCommand(L"Moderation.InspectAdminItem");
     ArkApi::GetCommands().RemoveOnTimerCallback(L"Moderation.ItemSessions");
     ArkApi::GetHooks().DisableHook("AShooterPlayerController.ServerSendChatMessage_Implementation", &Hook_Moderation_SendChat);
-    sessions.clear(); cooldowns.clear(); initialized = false;
+    sessions.clear(); initialized = false;
 }
 }

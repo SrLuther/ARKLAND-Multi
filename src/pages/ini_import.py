@@ -1,7 +1,6 @@
 ﻿from __future__ import annotations
 
 import os
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from copy import deepcopy
@@ -10,7 +9,6 @@ from typing import TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import _BLUE, _BLUE_HOVER
-import shutil
 
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
@@ -186,7 +184,7 @@ def import_ini_from_disk(app: "ARKServerManagerApp", server_id: str) -> None:
                     from ..ini_sync import import_ini_targets
 
                     def validate_target(destination: Path) -> None:
-                        if not Path(target_srv.install_dir).resolve() in destination.resolve().parents:
+                        if Path(target_srv.install_dir).resolve() not in destination.resolve().parents:
                             raise RuntimeError("Destino de importação fora da instalação selecionada.")
                         if app.server_manager.is_server_running(server_id):
                             raise RuntimeError("O servidor foi iniciado durante a importação; gravação cancelada.")

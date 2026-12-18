@@ -1616,7 +1616,7 @@ def is_breeding_pack_kit(kit_id: str, kit: dict[str, Any]) -> bool:
 
 def sync_breeding_kit_prices(catalog: dict[str, Any]) -> dict[str, Any]:
     """Recalcula preço dos kits breeding: ``round(n × P1 × 0.60)``."""
-    items = catalog.get("Items") or catalog.get("ShopItems") or {}
+    catalog.get("Items") or catalog.get("ShopItems") or {}
     bp_to_l1: dict[str, tuple[str, int]] = {}
     for l1_id, entry in iter_catalog_dinos(catalog, level1_only=True):
         bp = normalize_blueprint(_catalog_item_blueprint(entry))

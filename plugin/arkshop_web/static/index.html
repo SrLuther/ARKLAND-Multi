@@ -37664,28 +37664,6 @@ async function supportWidgetSendReply(){const body=document.getElementById("sw-r
 async function supportWidgetRequestClose(){if(!_supportSelected||!confirm("Confirmar que o problema foi resolvido e solicitar o encerramento deste ticket? A equipe ainda fará a confirmação final."))return;try{const d=await fetchJson(`/api/tickets/${_supportSelected}/request-close`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({}),timeoutMs:12000});if(!d.ok)throw new Error(d.error||"Não foi possível solicitar o encerramento");toast("Pedido enviado à equipe de suporte.","success");supportWidgetDetail(_supportSelected);}catch(e){supportWidgetError(e);}}
 async function supportWidgetTranslate(button){const original=button.dataset.original||"",out=button.parentElement.querySelector(".support-translation");if(!original||!out)return;if(_supportPreview){const translations={en:["Hello! I have a question about progression on the server.","Hello! Can you tell us which map and situation this happened on? We’ll help you."],es:["¡Hola! Tengo una pregunta sobre la progresión en el servidor.","¡Hola! ¿Puedes decirnos en qué mapa y situación ocurrió? Te ayudaremos."]};const idx=[...document.querySelectorAll(".support-translate")].indexOf(button);out.textContent=(translations[_supportLanguage]||[])[idx]||original;return;}button.disabled=true;button.textContent="Traduzindo…";try{const d=await fetchJson("/api/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:original,target:_supportLanguage}),timeoutMs:35000,retries:0});if(!d.ok)throw new Error(d.error||"Tradução temporariamente indisponível.");out.textContent=d.translated;button.textContent="Mostrar original";button.onclick=()=>{out.textContent="";button.textContent="Translate";button.onclick=()=>supportWidgetTranslate(button);};}catch(e){out.textContent="Tradução temporariamente indisponível. A mensagem original foi preservada.";button.textContent="Translate";}finally{button.disabled=false;}}
 </script>
-<script>
-(function initSupportMascot(){
-  const fab=document.getElementById("support-fab");if(!fab)return;
-  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  const pupils=[...fab.querySelectorAll("[data-support-pupil]")];let frame=0,pointer=null,blinkTimer=0;
-  function paintGaze(){
-    frame=0;if(!pointer||reduced?.matches||document.hidden)return;
-    const rect=fab.querySelector(".support-fab__robot")?.getBoundingClientRect();if(!rect)return;
-    const cx=rect.left+rect.width*.32,cy=rect.top+rect.height*.47;
-    const dx=Math.max(-16,Math.min(16,(pointer.x-cx)/(rect.width*2||1)*16));
-    const dy=Math.max(-10,Math.min(10,(pointer.y-cy)/(rect.height*2||1)*10));
-    pupils.forEach(group=>group.setAttribute("transform",`translate(${(-dx).toFixed(1)} ${dy.toFixed(1)})`));
-  }
-  function onPointerMove(event){if(event.pointerType==="touch")return;pointer={x:event.clientX,y:event.clientY};if(!frame)frame=requestAnimationFrame(paintGaze);}
-  function centerGaze(){pointer=null;pupils.forEach(group=>group.removeAttribute("transform"));}
-  window.addEventListener("pointermove",onPointerMove,{passive:true});document.documentElement.addEventListener("pointerleave",centerGaze);
-  function scheduleBlink(){if(reduced?.matches)return;blinkTimer=window.setTimeout(()=>{fab.classList.remove("is-blinking");void fab.offsetWidth;fab.classList.add("is-blinking");window.setTimeout(()=>fab.classList.remove("is-blinking"),190);scheduleBlink();},3800+Math.random()*2600);}
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){window.clearTimeout(blinkTimer);centerGaze();}else scheduleBlink();});
-  scheduleBlink();reduced?.addEventListener?.("change",event=>{if(event.matches){window.clearTimeout(blinkTimer);centerGaze();}else scheduleBlink();});
-})();
-</script>
-
 <link rel="stylesheet" href="/command-center.css?v=1" />
 <script src="/command-center.js?v=1" defer></script>
 <link rel="stylesheet" href="/moderation.css?v=2" />

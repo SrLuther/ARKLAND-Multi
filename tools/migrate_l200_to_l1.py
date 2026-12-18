@@ -16,7 +16,9 @@ Aplica em ambos configs:
 Atualiza catalog_id_migration.json com novos aliases.
 """
 
-import json, re, copy
+import json
+import re
+import copy
 
 # -------------------------------------------------------
 # Preços propostos (TABELA_PRECOS_DINOS.md - R proposto)
@@ -397,8 +399,8 @@ if __name__ == '__main__':
         print(f'    {k} -> {v}')
     
     print('\n=== CONCLUÍDO ===')
-    print(f'Armaedron: 35.000 (mantido - tier apex S+)')
-    print(f'Dread Wyvern: 33.000 (convertido L1)')
-    print(f'Ancient Wyvern: 32.000 (convertido L1)')
-    print(f'Hierarquia: Armaedron(35k) > Dread(33k) > Ancient/IndoRaptor(32k) > Indominus(28k) > ...')
+    print('Armaedron: 35.000 (mantido - tier apex S+)')
+    print('Dread Wyvern: 33.000 (convertido L1)')
+    print('Ancient Wyvern: 32.000 (convertido L1)')
+    print('Hierarquia: Armaedron(35k) > Dread(33k) > Ancient/IndoRaptor(32k) > Indominus(28k) > ...')
 

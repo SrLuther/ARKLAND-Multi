@@ -1,5 +1,18 @@
 # Changelog — Moderation
 
+## [0.1.2] - 2026-12-17
+
+- `/item` não tem mais intervalo de 60 segundos entre relatórios; o jogador pode
+  enviar um novo relatório assim que concluir o anterior.
+- ItemAttributes: peso e pilha passam a valer para itens que já existiam antes
+  da regra em qualquer inventário do servidor (jogador, dinos, baús). O plugin
+  corrige a instância em `UPrimalItem.GetItemWeight` e recalcula o peso
+  carregado dos jogadores online. Antes, só a classe mudava e itens carregados do
+  save mantinham o peso original.
+- Limite conhecido: a dica do item no jogo do jogador continua mostrando o peso
+  original do mod, porque o cliente calcula esse texto com os próprios arquivos
+  do mod; o peso efetivo (carga, sobrecarga e total exibido) é o do servidor.
+
 ## [0.1.1] - 2026-12-14
 
 - HTTP sem TLS foi restringido a `localhost`, `127.0.0.1` ou `::1` com a

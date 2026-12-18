@@ -36,11 +36,8 @@ from market_service import (
     get_species_table_payload,
     list_admin_species,
     pre_register_catalog_item,
-    sync_catalog_to_db,
     sync_registry_overlay_to_db,
     update_species_display_name,
-    _list_species_aliases,
-    _species_row_is_commerce_dino,
 )
 
 from market_listings import (
@@ -60,7 +57,6 @@ from market_listings import (
     get_profile,
     list_active_listings,
     list_admin_listings,
-    list_market_audit_events,
     list_pending_classification,
     list_seller_listings,
     list_seller_vitrine_audit_events,
@@ -1082,7 +1078,7 @@ def register_market_routes(
         db = session_factory()
         try:
             items = list_active_listings(db, seller_steam_id=steam_id.strip())
-            prof = get_profile(db, steam_id.strip())
+            get_profile(db, steam_id.strip())
             return jsonify(
                 {
                     "ok": True,
@@ -1368,12 +1364,11 @@ def register_market_routes(
                 )
             from flask import Response
 
-            note = f"; truncated={truncated}; total={total}" if truncated else ""
             return Response(
                 buf.getvalue(),
                 mimetype="text/csv",
                 headers={
-                    "Content-Disposition": f"attachment; filename=market_audit.csv",
+                    "Content-Disposition": "attachment; filename=market_audit.csv",
                     "X-Export-Total": str(total),
                     "X-Export-Truncated": str(truncated).lower(),
                 },
@@ -1459,7 +1454,7 @@ def register_market_routes(
         db = session_factory()
         try:
             ready, err = commerce_ready(db, steam_id.strip())
-            prof = get_profile(db, steam_id.strip())
+            get_profile(db, steam_id.strip())
             return jsonify(
                 {
                     "ok": True,

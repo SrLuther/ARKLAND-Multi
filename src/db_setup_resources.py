@@ -2,11 +2,10 @@
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 _PASSWORD_PLACEHOLDER = "SUA_SENHA_AQUI"
 _DB_NAME = "arkland_shop"

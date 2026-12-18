@@ -117,5 +117,8 @@ def test_interaction_auto_only_uses_game_gate_when_channel_is_shared(monkeypatch
     async def send(*args,**kwargs):sent.append(kwargs);return NS(id=1)
     def source(kind):return {'ok':True,'has_players':False,'confirmed_players':0} if kind=='game_audience' else {'ok':True,'enabled':True,'campaign':{'status':'ACTIVE','prize_amber_total':100,'seconds_remaining':3600}}
     runner=gateway.LumoGatewayRunner(lambda:copy.deepcopy(settings),lambda value:settings.update(value),source,lambda *args,**kwargs:None)
-    asyncio.run(runner._scheduler_tick(NS(get_channel=lambda _:NS(id=int(channel_id),send=send))))
+    async def history(limit=1):
+        yield NS(author=NS(id=555,bot=False),webhook_id=None)
+    channel=NS(id=int(channel_id),send=send,history=history)
+    asyncio.run(runner._scheduler_tick(NS(user=NS(id=999),get_channel=lambda _:channel)))
     assert bool(sent)==should_send

@@ -733,6 +733,46 @@ def _has_recent_crash_evidence(
     return False
 
 
+def _has_fatal_world_load(install_dir: str, *, since: float) -> bool:
+    """Recognize the native LoadWorld fatal error without calling it corruption."""
+    logs = Path(install_dir) / "ShooterGame" / "Saved" / "Logs"
+    try:
+        for path in logs.glob("*.crashstack"):
+            if path.stat().st_mtime < since:
+                continue
+            raw = path.read_bytes()
+            encoding = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+            if "can't load world save file" in raw.decode(encoding, errors="replace").lower():
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def _world_ready(cfg: AsmServerConfig, *, since: float) -> bool:
+    """Require ARK's world-start marker (when the log is written) and a valid A2S response."""
+    log = Path(cfg.install_dir) / "ShooterGame" / "Saved" / "Logs" / "ShooterGame.log"
+    try:
+        # Hosts that run with the console log never write ShooterGame.log (0 bytes for
+        # the whole uptime), so the marker can never appear; A2S with valid metadata
+        # (name, map, slots) is then the only available world-loaded signal.
+        if log.is_file() and log.stat().st_size > 0:
+            if log.stat().st_mtime < since:
+                return False
+            with log.open("rb") as stream:
+                stream.seek(max(0, log.stat().st_size - 16 * 1024))
+                tail = stream.read().decode("utf-8", errors="replace")
+            if "has successfully started!" not in tail:
+                return False
+    except OSError:
+        return False
+    try:
+        from ..server_visibility import probe_a2s_info
+        return probe_a2s_info("127.0.0.1", cfg.query_port, timeout=2.0) is not None
+    except (ImportError, OSError, ValueError):
+        return False
+
+
 def _escape_runserver_cmd_line(cmd: str) -> str:
     """Duplica % para RunServer.cmd — cmd.exe expande %VAR% e corrompe URL-encoding."""
     return cmd.replace("%", "%%")
@@ -1308,6 +1348,21 @@ class AsmServerManager:
                 on_done(False, "install_dir não configurado")
             return
 
+        from ..world_save_guard import plan_world_launch
+        plan = plan_world_launch(
+            cfg.install_dir, cfg.alt_save_directory_name, cfg.server_map,
+            cfg.use_old_save_format, cfg.id,
+        )
+        self._on_log(
+            f"[{cfg.name}] {plan.reason}",
+            "warning" if plan.migration_pending else "info",
+        )
+        if not plan.allowed:
+            self._on_log(f"[{cfg.name}] {plan.reason}", "error")
+            if on_done:
+                on_done(False, plan.reason)
+            return
+
         with self._lock:
             inst = self._instances.setdefault(cfg.id, AsmServerInstance(cfg))
             if inst.status in (ASM_STATUS_RUNNING, ASM_STATUS_STARTING):
@@ -1379,11 +1434,15 @@ class AsmServerManager:
         if self._on_status:
             self._on_status(cfg.id, ASM_STATUS_STARTING)
 
-        t = threading.Thread(target=self._start_worker, args=(cfg, inst, on_done, hide_console), daemon=True)
+        t = threading.Thread(
+            target=self._start_worker,
+            args=(cfg, inst, on_done, plan.launch_mode, hide_console), daemon=True,
+        )
         t.start()
 
     def _start_worker(self, cfg: AsmServerConfig, inst: AsmServerInstance,
-                      on_done: Optional[Callable[[bool, str], None]], hide_console: bool = False) -> None:
+                      on_done: Optional[Callable[[bool, str], None]],
+                      launch_mode: str, hide_console: bool = False) -> None:
         try:
             # 0a. Remove pastas de mod na blacklist (ex.: Mek que causa crash)
             if cfg.install_dir:
@@ -1410,7 +1469,15 @@ class AsmServerManager:
 
             # 2. Monta comando como string (igual ao PRIMITIVE)
             exe = Path(cfg.install_dir) / "ShooterGame" / "Binaries" / "Win64" / cfg.server_exe
-            args = build_launch_args(cfg)
+            from dataclasses import replace
+            from ..world_save_guard import without_save_format_flags
+            launch_cfg = replace(
+                cfg, use_old_save_format=launch_mode == "old",
+                additional_args=without_save_format_flags(cfg.additional_args),
+            )
+            args = build_launch_args(launch_cfg)
+            if launch_mode == "new":
+                args.append("-newsaveformat")
             full_cmd = f'"{exe}" ' + " ".join(args)
 
             from ..ui_constants import active_event_launch_flag, normalize_active_event
@@ -1501,8 +1568,10 @@ class AsmServerManager:
                 inst.process_started_at = time.time()
                 inst.crash_dialog_messages.clear()
 
-            # 6. Considera online após 10 s sem crash
-            for _ in range(24):
+            # 6. ARK e mods podem levar mais de 12 min; só publicar ONLINE
+            # depois de carregar o mundo e responder à consulta A2S.
+            ready = False
+            for _ in range(360):
                 time.sleep(5)
                 for message in _visible_ark_error_dialogs(cfg.install_dir):
                     if message not in inst.crash_dialog_messages:
@@ -1511,6 +1580,15 @@ class AsmServerManager:
                 if inst.crash_dialog_messages and self._handle_visible_crash_dialog(inst, proc):
                     if on_done:
                         on_done(False, "Janela de erro do ARK detectada; evidências arquivadas.")
+                    return
+                if _has_fatal_world_load(cfg.install_dir, since=inst.process_started_at):
+                    self._on_log(
+                        f"[{cfg.name}] Falha fatal LoadWorld: mundo não carregado; "
+                        "reinício automático bloqueado e saves preservados.", "error",
+                    )
+                    if on_done:
+                        on_done(False, "Falha fatal ao carregar mundo; veja crashstack.")
+                    self._start_monitor(inst)
                     return
                 if proc is not None and proc.poll() is not None:
                     rc = proc.returncode if proc.returncode is not None else -1
@@ -1537,8 +1615,19 @@ class AsmServerManager:
                     if crashed:
                         self._maybe_restart_after_crash(inst)
                     return
-                if _ >= 2:
+                if _world_ready(cfg, since=inst.process_started_at):
+                    ready = True
                     break
+
+            if not ready:
+                self._on_log(
+                    f"[{cfg.name}] Processo sem confirmação de mundo/A2S após 30 min; "
+                    "mantido em STARTING para impedir falsa indicação ONLINE.", "error",
+                )
+                if on_done:
+                    on_done(False, "Mundo/A2S não confirmado após 30 minutos.")
+                self._start_monitor(inst)
+                return
 
             inst.status = ASM_STATUS_RUNNING
             inst.uptime_start = time.time()
@@ -1898,6 +1987,12 @@ class AsmServerManager:
             return None
 
     def _maybe_restart_after_crash(self, inst: AsmServerInstance) -> None:
+        if _has_fatal_world_load(inst.cfg.install_dir, since=inst.process_started_at):
+            self._on_log(
+                f"[{inst.cfg.name}] Reinício automático bloqueado após Fatal Error LoadWorld.",
+                "error",
+            )
+            return
         if not getattr(inst.cfg, "auto_restart_on_crash", False):
             return
         if inst.crash_restart_attempts > 3:

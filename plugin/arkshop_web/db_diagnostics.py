@@ -19,7 +19,6 @@ from typing import Any, Callable
 
 from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.pool import Pool
 
 log = logging.getLogger("arkshop_web.db_diagnostics")
 

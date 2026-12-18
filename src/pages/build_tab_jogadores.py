@@ -6,8 +6,6 @@ from ..ui_constants import (
     _BLUE,
     _BLUE_HOVER,
     _CARD_BG,
-    _GREEN_DARK,
-    _GREEN_HOVER,
 )
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp

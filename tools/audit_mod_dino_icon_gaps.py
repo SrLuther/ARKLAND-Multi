@@ -58,7 +58,6 @@ def catalog_species_key(item_id: str, defn: dict | None = None) -> str:
 
 def is_mod_catalog_item(item_id: str, entry: dict, defn: dict | None, official_keys: set[str]) -> bool:
     sk = catalog_species_key(item_id, defn)
-    ov = None
     if sk in official_keys:
         return False
     for vsk, *_ in VANILLA_CURATED:

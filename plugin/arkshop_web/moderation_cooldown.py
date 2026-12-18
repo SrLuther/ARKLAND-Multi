@@ -142,8 +142,10 @@ def _plugin(server):
 def _path(server):
     folder = _plugin(server)
     config = json.loads((folder / "config.json").read_text(encoding="utf-8-sig"))
-    if config.get("EnableItemAttributes") is not True or not (folder / "Moderation.dll").is_file():
-        raise ValueError("ItemManager não habilitado no plugin deste mapa")
+    if config.get("EnableItemAttributes") is not True:
+        raise ValueError("Ajustes individuais de item desativados neste mapa (EnableItemAttributes=false)")
+    if not (folder / "Moderation.dll").is_file():
+        raise ValueError("Moderation.dll não instalada neste mapa")
     return folder / "item_attributes.json"
 
 
@@ -207,6 +209,28 @@ def save_report(snapshot, adjustment):
         rule = rules.setdefault(item_class.casefold(), {"class_path": item_class})
         rule.update(changes)
         _save(path, rules)
+
+
+def save_report_all_maps(snapshot, adjustment):
+    """Apply one adjustment to every configured map (they share the same mods). Returns per-map results."""
+    item_class = snapshot["class_path"]
+    if len(item_class) > 1000 or not _CLASS.fullmatch(item_class):
+        raise ValueError("Classe de item inválida")
+    changes = {key: adjustment[key] for key in FIELDS if adjustment.get(key) is not None}
+    if not changes:
+        raise ValueError("Preencha pelo menos um ajuste")
+    destinations = [(entry["id"], _map(entry["id"])) for entry in public_maps()]
+    if not destinations:
+        raise ValueError("Nenhum mapa habilitado no ItemManager")
+
+    def write(server):
+        path = _path(server)
+        rules = _rules(path)
+        rules.setdefault(item_class.casefold(), {"class_path": item_class}).update(changes)
+        _save(path, rules)
+
+    with _LOCK:
+        return _per_map(destinations, write)
 
 
 def _selection(values, label, maximum):

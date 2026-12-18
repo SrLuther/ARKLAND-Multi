@@ -44,7 +44,7 @@ from .server_config import (
 from .server_manager import ServerManager
 from .mod_manager import ModManager
 from .ark_ini import ArkIniManager
-from .rcon_client import RconClient, RconError
+from .rcon_client import RconClient
 from .updater import UpdateChecker, show_auto_confirm_update_dialog
 from .mod_auto_updater import ModAutoUpdater
 from .version import APP_VERSION, BUILD_DATE, CHANGELOG
@@ -4053,6 +4053,7 @@ class ARKServerManagerApp(ctk.CTk):
             self._sync_engine.stop()
         if self._mod_auto_updater and self._mod_auto_updater.enabled:
             self._mod_auto_updater.stop()
+        self.server_manager.shutdown()
         for srv in self.config_manager.servers:
             inst = self.server_manager.get_instance(srv.id)
             if inst and inst.status == SERVER_STATUS_RUNNING:

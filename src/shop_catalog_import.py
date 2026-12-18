@@ -5,7 +5,7 @@ import copy
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Tuple
 
 _BP_RE = re.compile(r"^Blueprint'(.+)'$")
 _GAME_BP_RE = re.compile(r"(/Game/[^\s\"',]+)")

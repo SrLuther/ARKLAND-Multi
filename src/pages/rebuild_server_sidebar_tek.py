@@ -3,10 +3,10 @@ from __future__ import annotations
 import tkinter as tk
 from typing import TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
-from ..asm_engine.asm_theme import get_theme
-from ..asm_engine.asm_constants import ASM_STATUS_RUNNING
+from ..ui_constants import get_theme
+from ..asm_engine.asm_server_config import ASM_STATUS_RUNNING, ASM_STATUS_STOPPED
 if TYPE_CHECKING:
-    from ..app_tek import ARKTEKApp
+    pass
 
 
 def rebuild_server_sidebar_tek(app) -> None:
@@ -16,7 +16,7 @@ def rebuild_server_sidebar_tek(app) -> None:
     app._sidebar_server_btns.clear()
 
     theme   = get_theme("tek")
-    accent  = theme["accent"]
+    theme["accent"]
     sb_bg   = theme["sidebar_bg"]
     t_sec   = theme["text_secondary"]
     hover   = theme["accent_hover"]

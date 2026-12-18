@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import os
-import platform
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
@@ -56,7 +54,6 @@ def build_tab_advanced(app: "ARKServerManagerApp", parent, srv: "ServerConfig") 
 
     w   = app._server_widgets[srv.id]
     adv = srv.advanced_settings
-    cl  = srv.cluster
     _INNER = "#16162a"
 
     def _make_card(col: int, grow: int, colspan: int = 1) -> tk.Frame:

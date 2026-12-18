@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import get_theme
 if TYPE_CHECKING:
-    from ..app_tek import ARKTEKApp
+    pass
 
 
 def _scrollable_inner(frame, bg: str) -> "ctk.CTkScrollableFrame":

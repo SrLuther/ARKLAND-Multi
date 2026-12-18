@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import tkinter as tk
 from copy import deepcopy
 from dataclasses import MISSING, fields
 from tkinter import messagebox
@@ -228,7 +227,7 @@ class _FileManagerWindow(ctk.CTkToplevel):
         th = get_theme("tek")
         t_sec = th.get("text_secondary", "#94a3b8")
         t_mut = th.get("text_muted", "#475569")
-        sep   = th.get("separator", "#1e293b")
+        th.get("separator", "#1e293b")
 
         for w in self._breadcrumb_frame.winfo_children():
             w.destroy()
@@ -262,7 +261,7 @@ class _FileManagerWindow(ctk.CTkToplevel):
         card_bg = th["card_bg"]
         t_sec   = th.get("text_secondary", "#94a3b8")
         t_mut   = th.get("text_muted", "#475569")
-        sep     = th.get("separator", "#1e293b")
+        th.get("separator", "#1e293b")
 
         for w in self._list_scroll.winfo_children():
             w.destroy()

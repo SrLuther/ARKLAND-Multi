@@ -9,7 +9,7 @@ import threading
 import tkinter as tk
 import tkinter.ttk as ttk
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 

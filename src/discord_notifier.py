@@ -352,9 +352,8 @@ class DiscordNotifier:
             rec_label = BUFF_RECURRENCE_LABELS.get(event.recurrence, event.recurrence)  # type: ignore[attr-defined]
             fields.append({"name": "🔁  Recorrência", "value": rec_label, "inline": True})
 
-        srv_cfg = None
         try:
-            from .config_manager import ConfigManager  # evita importação circular
+            pass  # evita importação circular
         except Exception:
             pass
 

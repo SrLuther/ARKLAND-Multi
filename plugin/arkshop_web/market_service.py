@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any
 
 log = logging.getLogger("arkshop_web.market")
 
@@ -17,7 +17,6 @@ from market_economy import (
     build_multipliers_from_defaults,
     build_catalog_economy_map,
     ensure_catalog_species_in_defaults,
-    is_catalog_dino_level1,
     iter_catalog_dinos,
     iter_economy_groups,
     load_default_species_map,
@@ -26,7 +25,6 @@ from market_economy import (
     load_size_caps,
     load_tier_legend,
     merge_economy_group,
-    merge_species_from_catalog_item,
     merge_species_from_defaults,
     merge_species_from_registry_entry,
     normalize_blueprint,
@@ -898,7 +896,7 @@ def sync_catalog_to_db(
 def list_species_public(db: Session, *, active_only: bool = True) -> list[dict[str, Any]]:
     from collections import defaultdict
 
-    from app import MarketSpecies, MarketSpeciesAlias, MarketSpeciesStatMultiplier
+    from app import MarketSpecies, MarketSpeciesStatMultiplier
 
     q = db.query(MarketSpecies).order_by(MarketSpecies.display_name)
     if active_only:

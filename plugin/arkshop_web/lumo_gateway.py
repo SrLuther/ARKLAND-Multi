@@ -16,7 +16,6 @@ from typing import Any, Callable
 from lumo_assistant import (
     COMMUNITY_ANNOUNCEMENTS,
     GAME_CHAT_REPLIES,
-    GREETING_REPLIES,
     TriggerMatch,
     build_response,
     make_embed_payload,
@@ -127,11 +126,16 @@ class LumoGatewayRunner:
             self.stop()
             return True, "Assistente interativo desativado."
         game_channel_id = str(settings.get("lumo_game_chat_channel_id") or "").strip()
-        if (not token or not guild_id.isdigit()
-                or (settings.get("lumo_assistant_enabled") and not channel_id.isdigit())
-                or ((settings.get("lumo_game_chat_enabled") or chat_enabled) and not game_channel_id.isdigit())):
+        # One precise message per missing prerequisite so the admin knows what to fix.
+        if not token or not guild_id.isdigit():
             self.stop()
-            return False, "Configure token, servidor e os IDs dos canais habilitados antes de ativar."
+            return False, "Configure o token do bot e o ID do servidor antes de ativar os serviços do Lumo."
+        if settings.get("lumo_assistant_enabled") and not channel_id.isdigit():
+            self.stop()
+            return False, "Configure o canal autorizado da assistente antes de ativá-la."
+        if (settings.get("lumo_game_chat_enabled") or chat_enabled) and not game_channel_id.isdigit():
+            self.stop()
+            return False, "Configure o canal dedicado do Chat do Jogo antes de ativá-lo."
         with self._lock:
             old_thread = self._thread if self._thread and self._thread.is_alive() else None
             client, loop = self._client, self._loop

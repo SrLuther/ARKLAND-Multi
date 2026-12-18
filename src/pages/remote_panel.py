@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
-import uuid
 import secrets
 from ..remote_agent import local_ip, parse_identity_code, RemoteClient
 from ..ui_constants import (
@@ -198,7 +197,7 @@ def build_remote_panel(app: "ARKServerManagerApp", parent) -> None:  # noqa: C90
             parent=app,
         ):
             return
-        import ctypes, subprocess, sys
+        import ctypes
         rule_name = f"ARKLAND Remote Agent {port}"
         # Remove regra antiga se existir, depois cria nova com Profile=Any
         ps_cmd = (

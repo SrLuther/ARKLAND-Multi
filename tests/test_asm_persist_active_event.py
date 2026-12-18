@@ -1,7 +1,6 @@
 """Testes — ActiveEvent não deve ser apagado no restart quando o painel está fechado."""
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.asm_engine.asm_server_config import AsmServerConfig

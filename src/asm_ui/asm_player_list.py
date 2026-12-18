@@ -13,7 +13,6 @@ from __future__ import annotations
 import re
 import threading
 import time
-import tkinter as tk
 from typing import TYPE_CHECKING, NamedTuple, Optional
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
@@ -225,9 +224,9 @@ class _PlayerListWindow(ctk.CTkToplevel):
         th = get_theme("tek")
         t_sec = th.get("text_secondary", "#94a3b8")
         t_mut = th.get("text_muted", "#475569")
-        sep   = th.get("separator", "#1e293b")
+        th.get("separator", "#1e293b")
         card  = th["card_bg"]
-        accent = th["accent"]
+        th["accent"]
 
         # Destroi linhas antigas
         for widget in self._scroll.winfo_children():

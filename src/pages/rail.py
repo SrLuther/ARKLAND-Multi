@@ -8,10 +8,8 @@ import os
 from typing import TYPE_CHECKING, Dict
 
 import tkinter as tk
-import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import get_theme, _resource_path
-from ..version import APP_VERSION
 
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp

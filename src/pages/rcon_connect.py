@@ -1,6 +1,5 @@
 from __future__ import annotations
 import threading
-import tkinter as tk
 from datetime import datetime
 from typing import TYPE_CHECKING
 from ..ui_constants import _GREEN_DARK, _GREEN_HOVER, _RED_DARK, _RED_HOVER
@@ -101,7 +100,7 @@ def rcon_connect(app: "ARKServerManagerApp", server_id: str) -> None:
             err_msg = str(exc)
             def _err(msg: str = err_msg) -> None:
                 if sv:
-                    sv.set(f"🔴 Falha na conexão")
+                    sv.set("🔴 Falha na conexão")
                 if btn:
                     btn.configure(state="normal")
                 app._rcon_append(

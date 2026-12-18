@@ -16,7 +16,7 @@ Ou via janela:
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
@@ -145,7 +145,7 @@ class _FirewallDialog(ctk.CTkToplevel):
         accent  = th["accent"]
         sep     = th.get("separator", "#1e293b")
         t_sec   = th.get("text_secondary", "#94a3b8")
-        t_mut   = th.get("text_muted", "#475569")
+        th.get("text_muted", "#475569")
 
         self._app = app
         self._srv = srv

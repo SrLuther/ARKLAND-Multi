@@ -32,7 +32,7 @@ Sintaxe do comando:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List
 
 
 # Índices dos stats (ordem fixa do ARK)
@@ -113,7 +113,7 @@ def build_command(p: SpawnExactParams) -> str:
     cols = _fmt_colors(p.colors)
 
     parts = [
-        f'cheat SpawnExactDino',
+        'cheat SpawnExactDino',
         f'"{bp}"',
         f'"{saddle}"',
         f'{p.saddle_quality:.1f}',
@@ -129,7 +129,7 @@ def build_command(p: SpawnExactParams) -> str:
         f'"{p.imprinter_name}"',
         f'{p.imprinter_id}',
         f'{p.imprint_quality:.2f}',
-        f'0',
+        '0',
         f'"{cols}"',
         f'{p.dino_id}',
         f'{p.experience:.0f}',

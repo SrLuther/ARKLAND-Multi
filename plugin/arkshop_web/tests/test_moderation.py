@@ -414,6 +414,31 @@ def test_item_map_rules_are_written_to_plugin_folder_and_reloaded(tmp_path, monk
     }]
 
 
+def test_item_map_rule_errors_identify_disabled_module_and_missing_plugin(tmp_path, monkeypatch):
+    from moderation_cooldown import _map, _path, configure_server_catalog
+
+    root = tmp_path / "server"
+    plugin = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "Moderation"
+    plugin.mkdir(parents=True)
+    config_path = plugin / "config.json"
+    config_path.write_text('{"EnableItemAttributes": false}', encoding="utf-8")
+    configure_server_catalog(lambda: [{
+        "server_id": "map-01",
+        "label": "01 Alps",
+        "rcon_port": 32330,
+        "plugin_config_path": str(config_path),
+    }])
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    monkeypatch.delenv("MODERATION_PILOT05_ROOT", raising=False)
+
+    with pytest.raises(ValueError, match="EnableItemAttributes=false"):
+        _path(_map("map-01"))
+
+    config_path.write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+    with pytest.raises(ValueError, match="Moderation.dll não instalada"):
+        _path(_map("map-01"))
+
+
 def test_map_rule_route_returns_saved_rules_for_configured_server(tmp_path, monkeypatch):
     from moderation_cooldown import configure_server_catalog
 
@@ -481,3 +506,62 @@ def test_loopback_console_isolation(tmp_path):
     assert client.post("/api/plugin/moderation/item-reports", json={}).status_code == 401
     assert client.get("/api/public/moderation/notifications").json["total"] == 1
     assert client.get("/api/public/moderation/item-reports").status_code == 404
+
+
+def _item_payload(**overrides):
+    base = dict(player_name="Jogador", steam_id=ADMIN, player_id="123",
+                server_id="test05", server_name="ARKLAND 05", map_name="TheIsland",
+                item_name="Metal", class_path="/Game/Resources/Metal.Metal_C",
+                description="Peso", quantity=1, stacks=1,
+                properties=dict(max_quantity=100, base_unit_weight=1.0,
+                                effective_unit_weight=1.0, current_durability=0,
+                                minimum_use_interval=0))
+    base.update(overrides)
+    return base
+
+
+def test_primal_fear_reports_are_rejected_and_purgeable(db):
+    from moderation_service import delete_item_reports, item_reports
+
+    with pytest.raises(ValueError):
+        collect_item_report(db, _item_payload(class_path="/Game/Mods/PrimalFear/Item.Item_C"))
+    keep = collect_item_report(db, _item_payload())
+    # Legacy rows stored before the filter existed.
+    legacy = collect_item_report(db, _item_payload(class_path="/Game/Mods/Other/Item.Item_C"))
+    db.execute(item_reports.update().where(item_reports.c.id == legacy).values(
+        snapshot_json=json.dumps(dict(_item_payload(class_path="/Game/Mods/Primal_Fear/X.X_C")))))
+    assert delete_item_reports(db, ADMIN, primal_fear=True) == 1
+    assert [r["id"] for r in list_item_reports(db)] == [keep]
+    assert audit_history(db, legacy)[-1]["action"] == "item_delete"
+
+
+def test_selected_item_reports_can_be_deleted(db):
+    from moderation_service import delete_item_reports
+
+    first = collect_item_report(db, _item_payload())
+    second = collect_item_report(db, _item_payload(class_path="/Game/Resources/Stone.Stone_C"))
+    with pytest.raises(ValueError):
+        delete_item_reports(db, ADMIN, ids=[])
+    assert delete_item_reports(db, ADMIN, ids=[first]) == 1
+    assert [r["id"] for r in list_item_reports(db)] == [second]
+
+
+def test_item_rule_is_saved_in_every_map(tmp_path, monkeypatch):
+    from moderation_cooldown import configure_server_catalog, rules_for, save_report_all_maps
+
+    catalog = []
+    for number in (1, 2):
+        plugin = tmp_path / f"s{number}" / "ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation"
+        plugin.mkdir(parents=True)
+        (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+        (plugin / "Moderation.dll").touch()
+        catalog.append({"server_id": f"map-0{number}", "label": f"0{number} Map",
+                        "rcon_port": 32330 + number, "plugin_config_path": str(plugin / "config.json")})
+    configure_server_catalog(lambda: catalog)
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    monkeypatch.delenv("MODERATION_PILOT05_ROOT", raising=False)
+    snapshot = {"class_path": "/Game/Items/Potion.Potion_C"}
+    results = save_report_all_maps(snapshot, {"stack": 50})
+    assert [r["ok"] for r in results] == [True, True]
+    for server_id in ("map-01", "map-02"):
+        assert rules_for(server_id) == [{"class_path": snapshot["class_path"], "stack": 50}]

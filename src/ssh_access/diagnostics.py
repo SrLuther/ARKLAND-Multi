@@ -14,7 +14,7 @@ import paramiko
 
 from .credential_vault import WindowsCredentialVault
 from .models import SSHProfile
-from .service import ChangedHostKeyError, SSHService, UnknownHostKeyError
+from .service import ChangedHostKeyError, SSHService
 
 
 APPROVED = "Aprovado"

@@ -245,7 +245,28 @@
     const section = el('section', undefined, 'itemreport-section');
     const header = el('header', undefined, 'itemreport-header');
     const status=el('p','','moderation-muted');status.setAttribute('role','status');
-    header.append(el('h2', 'Envios da comunidade'), status);
+    const selectedIds = new Set(), groupBoxes = [];
+    const deleteBtn = button('Excluir selecionados', () => removeReports({ids: [...selectedIds]}, `Excluir ${selectedIds.size} envio(s) selecionado(s)? Isso não pode ser desfeito.`));
+    deleteBtn.disabled = true;
+    const selectAll = button('Selecionar todos', () => {
+      const all = groupBoxes.length && groupBoxes.every(({box}) => box.checked);
+      groupBoxes.forEach(({box, ids}) => { box.checked = !all; ids.forEach(id => (all ? selectedIds.delete(id) : selectedIds.add(id))); });
+      syncSelection();
+    });
+    const purgePf = button('Remover tudo Primal Fear', () => removeReports({primal_fear: true}, 'Excluir TODOS os envios de itens Primal Fear? Isso não pode ser desfeito.'));
+    const tools = el('div', undefined, 'moderation-actions');
+    tools.append(selectAll, deleteBtn, purgePf);
+    header.append(el('h2', 'Envios da comunidade'), status, tools);
+    function syncSelection() { deleteBtn.textContent = selectedIds.size ? `Excluir selecionados (${selectedIds.size})` : 'Excluir selecionados'; deleteBtn.disabled = !selectedIds.size; }
+    async function removeReports(body, question) {
+      if (!confirm(question)) return;
+      status.className = 'moderation-muted'; status.textContent = 'Excluindo…';
+      try {
+        const data = await api('/api/admin/moderation/item-reports-delete', body);
+        selectedIds.clear();
+        if (await refresh()) status.textContent = `${data.deleted} envio(s) excluído(s).`;
+      } catch (err) { status.textContent = err.message; status.className = 'moderation-error'; }
+    }
     const result=el('div',undefined,'itemreport-list');
     let pages = 1;
     const more = button('Carregar envios anteriores', async () => {
@@ -291,8 +312,7 @@
       mapSelect.value=mapsById.get(previous)?.id || '';
       const itemNames = new Map(data.items.map(({snapshot}) => [itemKey(snapshot), snapshot.item_name]));
       rulePanel.replaceChildren(mapControls(maps,mapSelect.value,itemNames));
-      const selectedMap=mapsById.get(mapSelect.value);
-      result.replaceChildren();const rows=data.items.filter(r=>(!select.value||r.status===select.value)&&(!selectedMap||mapForReport(r.snapshot)===selectedMap));if(!rows.length)result.append(el('div','Nenhum relatório neste filtro. Use /item no servidor de testes.','moderation-empty'));
+      result.replaceChildren();groupBoxes.length=0;for(const id of [...selectedIds])if(!data.items.some(r=>r.id===id))selectedIds.delete(id);syncSelection();const rows=data.items.filter(r=>(!select.value||r.status===select.value)); if(!rows.length)result.append(el('div','Nenhum relatório neste filtro. Use /item no servidor de testes.','moderation-empty'));
       const groups = new Map();
       for (const report of rows) {
         const key = itemKey(report.snapshot);
@@ -317,13 +337,25 @@
         counts.append(el('span', `${reports.length} ${reports.length === 1 ? 'envio' : 'envios'}`));
         if (pending) counts.append(el('span', `${pending} ${pending === 1 ? 'pendente' : 'pendentes'}`, 'itemreport-pending'));
         summary.append(title, counts);
+        const pick = el('label', undefined, 'itemreport-pick'), box = el('input');
+        box.type = 'checkbox';
+        box.setAttribute('aria-label', `Selecionar ${item_name}`);
+        const ids = reports.map(report => report.id);
+        box.checked = ids.every(id => selectedIds.has(id));
+        box.addEventListener('change', () => { ids.forEach(id => (box.checked ? selectedIds.add(id) : selectedIds.delete(id))); syncSelection(); });
+        pick.append(box);
+        groupBoxes.push({box, ids});
         const entries = el('div', undefined, 'itemreport-entries');
         const blueprint = el('details', undefined, 'itemreport-blueprint');
         blueprint.append(el('summary', 'Classe do item'), el('code', class_path));
         entries.append(blueprint);
         for (const report of reports) entries.append(reportEntry(report, mapForReport(report.snapshot)));
         group.append(summary, entries);
-        card.append(group);
+        card.append(pick, group);
+        card.style.display = 'flex';
+        card.style.alignItems = 'flex-start';
+        group.style.flex = '1';
+        pick.style.padding = '1.1rem 0 0 1rem';
         result.append(card);
       }
       status.textContent = `${groups.size} item(ns) · ${rows.length} envio(s)`;
@@ -388,7 +420,24 @@
             }
           });
           publishButton.disabled = !map;
-          actions.append(publishButton);
+          const allButton = button('Salvar regra em todos os mapas', async () => {
+            if (!confirm(`Salvar o ajuste de ${s.item_name} em TODOS os mapas?`)) return;
+            allButton.disabled = true;
+            status.textContent = 'Salvando regra em todos os mapas…';
+            try {
+              const data = await api(`/api/admin/moderation/item-reports/${report.id}/save-all-maps-rule`, {version: report.version});
+              const failed = data.results.filter(r => !r.ok);
+              await refresh();
+              status.textContent = failed.length
+                ? `Regra salva em ${data.results.length - failed.length} mapa(s); falhou em: ${failed.map(r => `${r.id} (${r.error})`).join('; ')}`
+                : 'Regra salva em todos os mapas. Use "Recarregar todos" no Moderation para aplicar.';
+            } catch (err) {
+              status.textContent = err.message;
+            } finally {
+              allButton.disabled = false;
+            }
+          });
+          actions.append(publishButton, allButton);
           if (!map) {
             d.append(el('p', 'O mapa de origem deste envio precisa estar associado a um mapa do ItemManager para salvar a regra.', 'moderation-muted'));
           }

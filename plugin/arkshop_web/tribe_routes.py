@@ -28,7 +28,6 @@ Endpoints públicos (player, login_required) — sync:
 """
 from __future__ import annotations
 
-import json
 import logging
 from typing import Any, Callable
 
@@ -57,7 +56,6 @@ def register_tribe_routes(
         return
 
     from tribe_service import (
-        SPLIT_MIN_SALE_AMBER,
         activate_pending_splits,
         claim_tribe_sync_requests,
         complete_tribe_sync_request,

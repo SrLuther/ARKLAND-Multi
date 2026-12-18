@@ -540,28 +540,53 @@ def build_preview(classic_path: Path, tek_path: Path, repo_root: Path, clusters_
         issues: list[dict[str, str]] = []
         blocked = False
         if not pid or not isinstance(profile.get("id"), str):
-            issues.append({"code": "invalid_required_id", "severity": "blocker"}); blocked = True
+            issues.append({"code": "invalid_required_id", "severity": "blocker"})
+            blocked = True
         if not str(profile.get("name", "")).strip():
-            issues.append({"code": "invalid_required_name", "severity": "blocker"}); blocked = True
+            issues.append({"code": "invalid_required_name", "severity": "blocker"})
+            blocked = True
         if not path_info["raw"]:
-            issues.append({"code": "install_path_missing", "severity": "blocker"}); blocked = True
-        if ("classic", pid) in duplicate_ids or pid in cross_id_counts and len(cross_id_counts[pid]) > 1:
-            issues.append({"code": "duplicate_profile_id", "severity": "blocker"}); blocked = True
+            issues.append({"code": "install_path_missing", "severity": "blocker"})
+            blocked = True
+        if (
+            ("classic", pid) in duplicate_ids
+            or pid in cross_id_counts
+            and len(cross_id_counts[pid]) > 1
+        ):
+            issues.append({"code": "duplicate_profile_id", "severity": "blocker"})
+            blocked = True
         if any(any(entry[1] is profile for entry in group) for group in path_conflicts):
-            issues.append({"code": "duplicate_install_path", "severity": "blocker"}); blocked = True
+            issues.append({"code": "duplicate_install_path", "severity": "blocker"})
+            blocked = True
         if path_info["directory_state"] != "directory_exists":
             issues.append({"code": path_info["directory_state"], "severity": "review"})
         if invalid:
-            issues.extend({"code": f"invalid_field_type:{field}", "severity": "blocker"} for field in invalid); blocked = True
+            issues.extend(
+                {"code": f"invalid_field_type:{field}", "severity": "blocker"}
+                for field in invalid
+            )
+            blocked = True
         if unknown_fields:
-            issues.append({"code": "unrecognized_source_fields", "severity": "blocker"}); blocked = True
+            issues.append({"code": "unrecognized_source_fields", "severity": "blocker"})
+            blocked = True
         if path_matches:
-            issues.append({"code": "tek_profile_already_targets_same_installation", "severity": "blocker"}); blocked = True
+            issues.append(
+                {
+                    "code": "tek_profile_already_targets_same_installation",
+                    "severity": "blocker",
+                }
+            )
+            blocked = True
         referenced_cluster = str(profile.get("cluster_profile_id", "")).strip()
         if referenced_cluster and clusters_path is None:
-            issues.append({"code": "cluster_repository_not_supplied", "severity": "review"})
-        elif referenced_cluster and not any(str(c.get("id", "")) == referenced_cluster for c in cluster_profiles):
-            issues.append({"code": "referenced_cluster_profile_missing", "severity": "blocker"}); blocked = True
+            issues.append(
+                {"code": "cluster_repository_not_supplied", "severity": "review"}
+            )
+        elif referenced_cluster and not any(
+            str(c.get("id", "")) == referenced_cluster for c in cluster_profiles
+        ):
+            issues.append({"code": "referenced_cluster_profile_missing", "severity": "blocker"})
+            blocked = True
         for matched in [*id_matches, *path_matches]:
             unknown_tek = _unknown_tek_fields(matched, tek_field_names)
             if unknown_tek:

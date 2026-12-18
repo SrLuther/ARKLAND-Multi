@@ -1,5 +1,7 @@
 # Projeto do mascote virtual de ajuda — ARKLAND Brasil PVE
 
+**Atualização em 2026-12-14:** o botão flutuante de suporte foi simplificado a pedido do usuário. Ele exibe apenas “Precisa de ajuda?”, sem imagem, olhos ou animação do mascote. A janela de ajuda e o fluxo de tickets permanecem disponíveis. As seções abaixo registram a implementação anterior para referência histórica.
+
 **Estado:** primeira entrega funcional implementada localmente; não publicada.  
 **Escopo desta entrega:** botão de ajuda com personagem, olhar que acompanha o ponteiro, piscada, FAQs e integração ao formulário/lista de tickets já existentes.  
 **Referência original preservada:** `../ig/Gato Fantástico no Botão de Ajuda.png`.

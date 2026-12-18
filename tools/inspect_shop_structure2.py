@@ -18,7 +18,7 @@ for fpath in ['plugin/CustomShop/configs/config.json', 'plugin/CustomShop/bin/co
     elif isinstance(items, list):
         print(f'Items count: {len(items)}')
         if items:
-            print(f'Sample item[0]:')
+            print('Sample item[0]:')
             print(json.dumps(items[0], indent=2)[:600])
     
     # Kits structure

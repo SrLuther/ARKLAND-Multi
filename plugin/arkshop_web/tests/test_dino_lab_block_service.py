@@ -29,7 +29,6 @@ from dino_lab_block_service import (
     canonical_id,
     check_blocked_from_metadata,
     check_blocked_reason,
-    check_dino_id_from_body,
     check_single_id_blocked,
     ensure_dino_lab_block_schema,
     get_dino_lab_block_debug_snapshot,

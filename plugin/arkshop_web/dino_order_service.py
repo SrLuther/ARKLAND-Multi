@@ -6,7 +6,6 @@ import logging
 import secrets
 import threading
 import uuid
-from datetime import datetime, timezone
 from typing import Any, Callable
 
 from sqlalchemy import text
@@ -28,7 +27,6 @@ from market_economy import (
     calculate_suggested_value,
     load_default_species_map,
     normalize_stat_points,
-    size_cap_for_class,
 )
 
 log = logging.getLogger("arkshop_web.dino_order")

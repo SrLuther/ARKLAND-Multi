@@ -55,7 +55,6 @@ def _login(client, steam_id: str = USER_STEAM) -> None:
 def test_market_display_name_syncs_steam_persona(market_client, monkeypatch):
     """PATCH display-name sincroniza market_display_name com steam_persona (nick Steam)."""
     from app import StoreUser
-    from datetime import datetime, timezone
 
     db = app_module._SessionLocal()
     try:

@@ -27,8 +27,6 @@ from market_economy import (  # noqa: E402
     apply_economy_meta,
     blueprint_short_key,
     calculate_encomenda_value,
-    calculate_quality_index,
-    calculate_suggested_value,
     is_catalog_dino_level1,
     load_species_root_ladder,
     normalize_blueprint,

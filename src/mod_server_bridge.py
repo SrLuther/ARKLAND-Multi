@@ -78,7 +78,6 @@ def mod_get_status(app: Any, server_id: str) -> Optional[str]:
             ASM_STATUS_CRASHED,
             ASM_STATUS_RUNNING,
             ASM_STATUS_STARTING,
-            ASM_STATUS_STOPPED,
             ASM_STATUS_STOPPING,
         )
         st = app.asm_server_manager.get_status(server_id)

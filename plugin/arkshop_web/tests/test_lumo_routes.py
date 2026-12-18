@@ -13,6 +13,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import lumo_routes
+import lumo_gateway
 
 
 class Limiter:
@@ -213,3 +214,29 @@ def test_uploaded_image_is_stored_and_sent_as_discord_attachment(tmp_path, monke
     assert options["payload"]["embeds"][0]["image"]["url"] == f"attachment://{asset['filename']}"
     assert options["files"][0][1:3] == (asset["filename"], "image/png")
     assert state["settings"]["lumo_media_assets"][0]["last_used_at"]
+
+
+def test_game_chat_channel_requires_a_bot_and_valid_channel_without_enabling_assistant(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, state, _audit, _access, _idem = make_app(initial_settings={
+        "lumo_bot_token": "ENC:stored", "lumo_assistant_enabled": False,
+    })
+    monkeypatch.setattr(lumo_gateway.LumoGatewayRunner, "reconfigure", lambda _self: (True, "mock connected"))
+    client = app.test_client()
+    headers = {"Origin": "http://localhost"}
+
+    invalid = client.post("/api/admin/lumo/assistant/config", headers=headers, json={
+        "enabled": False, "game_chat_enabled": True, "guild_id": "76543210987654321",
+        "game_chat_channel_id": "not-a-channel",
+    })
+    assert invalid.status_code == 400
+    assert state["settings"].get("lumo_game_chat_enabled") is None
+
+    enabled = client.post("/api/admin/lumo/assistant/config", headers=headers, json={
+        "enabled": False, "game_chat_enabled": True, "guild_id": "76543210987654321",
+        "game_chat_channel_id": "98765432109876543",
+    })
+    assert enabled.status_code == 200
+    assert state["settings"]["lumo_game_chat_enabled"] is True
+    assert state["settings"]["lumo_game_chat_channel_id"] == "98765432109876543"
+    assert state["settings"]["lumo_assistant_enabled"] is False
+    assert "bot_token" not in enabled.get_data(as_text=True)

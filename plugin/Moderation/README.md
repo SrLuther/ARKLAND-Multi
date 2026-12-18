@@ -13,8 +13,12 @@ outro mod é lido.
 O módulo altera os valores padrão da classe de item na thread do jogo, após
 o mundo ficar pronto. Compara o limite efetivo com o solicitado e rejeita a
 regra se o Game.ini ou um multiplicador resultar em outro limite. Não grava
-Game.ini, não altera as quantidades das pilhas existentes e não confirma
-efeitos em instâncias já criadas ou em cooldowns próprios de mods.
+Game.ini e não altera as quantidades das pilhas existentes. Instâncias já
+criadas recebem o peso e a pilha da regra sempre que o servidor calcula o peso
+do item (`UPrimalItem.GetItemWeight`), em qualquer inventário; o cooldown é
+aplicado na verificação de uso. O peso carregado dos jogadores online é
+recalculado. A dica do item no cliente continua mostrando o peso original do
+mod, pois é calculada com os arquivos locais do jogador.
 O botão administrativo «Salvar regra neste mapa» grava o arquivo persistente;
 rascunhos e alterações feitas somente em memória não sobrevivem ao reinício.
 No próximo carregamento, o plugin reaplica o arquivo se
@@ -40,14 +44,11 @@ Relatórios `/tribo` usam a transformação mundial da estrutura selecionada par
 registrar coordenadas. Em estruturas anexadas a plataformas, a posição relativa
 ao pai não deve ser interpretada como coordenada do mapa.
 
-## Instalação confirmada — servidor 05, 05/12/2026
+## Instalação de homologação
 
-- DLL compilada MSVC x64 com o SDK existente e instalada em `E:/Mapas/05/ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation` na máquina remota.
-- SHA-256 conferido local/remoto: `6B862008E2E2A4F94BC9A480A131BD5020DD7ADBE5A229EF96C6BE77055E7A09`.
-- `plugins.load Moderation` retornou `Successfully loaded plugin`.
-- Log ArkApi confirmou `ItemManager reports enabled (/item)` e `Moderation 0.1.0-test ready`.
-- Processo ARK 05 permaneceu ativo e respondendo; não houve reinício ou alteração de outros mapas.
-- Nenhum jogador estava conectado na verificação anterior à carga. Comandos com jogador e privacidade contra todos os relays **ainda exigem homologação em jogo**.
+- A versão 0.1.0 foi compilada com MSVC x64, instalada e carregada em um único mapa piloto em 05/12/2026 (`plugins.load Moderation` retornou sucesso e o log do ArkApi confirmou os comandos `/tribo` e `/item`). Os demais mapas não foram alterados.
+- Comandos com jogador e privacidade contra todos os relays **ainda exigem homologação em jogo**.
+- Evidências operacionais (caminhos, hashes e logs) ficam no relatório de continuidade do período, não neste README.
 
 ## Teste no jogo
 
@@ -55,28 +56,16 @@ ao pai não deve ser interpretada como coordenada do mapa.
 2. **`/item`:** coloque o item no primeiro espaço da barra rápida (índice interno 0). Os demais itens são ignorados. O comando informa se a instância é empilhável com base no limite do jogo. Nenhum item é removido ou alterado.
 3. Envie a descrição textual em até 60 segundos. A sessão intercepta o envio nativo antes dos callbacks comuns; comandos iniciados por `/` ou `!` não são descrições.
 4. **`/item cancelar`:** cancela a sessão. Desconexão/mudança de controller e expiração também encerram a sessão.
-5. Aguarde a confirmação privada de registro do backend. Falha HTTP não é sucesso; não existe retry automático nesta versão. Espere 60 segundos entre relatórios submetidos.
+5. Aguarde a confirmação privada de registro do backend. Falha HTTP não é sucesso; não existe retry automático nesta versão.
 6. Consulte o console, confira conteúdo, histórico e ações. Relatórios de itens permitem **Negar** e **Resgatar**; aprovação e aplicação de personalizações ainda não estão habilitadas.
 
 Não publicar descrições com dados reais sensíveis antes de testar o isolamento com duas contas em canais global/tribo e com o ChatArkland/Discord ativos. A interceptação foi validada por leitura do SDK e compilação, não por observação de um jogador nesta execução.
 
 ## Console de homologação
 
-O servidor 05 utiliza temporariamente o **Moderation-Console.exe**, restrito a `127.0.0.1:27205`, com acesso ao banco MySQL central existente e chave específica para o plugin. As tabelas aditivas são `moderation_notifications`, `moderation_history` e `moderation_item_reports`. Não há dados de demonstração criados pelo console remoto.
+O console local (**Moderation-Console.exe**) é restrito a `127.0.0.1`, usa o banco central existente e uma chave específica do plugin. Nunca abra a porta do console no firewall nem publique por proxy: ele concede acesso administrativo. Acesse-o apenas por túnel seguro a partir de uma máquina autorizada, e não execute duas instâncias na mesma porta.
 
-O navegador desta máquina acessa o console remoto através de túnel SSH em **http://127.0.0.1:27205**. Não abrir essa porta no firewall nem publicar por proxy: o console local concede acesso administrativo por pressupor acesso à máquina/túnel autorizado.
-
-O console foi iniciado em primeiro plano numa sessão SSH supervisionada, sem persistência automática. Se a conexão/processo encerrar ou a máquina reiniciar, iniciar novamente, no servidor:
-
-```powershell
-& E:/Mapas/05/ModerationConsole/Moderation-Console.exe --data-dir E:/Mapas/05/ModerationConsole/data --plugin-config E:/Mapas/05/ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation/config.json --shop-config E:/Mapas/05/ShooterGame/Binaries/Win64/ArkApi/Plugins/CustomShop/config.json
-```
-
-O plugin informa falha caso o console esteja indisponível; não conserva fila após reinício nem afirma entrega nessas condições. Não executar outra instância simultânea na mesma porta.
-
-As páginas administrativa, pública e ItemManager também foram integradas ao [código da SPA](../arkshop_web/static/index.html). **O executável da loja de produção não foi substituído**: a publicação definitiva em arkland.com.br permanece pendente. A consulta pública no console serve para homologar o DTO e os cartões, não torna a página pública na internet.
-
-Uma demonstração separada, com SQLite e exemplos fictícios, está em http://127.0.0.1:27206 nesta máquina. Ela não contém os registros reais do servidor.
+O plugin informa falha quando o console está indisponível; não conserva fila após reinício nem afirma entrega nessas condições.
 
 ## Configuração e build
 

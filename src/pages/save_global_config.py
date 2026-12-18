@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from tkinter import messagebox
+from ..ui_constants import _set_windows_startup
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
 

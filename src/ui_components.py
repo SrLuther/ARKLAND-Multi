@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Callable, Dict, Optional
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 if TYPE_CHECKING:
-    from .app import ARKServerManagerApp
+    pass
 
 
 # ══════════════════════════════════════════════════════════════════════════════

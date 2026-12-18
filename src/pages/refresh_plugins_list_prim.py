@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Optional
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import _RED_DARK, _RED_HOVER
 if TYPE_CHECKING:
-    from ..app import ARKServerManagerApp
+    pass
 
 
 def _refresh_arkapi_status(w: dict, app, srv) -> None:

@@ -143,7 +143,7 @@ def open_remote_control(app: "ARKServerManagerApp", inst: dict) -> None:  # noqa
     _srv_widgets: dict = {}
 
     def _rebuild_servers(servers: list) -> None:
-        existing_ids = {w["id"] for w in _srv_widgets.values()} if _srv_widgets else set()
+        {w["id"] for w in _srv_widgets.values()} if _srv_widgets else set()
         new_ids      = {s["id"] for s in servers}
 
         # Remove cards que sumiram
@@ -187,7 +187,7 @@ def open_remote_control(app: "ARKServerManagerApp", inst: dict) -> None:  # noqa
         for i, srv in enumerate(servers):
             sid     = srv["id"]
             sname   = srv.get("name", "?")
-            status  = srv.get("status", "stopped")
+            srv.get("status", "stopped")
             uptime  = srv.get("uptime", "—")
             status_text, status_color = _status_display(srv)
 

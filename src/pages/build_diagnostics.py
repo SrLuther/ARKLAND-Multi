@@ -12,7 +12,7 @@ import sys
 import threading
 from pathlib import Path
 from tkinter import messagebox
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, List, Optional
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 

@@ -16,7 +16,6 @@ from import_legacy_points_additive import (  # noqa: E402
     aggregate_points,
     apply_additive_import,
     parse_csv_rows,
-    CsvRow,
 )
 
 

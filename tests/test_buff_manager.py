@@ -20,7 +20,6 @@ from src.buff_manager import (
     BUFF_STATUS_SCHEDULED,
     BUFF_TYPE_BREEDING,
     BUFF_TYPE_FARM,
-    BUFF_TYPE_XP,
     BuffEvent,
     BuffManager,
     BuffRates,

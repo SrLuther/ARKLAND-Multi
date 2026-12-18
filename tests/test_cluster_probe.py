@@ -1,5 +1,4 @@
 """Testes do simulador de viagem Cross-ARK."""
-import time
 from pathlib import Path
 
 from src.cluster_probe import (

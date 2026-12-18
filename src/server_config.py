@@ -567,6 +567,12 @@ class ServerConfig:
     auto_update_on_start: bool = False
     auto_start_on_launch: bool = False   # Iniciar este servidor automaticamente ao abrir o app
 
+    # Watchdog A2S - Configurações de tolerância
+    a2s_grace_period_seconds: int = 30 * 60    # Grace period após startup (30 min)
+    a2s_failure_threshold: int = 5              # Falhas consecutivas A2S antes de recovery
+    a2s_check_interval_seconds: int = 10       # Intervalo entre checks A2S (segundos)
+    require_multi_source_confirmation: bool = True  # Exigir RCON + log check antes de recovery
+
     # Backup automático
     backup_enabled: bool = False
     backup_interval_hours: float = 0.5

@@ -11,10 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugin" / "arkshop_web"))
 
 from market_economy import (  # noqa: E402
-    calculate_suggested_value,
     load_default_species_map,
-    merge_species_from_catalog_item,
-    normalize_stat_points,
     simulate_economy,
 )
 

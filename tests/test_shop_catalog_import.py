@@ -162,7 +162,7 @@ def test_sanitize_catalog_blueprints_preserves_armor():
                 "Price": 100,
                 "Items": [
                     {"Blueprint": f'"Blueprint": "{STONE}"', "Amount": 100},
-                    {"Blueprint": f'"Blueprint": "/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_Wood.PrimalItemResource_Wood"', "Amount": 200},
+                    {"Blueprint": '"Blueprint": "/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_Wood.PrimalItemResource_Wood"', "Amount": 200},
                 ],
             }
         }

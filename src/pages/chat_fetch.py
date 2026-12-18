@@ -1,8 +1,7 @@
 from __future__ import annotations
 import threading
 import tkinter as tk
-from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
 

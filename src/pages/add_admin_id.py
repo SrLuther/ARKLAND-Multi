@@ -1,6 +1,6 @@
 from __future__ import annotations
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 from tkinter import messagebox
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp

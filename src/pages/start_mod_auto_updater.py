@@ -40,7 +40,6 @@ def create_mod_auto_updater(
 
 def start_mod_auto_updater(app: "ARKServerManagerApp") -> None:
     """Inicia o verificador automático de mods ao carregar o app."""
-    from ..ui_constants import _GREEN, _RED_DARK, _RED_HOVER
 
     if app._mod_auto_updater is not None and app._mod_auto_updater.enabled:
         return

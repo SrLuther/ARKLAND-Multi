@@ -3,7 +3,6 @@ Update TABELA_DINOS_COMPLETA.md and CHANGELOG after applying vanilla/DLC catalog
 """
 import json
 import re
-from datetime import datetime
 
 BASE = r"c:\Users\Ciano\Documents\arkland-multi"
 

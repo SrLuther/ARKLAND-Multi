@@ -4,7 +4,6 @@ import tkinter as tk
 from typing import TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
-import sys
 
 from ..ui_constants import (
     _GREEN_DARK, _GREEN_HOVER, _BLUE, _BLUE_HOVER,

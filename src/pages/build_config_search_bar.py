@@ -1,6 +1,6 @@
 from __future__ import annotations
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import _SIDEBAR_BG
 if TYPE_CHECKING:

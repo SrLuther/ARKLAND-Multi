@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import tkinter as tk
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import get_theme

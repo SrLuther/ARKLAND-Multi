@@ -91,7 +91,7 @@ def discover_items(catalog: dict[str, dict]) -> dict[str, tuple[str, str]]:
             continue
         if key in discovered:
             continue
-        desc = entry.get("Description") or entry.get("Name") or key
+        entry.get("Description") or entry.get("Name") or key
         # fallback: derivar do blueprint
         bp = entry.get("Blueprint") or ""
         m = re.search(r"PrimalItem(?:Resource|Consumable)_(?:Seed_)?(\w+)", bp)

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-from copy import deepcopy
 from pathlib import Path
 
 CONFIG = Path("docs/config.json")
@@ -248,7 +247,7 @@ def main() -> None:
 
     print(f"Recursos avulsos novos: {len(NEW_REC_ITEMS)}")
     print(f"Kit recursos: {len(kit_items)} linhas, retail={int(total_retail)}, price={kit_price}")
-    print(f"Kits VIP removidos; starter2 removido; mindwipe=100")
+    print("Kits VIP removidos; starter2 removido; mindwipe=100")
 
 
 if __name__ == "__main__":

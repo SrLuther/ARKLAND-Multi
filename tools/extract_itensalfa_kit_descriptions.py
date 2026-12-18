@@ -121,7 +121,7 @@ def _friendly_name(title: str) -> str:
     cleaned = re.sub(r"\s+", " ", (title or "").strip())
     if cleaned in FRIENDLY_OVERRIDES:
         return FRIENDLY_OVERRIDES[cleaned]
-    key = cleaned.upper()
+    cleaned.upper()
     for k, v in FRIENDLY_OVERRIDES.items():
         if _norm(k) == _norm(cleaned):
             return v

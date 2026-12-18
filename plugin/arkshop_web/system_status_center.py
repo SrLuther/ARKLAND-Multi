@@ -332,46 +332,110 @@ def register_system_status_routes(app: Any, *, db_ready: Callable[[], bool], eng
         columns = {"name", "description", "category", "maturity", "operational", "availability", "version", "updated_at", "verified_at", "player_note", "public_url", "is_public", "is_archived", "override_until"}
         values: dict[str, Any] = {k: body[k] for k in columns if k in body}
         values.update(list_fields)
-        if "availability" in values and values["availability"] == "": values["availability"] = None
+        if "availability" in values and values["availability"] == "":
+            values["availability"] = None
         for key in ("is_public", "is_archived"):
-            if key in values: values[key] = int(bool(values[key]))
+            if key in values:
+                values[key] = int(bool(values[key]))
         if "override_until" in values and values["override_until"]:
             try:
-                expiry = datetime.fromisoformat(str(values["override_until"]).replace("Z", "+00:00"))
-                if expiry.tzinfo is None: raise ValueError
-                if expiry <= datetime.now(UTC) or expiry > datetime.now(UTC) + timedelta(days=14): raise ValueError
+                expiry = datetime.fromisoformat(
+                    str(values["override_until"]).replace("Z", "+00:00")
+                )
+                if expiry.tzinfo is None:
+                    raise ValueError
+                if expiry <= datetime.now(UTC) or expiry > datetime.now(
+                    UTC
+                ) + timedelta(days=14):
+                    raise ValueError
             except Exception:
-                return jsonify({"ok": False, "error": "override_must_expire_within_14_days"}), 400
+                return jsonify(
+                    {"ok": False, "error": "override_must_expire_within_14_days"}
+                ), 400
         values["changed_at"] = _now()
         values.setdefault("updated_at", values["changed_at"])
         values.setdefault("verified_at", values["changed_at"])
         values["updated_by"] = str(actor_getter() or "")[:40]
         actor = values["updated_by"]
         with engine_getter().begin() as conn:
-            old_row = conn.execute(text("SELECT * FROM system_status_catalog WHERE system_key=:key"), {"key": system_key}).fetchone()
+            old_row = conn.execute(
+                text("SELECT * FROM system_status_catalog WHERE system_key=:key"),
+                {"key": system_key},
+            ).fetchone()
             before = _row(old_row) if old_row else {}
-            if not old_row and ("name" not in values or "description" not in values or "category" not in values):
-                return jsonify({"ok": False, "error": "name_description_category_required_for_new_system"}), 400
+            if not old_row and (
+                "name" not in values
+                or "description" not in values
+                or "category" not in values
+            ):
+                return jsonify(
+                    {
+                        "ok": False,
+                        "error": "name_description_category_required_for_new_system",
+                    }
+                ), 400
             if not old_row:
-                defaults = {"name": system_key, "description": "", "category": "Outros", "maturity": "NAO_AVALIADO", "operational": "NAO_MONITORADO", "availability": None, "implemented": "[]", "development": "[]", "limitations": "[]", "known_issues": "[]", "player_note": "", "public_url": "", "is_public": 1, "is_archived": 0}
+                defaults = {
+                    "name": system_key,
+                    "description": "",
+                    "category": "Outros",
+                    "maturity": "NAO_AVALIADO",
+                    "operational": "NAO_MONITORADO",
+                    "availability": None,
+                    "implemented": "[]",
+                    "development": "[]",
+                    "limitations": "[]",
+                    "known_issues": "[]",
+                    "player_note": "",
+                    "public_url": "",
+                    "is_public": 1,
+                    "is_archived": 0,
+                }
                 values = {**defaults, **values}
             sets = []
             params = {"key": system_key}
             for col, value in values.items():
-                db_col = col + "_json" if col in {"implemented", "development", "limitations", "known_issues"} else col
+                db_col = (
+                    col + "_json"
+                    if col
+                    in {"implemented", "development", "limitations", "known_issues"}
+                    else col
+                )
                 sets.append(f"{db_col}=:{col}")
                 params[col] = value
             if old_row:
-                conn.execute(text("UPDATE system_status_catalog SET " + ",".join(sets) + " WHERE system_key=:key"), params)
+                conn.execute(
+                    text(
+                        "UPDATE system_status_catalog SET "
+                        + ",".join(sets)
+                        + " WHERE system_key=:key"
+                    ),
+                    params,
+                )
             else:
-                conn.execute(text("INSERT INTO system_status_catalog (system_key," + ",".join(s.split("=")[0] for s in sets) + ") VALUES (:key," + ",".join(":"+k for k in values) + ")"), params)
-            after_row = conn.execute(text("SELECT * FROM system_status_catalog WHERE system_key=:key"), {"key": system_key}).fetchone()
+                conn.execute(
+                    text(
+                        "INSERT INTO system_status_catalog (system_key,"
+                        + ",".join(s.split("=")[0] for s in sets)
+                        + ") VALUES (:key,"
+                        + ",".join(":" + k for k in values)
+                        + ")"
+                    ),
+                    params,
+                )
+            after_row = conn.execute(
+                text("SELECT * FROM system_status_catalog WHERE system_key=:key"),
+                {"key": system_key},
+            ).fetchone()
             _audit(conn, system_key, actor, before, _row(after_row))
         return jsonify({"ok": True, "system": fetch_system(system_key)})
 
     def fetch_system(system_key: str) -> dict[str, Any] | None:
         with engine_getter().connect() as conn:
-            row = conn.execute(text("SELECT * FROM system_status_catalog WHERE system_key=:key"), {"key": system_key}).fetchone()
+            row = conn.execute(
+                text("SELECT * FROM system_status_catalog WHERE system_key=:key"),
+                {"key": system_key},
+            ).fetchone()
             return _row(row) if row else None
 
     @app.get("/api/admin/systems-status/<system_key>/audit")
@@ -380,16 +444,21 @@ def register_system_status_routes(app: Any, *, db_ready: Callable[[], bool], eng
         if (err := ready()) is not None:
             return err
         with engine_getter().connect() as conn:
-            rows = conn.execute(text(
-                "SELECT id,actor,changed_at,before_json,after_json FROM system_status_audit "
-                "WHERE system_key=:key ORDER BY id DESC LIMIT 100"
-            ), {"key": system_key}).fetchall()
+            rows = conn.execute(
+                text(
+                    "SELECT id,actor,changed_at,before_json,after_json FROM system_status_audit "
+                    "WHERE system_key=:key ORDER BY id DESC LIMIT 100"
+                ),
+                {"key": system_key},
+            ).fetchall()
         entries = []
         for row in rows:
             item = dict(row._mapping)
             for field in ("before_json", "after_json"):
                 try:
-                    item[field.removesuffix("_json")] = json.loads(item.pop(field) or "{}")
+                    item[field.removesuffix("_json")] = json.loads(
+                        item.pop(field) or "{}"
+                    )
                 except Exception:
                     item[field.removesuffix("_json")] = {}
             entries.append(item)
@@ -398,42 +467,92 @@ def register_system_status_routes(app: Any, *, db_ready: Callable[[], bool], eng
     @app.post("/api/admin/systems-status/<system_key>/incidents")
     @admin_required
     def create_incident(system_key: str):
-        if (err := ready()) is not None: return err
+        if (err := ready()) is not None:
+            return err
         body = request.get_json(silent=True) or {}
         title = str(body.get("title") or "").strip()[:200]
         description = str(body.get("description") or "").strip()
         state = str(body.get("state") or "IDENTIFICADO")
-        if not fetch_system(system_key): return jsonify({"ok": False, "error": "system_not_found"}), 404
+        if not fetch_system(system_key):
+            return jsonify({"ok": False, "error": "system_not_found"}), 404
         if not title or not description or state not in INCIDENT_STATES:
-            return jsonify({"ok": False, "error": "title_description_and_valid_state_required"}), 400
+            return jsonify(
+                {"ok": False, "error": "title_description_and_valid_state_required"}
+            ), 400
         now, actor = _now(), str(actor_getter() or "")[:40]
         public = int(bool(body.get("is_public", True)))
-        affected = json.dumps(_json_list(body.get("affected_instances")), ensure_ascii=False)
+        affected = json.dumps(
+            _json_list(body.get("affected_instances")), ensure_ascii=False
+        )
         mysql = "mysql" in str(engine_getter().url).lower()
-        stmt = ("INSERT INTO system_status_incidents (system_key,title,description,state,affected_instances_json,identified_at,updated_at,resolved_at,is_public,updated_by) VALUES (:key,:title,:description,:state,:affected,:now,:now,:resolved,:public,:actor)" if mysql else
-                "INSERT INTO system_status_incidents (system_key,title,description,state,affected_instances_json,identified_at,updated_at,resolved_at,is_public,updated_by) VALUES (:key,:title,:description,:state,:affected,:now,:now,:resolved,:public,:actor)")
+        stmt = (
+            "INSERT INTO system_status_incidents (system_key,title,description,state,affected_instances_json,identified_at,updated_at,resolved_at,is_public,updated_by) VALUES (:key,:title,:description,:state,:affected,:now,:now,:resolved,:public,:actor)"
+            if mysql
+            else "INSERT INTO system_status_incidents (system_key,title,description,state,affected_instances_json,identified_at,updated_at,resolved_at,is_public,updated_by) VALUES (:key,:title,:description,:state,:affected,:now,:now,:resolved,:public,:actor)"
+        )
         resolved = now if state == "RESOLVIDO" else None
         with engine_getter().begin() as conn:
-            result = conn.execute(text(stmt), {"key": system_key,"title":title,"description":description,"state":state,"affected":affected,"now":now,"resolved":resolved,"public":public,"actor":actor})
+            result = conn.execute(
+                text(stmt),
+                {
+                    "key": system_key,
+                    "title": title,
+                    "description": description,
+                    "state": state,
+                    "affected": affected,
+                    "now": now,
+                    "resolved": resolved,
+                    "public": public,
+                    "actor": actor,
+                },
+            )
             incident_id = result.lastrowid
-            _audit(conn, system_key, actor, {}, {"incident_id": incident_id, "title": title, "state": state})
+            _audit(
+                conn,
+                system_key,
+                actor,
+                {},
+                {"incident_id": incident_id, "title": title, "state": state},
+            )
         return jsonify({"ok": True, "incident_id": incident_id}), 201
 
     @app.patch("/api/admin/systems-status/incidents/<int:incident_id>")
     @admin_required
     def update_incident(incident_id: int):
-        if (err := ready()) is not None: return err
+        if (err := ready()) is not None:
+            return err
         body = request.get_json(silent=True) or {}
         state = str(body.get("state") or "")
-        if state not in INCIDENT_STATES: return jsonify({"ok": False, "error": "invalid_incident_state"}), 400
+        if state not in INCIDENT_STATES:
+            return jsonify({"ok": False, "error": "invalid_incident_state"}), 400
         now, actor = _now(), str(actor_getter() or "")[:40]
         with engine_getter().begin() as conn:
-            row = conn.execute(text("SELECT * FROM system_status_incidents WHERE id=:id"), {"id": incident_id}).fetchone()
-            if not row: return jsonify({"ok": False, "error": "incident_not_found"}), 404
+            row = conn.execute(
+                text("SELECT * FROM system_status_incidents WHERE id=:id"),
+                {"id": incident_id},
+            ).fetchone()
+            if not row:
+                return jsonify({"ok": False, "error": "incident_not_found"}), 404
             before = _incident(row)
             resolved = now if state == "RESOLVIDO" else None
-            conn.execute(text("UPDATE system_status_incidents SET state=:state,updated_at=:now,resolved_at=:resolved,updated_by=:actor WHERE id=:id"), {"state":state,"now":now,"resolved":resolved,"actor":actor,"id":incident_id})
-            after = {**before, "state": state, "updated_at": now, "resolved_at": resolved}
+            conn.execute(
+                text(
+                    "UPDATE system_status_incidents SET state=:state,updated_at=:now,resolved_at=:resolved,updated_by=:actor WHERE id=:id"
+                ),
+                {
+                    "state": state,
+                    "now": now,
+                    "resolved": resolved,
+                    "actor": actor,
+                    "id": incident_id,
+                },
+            )
+            after = {
+                **before,
+                "state": state,
+                "updated_at": now,
+                "resolved_at": resolved,
+            }
             _audit(conn, str(before["system_key"]), actor, before, after)
         return jsonify({"ok": True})
 
@@ -441,7 +560,8 @@ def register_system_status_routes(app: Any, *, db_ready: Callable[[], bool], eng
     @api_key_required(allow_admin_session=False)
     @limiter.limit("120 per minute")
     def plugin_heartbeat():
-        if (err := ready()) is not None: return err
+        if (err := ready()) is not None:
+            return err
         body = request.get_json(silent=True) or {}
         key = str(body.get("system_key") or "")
         map_id = str(body.get("map_id") or "")
@@ -451,9 +571,14 @@ def register_system_status_routes(app: Any, *, db_ready: Callable[[], bool], eng
             return jsonify({"ok": False, "error": "invalid_heartbeat"}), 400
         if not fetch_system(key):
             return jsonify({"ok": False, "error": "unknown_system"}), 404
-        configured = {str(s.get("server_id") or ""): s for s in load_servers() if isinstance(s, dict)}
+        configured = {
+            str(s.get("server_id") or ""): s
+            for s in load_servers()
+            if isinstance(s, dict)
+        }
         server = configured.get(map_id)
-        if server is None: return jsonify({"ok": False, "error": "unknown_map"}), 403
+        if server is None:
+            return jsonify({"ok": False, "error": "unknown_map"}), 403
         now = _now()
         instance_key = f"{map_id}"
         row_id = f"{key}:{instance_key}"

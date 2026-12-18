@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -756,7 +755,7 @@ def filter_species(
 ) -> list[dict]:
     by_key = {s["species_key"]: s for s in species}
     if demos_only:
-        demo_keys = set(DEMO_SPECIES_KEYS.values())
+        set(DEMO_SPECIES_KEYS.values())
         filtered = [by_key[k] for k in DEMO_SPECIES_KEYS.values() if k in by_key]
         return filtered
 

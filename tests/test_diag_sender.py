@@ -1,7 +1,6 @@
 """Envio opt-in (src/diagnostics/sender.py): Discord (webhook) e Web Store (API)."""
 from __future__ import annotations
 
-import io
 import json
 import socket
 import urllib.error
@@ -200,7 +199,6 @@ def test_resolve_webstore_target_usa_config_da_loja():
 # ── ponta a ponta: cliente → endpoint real do arkshop_web (app Flask isolado) ─
 
 def test_end_to_end_cliente_contra_endpoint(tmp_path, zip_file):
-    import os
     import sys
 
     web_dir = Path(__file__).resolve().parents[1] / "plugin" / "arkshop_web"

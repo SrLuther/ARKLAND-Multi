@@ -1,6 +1,6 @@
 from __future__ import annotations
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import (_GREEN_DARK, _GREEN_HOVER, _RED_DARK, _RED_HOVER,
                              _STATUS_COLOR, _STATUS_LABEL)

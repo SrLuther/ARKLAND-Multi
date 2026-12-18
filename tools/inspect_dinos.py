@@ -1,4 +1,5 @@
-import json, re
+import json
+import re
 
 for fpath in ['plugin/CustomShop/configs/config.json', 'plugin/CustomShop/bin/config.json']:
     with open(fpath, 'r', encoding='utf-8') as f:
@@ -33,18 +34,18 @@ for fpath in ['plugin/CustomShop/configs/config.json', 'plugin/CustomShop/bin/co
 
     print(f'=== {fpath} ===')
     print(f'Total dino entries: {dino_count}')
-    print(f'\nSample (first 5 dino items):')
+    print('\nSample (first 5 dino items):')
     for s in sample:
         print(json.dumps(s, indent=2)[:500])
         print('---')
     
-    print(f'\nDino IDs with "200" anywhere:')
+    print('\nDino IDs with "200" anywhere:')
     found_200 = [x for x in all_ids if x['has_200']]
     print(f'Count: {len(found_200)}')
     for x in found_200:
         print(f'  [{x["cat"]}] {x["id"]} | {x["title"]} | price={x["price"]} | level={x["level"]}')
     
-    print(f'\nAll unique Level values in dino entries:')
+    print('\nAll unique Level values in dino entries:')
     levels = set(x['level'] for x in all_ids if x['level'])
     print(levels)
     print()

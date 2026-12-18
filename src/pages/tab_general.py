@@ -1,11 +1,9 @@
 from __future__ import annotations
+import urllib.request
 
-import os
-import re
-import time
 import threading
 import tkinter as tk
-from typing import TYPE_CHECKING
+from typing import Callable, List, Optional, TYPE_CHECKING
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 

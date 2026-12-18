@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,7 +169,7 @@ def main() -> None:
         else:
             missing_refs.append((key, ref))
 
-    print(f"\n=== REFS (refs/resource_icons/) ===")
+    print("\n=== REFS (refs/resource_icons/) ===")
     print(f"PNGs no disco: {len(refs_on_disk)}")
     print(f"Catálogo COM ref: {len(have_refs)}")
     print(f"Catálogo SEM ref: {len(missing_refs)}")
@@ -205,7 +204,7 @@ def main() -> None:
         if k not in catalog_abyss_wiki_names and not k.startswith("rec_")
     ]
 
-    print(f"\n=== WIKI AQUATICA (página inteira) ===")
+    print("\n=== WIKI AQUATICA (página inteira) ===")
     print(f"Total itens listados: {len(all_wiki)}")
     print(f"No catálogo (mapeados): {len(wiki_in_catalog)}")
     print(f"Na wiki, NÃO no catálogo: {len(wiki_not_catalog)}")
@@ -214,8 +213,8 @@ def main() -> None:
     # Kit recursos (em Kits.recursos, não Items)
     kit = kits.get("recursos") or {}
     kit_bps = [row.get("Blueprint", "") for row in (kit.get("Items") or [])]
-    kit_rec_keys = sorted(rec_keys)  # kit só usa rec_*
-    print(f"\n=== KIT RECURSOS ===")
+    sorted(rec_keys)  # kit só usa rec_*
+    print("\n=== KIT RECURSOS ===")
     print(f"Itens no kit (Kits.recursos): {len(kit_bps)}")
     print(f"rec_* no catálogo (cobertura kit): {len(rec_keys)}")
 
@@ -224,7 +223,7 @@ def main() -> None:
         dodo = json.loads(DODO_PATH.read_text(encoding="utf-8"))
         mapping = dodo.get("mapping") or {}
         no_image = [k for k in rec_keys if k in mapping and not mapping[k].get("image_url")]
-        print(f"\n=== DODODEX ===")
+        print("\n=== DODODEX ===")
         print(f"rec_* sem image_url: {len(no_image)}")
         for k in no_image:
             print(f"  {k}: {mapping[k].get('image_source', '?')}")

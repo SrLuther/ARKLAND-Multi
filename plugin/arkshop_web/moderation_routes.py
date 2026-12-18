@@ -7,9 +7,9 @@ from sqlalchemy import select
 
 import json
 
-from moderation_cooldown import public_maps, reload_maps, rules_for, save_report, synchronize
+from moderation_cooldown import public_maps, reload_maps, rules_for, save_report, save_report_all_maps, synchronize
 from moderation_service import Conflict, _audit, audit_history, collect, item_reports, list_notices, transition, utcnow
-from moderation_service import collect_item_report, list_item_reports, review_item_report
+from moderation_service import delete_item_reports, collect_item_report, list_item_reports, review_item_report
 from moderation_service import acknowledge_deliveries, claim_deliveries
 
 
@@ -111,6 +111,20 @@ def register_moderation_routes(app, *, db_ready, session_factory, admin_required
         except OSError:
             return jsonify(ok=False, error="Arquivos do mapa indisponíveis"), 503
 
+    @app.post("/api/admin/moderation/item-reports-delete")
+    @admin_required
+    @database
+    def moderation_item_delete(db):
+        actor = steam_id_from_session()
+        if not actor or not is_admin_steamid(actor):
+            return jsonify(ok=False, error="Administrador não autorizado"), 403
+        if request.headers.get("Origin") != "https://arkland.com.br":
+            return jsonify(ok=False, error="Origem inválida"), 403
+        payload = body()
+        count = delete_item_reports(db, actor, ids=payload.get("ids"), primal_fear=payload.get("primal_fear") is True)
+        app.logger.info("ItemManager: %s deleted %s report(s)", actor, count)
+        return jsonify(ok=True, deleted=count)
+
     @app.post("/api/admin/moderation/item-reports/<notice_id>/<action>")
     @admin_required
     @database
@@ -119,7 +133,7 @@ def register_moderation_routes(app, *, db_ready, session_factory, admin_required
         if not actor or not is_admin_steamid(actor):
             return jsonify(ok=False, error="Administrador não autorizado"), 403
         payload = body()
-        if action == "save-map-rule":
+        if action in ("save-map-rule", "save-all-maps-rule"):
             if request.headers.get("Origin") != "https://arkland.com.br":
                 return jsonify(ok=False, error="Origem inválida para publicação"), 403
             row = db.execute(select(item_reports).where(item_reports.c.id == notice_id)).mappings().first()
@@ -133,12 +147,17 @@ def register_moderation_routes(app, *, db_ready, session_factory, admin_required
                 raise ValueError("Salve um rascunho primeiro")
             try:
                 snapshot = json.loads(row["snapshot_json"])
-                save_report(snapshot, draft)
+                if action == "save-all-maps-rule":
+                    results = save_report_all_maps(snapshot, draft)
+                else:
+                    save_report(snapshot, draft)
             except OSError:
                 app.logger.exception("ItemManager: falha ao salvar regra no mapa")
                 return jsonify(ok=False, error="Arquivos do mapa indisponíveis"), 503
-            _audit(db, notice_id, "item_save_map_rule", actor,
+            _audit(db, notice_id, "item_" + action.replace("-", "_"), actor,
                    {"server_id": snapshot["server_id"], "adjustment": draft}, utcnow())
+            if action == "save-all-maps-rule":
+                return jsonify(ok=True, results=results)
         else:
             review_item_report(db, notice_id, action, payload, actor)
         return jsonify(ok=True)

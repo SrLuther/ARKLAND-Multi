@@ -31,7 +31,6 @@ def find_install_conflicts(
     target_norm = normalized_install_path(install_dir)
     conflicts: list[object] = []
     for profile in profiles:
-        other_id = str(getattr(profile, "id", "") or "")
         other_path = str(getattr(profile, "install_dir", "") or "")
         if not other_path or profile is target_profile:
             continue

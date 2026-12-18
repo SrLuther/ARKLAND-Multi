@@ -20,7 +20,6 @@ from datetime import datetime
 from typing import Callable, Dict, List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .server_config import ServerConfig
     from .server_manager import ServerManager
     from .mod_manager import ModManager
 

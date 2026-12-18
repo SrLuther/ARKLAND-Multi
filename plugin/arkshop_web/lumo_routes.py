@@ -84,7 +84,7 @@ def validate_embed(title: str, description: str, title_url: str = "", image_url:
     if len(title) > MAX_TITLE:
         raise ValueError(f"O título excede o limite de {MAX_TITLE} caracteres.")
     if len(description) > MAX_DESCRIPTION:
-        raise ValueError(f"A descrição excede o limite de 4.096 caracteres.")
+        raise ValueError("A descrição excede o limite de 4.096 caracteres.")
     if len(title) + len(description) + len(FOOTER) > MAX_EMBED_TOTAL:
         raise ValueError(f"A mensagem excede o limite total de {MAX_EMBED_TOTAL} caracteres do embed.")
     embed: dict[str, Any] = {

@@ -11,7 +11,6 @@ from ..db_setup_resources import (
     _DB_NAME,
     _PERM_DB_NAME,
     _SHOP_USER,
-    build_setup_sql,
     database_exists,
     execute_setup_sql,
     permission_database_exists,
@@ -99,9 +98,10 @@ def show_db_setup_wizard(
     p3 = ctk.CTkFrame(body, fg_color="transparent")
     v_shop_pass = tk.StringVar()
     v_shop_pass2 = tk.StringVar()
-    _lbl3 = lambda t, r: ctk.CTkLabel(
-        p3, text=t, font=ctk.CTkFont(size=11), text_color=t_sec,
-    ).grid(row=r, column=0, padx=(0, 8), pady=6, sticky="e")
+    def _lbl3(t, r):
+        return ctk.CTkLabel(
+            p3, text=t, font=ctk.CTkFont(size=11), text_color=t_sec,
+        ).grid(row=r, column=0, padx=(0, 8), pady=6, sticky="e")
 
     _lbl3("Usuário loja", 0)
     ctk.CTkLabel(p3, text=_SHOP_USER, font=ctk.CTkFont(size=11, weight="bold"),
@@ -275,8 +275,9 @@ def show_db_setup_wizard(
 
                 dlg.after(0, _done)
             except Exception as exc:
-                dlg.after(0, lambda: (
-                    _set_status(str(exc), error=True),
+                error_message = str(exc)
+                dlg.after(0, lambda message=error_message: (
+                    _set_status(message, error=True),
                     btn_run.configure(state="normal"),
                 ))
 

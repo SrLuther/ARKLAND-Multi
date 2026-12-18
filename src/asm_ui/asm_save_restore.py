@@ -10,7 +10,6 @@ Uso:
 """
 from __future__ import annotations
 
-import os
 import shutil
 import threading
 import time
@@ -195,7 +194,7 @@ class _SaveRestoreWindow(ctk.CTkToplevel):
         card_bg = th["card_bg"]
         t_sec   = th.get("text_secondary", "#94a3b8")
         t_mut   = th.get("text_muted", "#475569")
-        sep     = th.get("separator", "#1e293b")
+        th.get("separator", "#1e293b")
 
         for w in self._list_frame.winfo_children():
             w.destroy()

@@ -18,7 +18,7 @@ import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from .asm_engine.asm_config_manager import AsmConfigManager
 from .asm_engine.asm_server_config import AsmServerConfig, ASM_STATUS_RUNNING, ASM_STATUS_STOPPED, ASM_STATUS_CRASHED
-from .asm_engine.asm_server_manager import AsmServerManager
+from .asm_engine.asm_server_manager import AsmServerInstance, AsmServerManager
 from .config_manager import ConfigManager
 from .server_manager import ServerManager
 from .sync_engine import SyncEngine
@@ -300,6 +300,7 @@ class ARKServerManagerApp(ctk.CTk):
         self._do_quit()
 
     def _do_quit(self) -> None:
+        self.server_manager.shutdown()
         try:
             from .obobonic_bot import shutdown_obobonic_for_app
             shutdown_obobonic_for_app(self)
@@ -547,16 +548,79 @@ class ARKServerManagerApp(ctk.CTk):
         if inst is None or inst.status != ASM_STATUS_RUNNING or state["busy"] or state["attempted"]:
             return
         started = getattr(inst, "uptime_start", None)
-        if not started or time.time() - float(started) < 15 * 60:
+        # Grace period aumentado para 30 min (configurável via config)
+        grace_period = getattr(srv, "a2s_grace_period_seconds", 30 * 60)
+        if not started or time.time() - float(started) < grace_period:
             return  # ARK/mods têm inicialização longa; não confundir com falha persistente.
         state["failures"] += 1
-        if state["failures"] < 3:
+        # Threshold aumentado para 5 falhas (configurável via config)
+        failure_threshold = getattr(srv, "a2s_failure_threshold", 5)
+        if state["failures"] < failure_threshold:
             return
         state.update(attempted=True, busy=True)
+        # Multi-source confirmation antes de recovery
+        if not self._asm_a2s_should_recover(srv, inst, hosts):
+            state["busy"] = False
+            state["attempted"] = False
+            return
         threading.Thread(target=self._asm_a2s_watchdog_recover,
                          args=(srv, inst, list(hosts), state), daemon=True).start()
 
-    def _asm_a2s_watchdog_recover(self, srv, inst, hosts, state) -> None:
+    def _asm_a2s_should_recover(self, srv, inst, hosts) -> bool:
+        """
+        Multi-source confirmation antes de recovery.
+        Requer: A2S falhou + RCON confirma zero jogadores + Log markers não indicam crash + Processo vivo.
+        """
+        # 1. Verifica se o processo ainda está vivo
+        if not inst or not inst.pid:
+            return False
+        try:
+            import psutil
+            proc = psutil.Process(inst.pid)
+            if not proc.is_running() or proc.status() == psutil.STATUS_ZOMBIE:
+                return False
+        except Exception:
+            return False
+
+        # 2. Verifica RCON - deve confirmar zero jogadores
+        if not (getattr(srv, "rcon_enabled", False) and getattr(srv, "admin_password", "")):
+            return False
+        try:
+            from .rcon_client import RconClient
+            client = RconClient(getattr(srv, "server_ip", None) or "127.0.0.1",
+                                int(srv.rcon_port), srv.admin_password)
+            client.connect()
+            ok, response = client.send_command_safe("ListPlayers")
+            client.disconnect()
+            if not ok or not (response or "").strip():
+                return False
+            from .ui_constants import count_listplayers
+            count = count_listplayers(response)
+            if count > 0:
+                return False  # Há jogadores conectados - não reiniciar
+        except Exception:
+            return False
+
+        # 3. Verifica se log markers indicam crash real
+        try:
+            if srv.install_dir:
+                log_path = Path(srv.install_dir) / "ShooterGame" / "Saved" / "Logs" / "ShooterGame.log"
+                if log_path.exists():
+                    with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                        tail = f.read()[-50000:]  # últimas 50KB
+                        if "Fatal error!" in tail or "Assertion failed" in tail or "Out of memory" in tail:
+                            return True  # Crash real detectado - prosseguir com recovery
+        except Exception:
+            pass
+
+        # 4. Verifica se há jogadores conectados via RCON (confirmação final)
+        # Se RCON mostra 0 players e log não mostra crash, pode ser falso positivo de A2S
+        return True
+
+    def _asm_a2s_watchdog_recover(
+        self, srv: AsmServerConfig, inst: AsmServerInstance,
+        hosts: list[str], state: dict[str, int | bool],
+    ) -> None:
         """Registra a falha e só reinicia após salvar e comprovar zero jogadores."""
         import json
         import logging

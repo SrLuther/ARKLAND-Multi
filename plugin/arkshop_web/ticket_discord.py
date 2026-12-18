@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-from ticket_service import TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS
+from ticket_service import TICKET_STATUS_LABELS
 
 log = logging.getLogger(__name__)
 

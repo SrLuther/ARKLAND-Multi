@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime, date
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 try:
     import psutil as _psutil  # type: ignore[import-untyped]
@@ -32,6 +32,98 @@ from .server_config import (
 )
 from .battlemetrics_client import BattleMetricsPoller, BattleMetricsData
 from .mod_manager import ModManager
+from .monitoring.unified_health_monitor import HealthSnapshot, UnifiedHealthMonitor
+
+
+# ── Circuit Breaker ────────────────────────────────────────────────────────────
+class RecoveryCircuitBreaker:
+    """Proteção persistente contra ciclos de reinicialização."""
+    
+    def __init__(self, max_restarts: int = 3, window_seconds: int = 3600, cooldown_seconds: int = 900):
+        self.max_restarts = max_restarts
+        self.window_seconds = window_seconds
+        self.cooldown_seconds = cooldown_seconds
+        self._restarts: List[Tuple[float, str, str]] = []  # (timestamp, server_id, reason)
+        self._lock = threading.Lock()
+    
+    def can_restart(self, server_id: str) -> Tuple[bool, str]:
+        now = time.time()
+        with self._lock:
+            # Limpa histórico antigo
+            self._restarts = [r for r in self._restarts if now - r[0] < self.window_seconds]
+            
+            server_restarts = [r for r in self._restarts if r[1] == server_id]
+            if len(server_restarts) >= self.max_restarts:
+                last = max(r[0] for r in server_restarts)
+                if now - last < self.cooldown_seconds:
+                    remaining = int(self.cooldown_seconds - (now - last))
+                    return False, f"Circuit breaker: {len(server_restarts)} restarts in {self.window_seconds//60}min. Cooldown {remaining}s remaining."
+        
+        return True, "OK"
+    
+    def record(self, server_id: str, reason: str):
+        with self._lock:
+            self._restarts.append((time.time(), server_id, reason))
+    
+    def get_state(self, server_id: str) -> dict:
+        with self._lock:
+            now = time.time()
+            recent = [r for r in self._restarts if r[1] == server_id and now - r[0] < self.window_seconds]
+            return {
+                "recent_restarts": len(recent),
+                "max_allowed": self.max_restarts,
+                "window_seconds": self.window_seconds,
+                "cooldown_seconds": self.cooldown_seconds,
+                "blocked": len(recent) >= self.max_restarts,
+            }
+
+# ── Audit Logger ───────────────────────────────────────────────────────────────
+class RecoveryAuditLogger:
+    """Registro de auditoria obrigatório antes de ações destrutivas."""
+    
+    def __init__(self, audit_dir: Path):
+        self.audit_dir = audit_dir
+        self.audit_dir.mkdir(parents=True, exist_ok=True)
+    
+    def log_pre_action(self, server_id: str, action: str, server_name: str, 
+                       pid: Optional[int], process_start: Optional[float],
+                       state: str, health: str, routine: str, reason: str,
+                       indicators: dict, config_snapshot: dict,
+                       evidence: dict) -> Path:
+        """Registra auditoria ANTES da ação destrutiva."""
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        path = self.audit_dir / f"{stamp}-{server_id}-{action}.json"
+        
+        record = {
+            "timestamp": datetime.now().isoformat(),
+            "action": action,
+            "server_id": server_id,
+            "server_name": server_name,
+            "pid": pid,
+            "process_start": process_start.isoformat() if process_start else None,
+            "process_uptime_seconds": time.time() - process_start if process_start else None,
+            "state": state,
+            "health": health,
+            "routine": routine,
+            "reason": reason,
+            "indicators": indicators,
+            "config": config_snapshot,
+            "evidence": evidence,
+        }
+        
+        path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        return path
+    
+    def log_post_action(self, audit_path: Path, result: dict):
+        """Registra resultado APÓS a ação."""
+        if not audit_path.exists():
+            return
+        try:
+            record = json.loads(audit_path.read_text(encoding="utf-8"))
+            record["post_action"] = result
+            audit_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
 
 
 # ── Wrapper psutil ────────────────────────────────────────────────────────────
@@ -164,13 +256,7 @@ def _build_server_env() -> dict:
 # NOTA: Estes marcadores aparecem no ShooterGame.log, não no console do ArkAPI.
 # O ArkAPI carrega plugins em ~60s mas o mundo leva 10-15 min para carregar.
 _ARK_READY_MARKERS = (
-    "Full Startup",              # "Full Startup: X.XX seconds" — marcador definitivo
-    "server has been listed online",
-    "GameMode BeginPlay",
-    "Beacon has completed",
-    "LogWorld: Bringing World",
-    "World loaded",
-    "All levels loaded",
+    "has successfully started!",
 )
 # Marcadores que indicam INÍCIO do carregamento (não pronto ainda — apenas log)
 _ARK_LOADING_MARKERS = (
@@ -690,6 +776,12 @@ class ServerManager:
         self._bm_poller = BattleMetricsPoller(on_update=self._on_bm_update)
         self._external_bm_mapping: Dict[str, str] = {}
 
+        # Circuit Breaker e Audit Logger para proteção de recuperação
+        self._recovery_circuit_breaker = RecoveryCircuitBreaker()
+        self._recovery_audit_logger = RecoveryAuditLogger(
+            Path(os.environ.get("APPDATA", Path.home())) / "ARKLAND-ServerManager" / "recovery_audit"
+        )
+
         # Scheduler de tarefas agendadas
         self._sched_fired: Dict[str, date] = {}   # chave: "{srv_id}::{task_idx}::{hhmm}"
         self._sched_warned: Dict[str, date] = {}  # idem, para avisos de warn_minutes
@@ -697,9 +789,13 @@ class ServerManager:
         self._sched_thread = threading.Thread(
             target=self._scheduler_loop, daemon=True, name="ARKTaskScheduler"
         )
+        # Observa sinais existentes; não substitui watchdogs nem reinicia mapas.
+        self._health_monitor = UnifiedHealthMonitor(self.get_instance)
         if start_background_workers:
             self._bm_poller.start()
             self._sched_thread.start()
+
+        # ── Unified Health Monitor ──────────────────────────────────────────────
 
     # ── Scheduler de tarefas agendadas ────────────────────────────────────────
 
@@ -712,7 +808,6 @@ class ServerManager:
             self._sched_stop.wait(30)
 
     def _scheduler_tick(self) -> None:
-        from .rcon_client import RconClient
         now = datetime.now()
         today = now.date()
         hhmm = now.strftime("%H:%M")
@@ -814,6 +909,14 @@ class ServerManager:
         """Para o scheduler de tarefas agendadas."""
         self._sched_stop.set()
 
+    def shutdown(self) -> None:
+        """Stop manager-owned background services without stopping game servers."""
+        self.stop_scheduler()
+        self._bm_poller.stop()
+        self._health_monitor.shutdown()
+        if self._sched_thread.is_alive() and threading.current_thread() is not self._sched_thread:
+            self._sched_thread.join(timeout=1)
+
     # ── BattleMetrics ─────────────────────────────────────────────────────────
 
     def _bm_mapping(self) -> Dict[str, str]:
@@ -886,6 +989,10 @@ class ServerManager:
 
     def get_instance(self, server_id: str) -> Optional[ServerInstance]:
         return self._instances.get(server_id)
+
+    def get_health_snapshot(self, server_id: str) -> HealthSnapshot:
+        """Read manager-derived health without probing or restarting a server."""
+        return self._health_monitor.snapshot(server_id)
 
     def get_all_instances(self) -> List[ServerInstance]:
         return list(self._instances.values())
@@ -1020,11 +1127,21 @@ class ServerManager:
             self._emit_log(server_id, f"Executável não encontrado: {exe_path}", "error")
             return False
 
+        from .world_save_guard import plan_world_launch
+        plan = plan_world_launch(
+            cfg.install_dir, cfg.alt_save_directory_name, cfg.map,
+            cfg.use_old_save_format, server_id,
+        )
+        self._emit_log(server_id, plan.reason, "warning" if plan.migration_pending else "info")
+        if not plan.allowed:
+            self._emit_log(server_id, plan.reason, "error")
+            return False
+
         self._set_status(server_id, SERVER_STATUS_STARTING)
 
         thread = threading.Thread(
             target=self._start_worker,
-            args=(server_id, str(exe_path), hide_console),
+            args=(server_id, str(exe_path), plan.launch_mode, hide_console),
             daemon=True,
             name=f"ARKServer-{cfg.name}",
         )
@@ -1067,7 +1184,9 @@ class ServerManager:
 
     # ── Workers internos ──────────────────────────────────────────────────────
 
-    def _start_worker(self, server_id: str, exe_path: str, hide_console: bool = False) -> None:
+    def _start_worker(
+        self, server_id: str, exe_path: str, launch_mode: str, hide_console: bool = False,
+    ) -> None:
         inst = self._instances.get(server_id)
         if not inst:
             return
@@ -1107,7 +1226,17 @@ class ServerManager:
         # ─────────────────────────────────────────────────────────────────────
 
         # Monta linha de comando
-        launch_str = cfg.build_launch_args(cluster_profile=cluster_profile, dynamic_config_url=dynamic_url)
+        from dataclasses import replace
+        from .world_save_guard import without_save_format_flags
+        launch_cfg = replace(
+            cfg, use_old_save_format=launch_mode == "old",
+            extra_args=without_save_format_flags(cfg.extra_args),
+        )
+        launch_str = launch_cfg.build_launch_args(
+            cluster_profile=cluster_profile, dynamic_config_url=dynamic_url,
+        )
+        if launch_mode == "new":
+            launch_str += " -newsaveformat"
         # Substitui o placeholder do executável pelo caminho real
         full_cmd = launch_str.replace(f'"{cfg.server_exe}"', f'"{exe_path}"', 1)
 
@@ -1418,7 +1547,7 @@ class ServerManager:
         Monitora o arquivo de log do ARK (ShooterGame/Saved/Logs/ShooterGame.log)
         em busca dos marcadores de pronto e WAN.
         Fallback 1: sonda RCON a cada 30s (após 60s) — se conectar, promove para RUNNING.
-        Fallback 2: timeout de 45 min — promove automaticamente se processo ativo.
+        Um processo vivo sem resposta A2S não é considerado operacional.
         """
         _STARTING_TIMEOUT  = 45 * 60   # 45 minutos máximo esperando
         _POLL_INTERVAL     = 3          # segundos entre leituras
@@ -1450,6 +1579,7 @@ class ServerManager:
         start = time.monotonic()
         last_size = 0
         found_ready = False
+        saw_world_marker = False
         last_rcon_check = start
 
         # Começa lendo só as linhas novas (ignora o conteúdo pré-existente do log)
@@ -1513,12 +1643,7 @@ class ServerManager:
                                         "info",
                                     )
                                 if any(m.lower() in line.lower() for m in _ARK_READY_MARKERS):
-                                    found_ready = True
-                                    self._set_status(server_id, SERVER_STATUS_RUNNING)
-                                    self._emit_log(server_id, "Servidor inicializado e aceitando conexões.", "info")
-                                    _init_mode = "LAN" if self._is_lan_only(inst.config) else "WAN"
-                                    inst.online_mode = _init_mode
-                                    self._on_visibility_change(server_id, _init_mode)
+                                    saw_world_marker = True
 
                             if inst.status == SERVER_STATUS_RUNNING and inst.online_mode != "WAN":
                                 if any(m.lower() in line.lower() for m in _ARK_STEAM_MARKERS):
@@ -1529,6 +1654,16 @@ class ServerManager:
                     pass
 
             # ── Fallback RCON: sonda a cada 30s após 60s de espera ────────────
+            if saw_world_marker and not found_ready:
+                from .server_visibility import probe_a2s_info
+                if probe_a2s_info("127.0.0.1", inst.config.query_port, timeout=1.0):
+                    found_ready = True
+                    self._set_status(server_id, SERVER_STATUS_RUNNING)
+                    self._emit_log(server_id, "Mundo carregado e consulta A2S respondendo.", "info")
+                    _init_mode = "LAN" if self._is_lan_only(inst.config) else "WAN"
+                    inst.online_mode = _init_mode
+                    self._on_visibility_change(server_id, _init_mode)
+
             if not found_ready and inst.status == SERVER_STATUS_STARTING:
                 elapsed = time.monotonic() - start
                 since_last = time.monotonic() - last_rcon_check
@@ -1543,6 +1678,9 @@ class ServerManager:
                         _rcon = RconClient("127.0.0.1", cfg.rcon_port, cfg.rcon_password)
                         _rcon.connect()
                         _rcon.disconnect()
+                        from .server_visibility import probe_a2s_info
+                        if not probe_a2s_info("127.0.0.1", cfg.query_port, timeout=1.0):
+                            continue
                         found_ready = True
                         self._set_status(server_id, SERVER_STATUS_RUNNING)
                         elapsed_min = int((time.monotonic() - start) / 60)
@@ -1563,15 +1701,11 @@ class ServerManager:
             if not found_ready and elapsed >= _STARTING_TIMEOUT:
                 inst2 = self._instances.get(server_id)
                 if inst2 and inst2.status == SERVER_STATUS_STARTING and proc.poll() is None:
-                    self._set_status(server_id, SERVER_STATUS_RUNNING)
-                    _init_mode = "LAN" if self._is_lan_only(inst2.config) else "WAN"
-                    inst2.online_mode = _init_mode
-                    self._on_visibility_change(server_id, _init_mode)
                     self._emit_log(
                         server_id,
-                        f"Timeout de {_STARTING_TIMEOUT // 60} min atingido — servidor considerado RODANDO "
-                        f"(processo ativo, sem marcadores de log detectados).",
-                        "warning",
+                        f"Timeout de {_STARTING_TIMEOUT // 60} min: mundo/A2S não confirmado; "
+                        "processo não marcado ONLINE.",
+                        "error",
                     )
                 break
 

@@ -4,8 +4,6 @@ Level 1 only, female gender, prices from tier/role ladder.
 """
 import json
 import shutil
-import re
-from datetime import datetime
 
 # ── Price ladder ─────────────────────────────────────────────────────────────
 PRICE_MAP = {

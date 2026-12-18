@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Optional
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
-from ..rcon_client import RconClient, RconError
+from ..rcon_client import RconClient
 from ..rcon_util import sanitize_rcon_password
 from ..asm_engine.asm_server_config import AsmServerConfig
 from ..ui_constants import get_theme

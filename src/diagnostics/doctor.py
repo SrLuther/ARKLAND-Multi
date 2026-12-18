@@ -22,7 +22,6 @@ import re
 import shutil
 import tempfile
 import threading
-import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field

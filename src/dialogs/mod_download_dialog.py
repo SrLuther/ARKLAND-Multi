@@ -6,7 +6,6 @@ Mensagens Python-side (cópia, .mod) aparecem no log embutido.
 """
 from __future__ import annotations
 
-import tkinter as tk
 from typing import TYPE_CHECKING, List
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]

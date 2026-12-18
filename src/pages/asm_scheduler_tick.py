@@ -3,9 +3,9 @@ from __future__ import annotations
 import threading
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
-from ..asm_engine.asm_server_config import ASM_STATUS_STOPPED, ASM_STATUS_RUNNING
+from ..asm_engine.asm_server_config import ASM_STATUS_STOPPED
 if TYPE_CHECKING:
-    from ..app_tek import ARKTEKApp
+    pass
 
 
 def _process_global_backups(app, now: datetime) -> None:

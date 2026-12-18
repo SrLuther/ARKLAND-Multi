@@ -450,7 +450,7 @@ def load_save(srv: AsmServerConfig, source_path: Path) -> Path:
     if source.resolve() == active.resolve():
         raise ValueError("O arquivo selecionado já é o save ativo.")
 
-    safety = _safety_backup_active(srv)
+    _safety_backup_active(srv)
     tmp = sg_dir / f"{map_save_basename(srv)}.ark.tmp"
     try:
         shutil.copy2(str(source), str(tmp))

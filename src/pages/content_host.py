@@ -8,7 +8,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import tkinter as tk
-import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import get_theme
 from ..ui_components import ServerTabBar

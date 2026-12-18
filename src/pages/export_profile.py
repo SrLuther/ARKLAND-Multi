@@ -1,7 +1,5 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
-import datetime
-import json
 from tkinter import filedialog
 from tkinter import messagebox
 if TYPE_CHECKING:

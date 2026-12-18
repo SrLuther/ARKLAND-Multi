@@ -1,7 +1,6 @@
 """Testes — aplicação global de ActiveEvent."""
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.asm_engine.asm_server_config import AsmServerConfig
@@ -55,10 +54,6 @@ def test_apply_active_event_syncs_open_tek_panel_var(tmp_path):
     stale.set.assert_called()
     call_arg = stale.set.call_args[0][0]
     assert "Easter" in call_arg or "Páscoa" in call_arg
-
-
-def test_event_id_from_combo_label_none():
-    assert event_id_from_combo_label("(nenhum evento)") == ""
 
 
 def test_apply_active_event_tek_writes_ini(tmp_path):
@@ -140,7 +135,6 @@ def test_apply_active_event_to_multiple_servers(tmp_path):
     app.asm_config_manager = asm_cm
     app.config_manager.servers = []
 
-    from src.buff_server_bridge import list_buff_servers
 
     app.asm_config_manager.servers = [srv_a, srv_b]
 

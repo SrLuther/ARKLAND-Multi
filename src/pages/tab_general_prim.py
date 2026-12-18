@@ -8,7 +8,7 @@ import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..server_config import ServerConfig, ARK_MAPS, ARK_MAP_NAMES
 from ..ui_constants import (
-    _ARK_EVENT_ID_TO_LABEL, _ARK_EVENT_LABEL_TO_ID, _ARK_OFFICIAL_EVENTS,
+    _ARK_EVENT_ID_TO_LABEL, _ARK_OFFICIAL_EVENTS,
     _GREEN_DARK, _GREEN_HOVER, _BLUE, _BLUE_HOVER, _CARD_BG,
 )
 

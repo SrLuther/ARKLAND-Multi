@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1508,7 +1508,7 @@ def _expire_one(db: Session, claim_id: int, *, now: datetime) -> dict[str, Any] 
     owner = claim.seller_steam_id or claim.recipient_steam_id
     refund = 0
     seller_debited = 0
-    buyer_before = buyer_after = seller_before = seller_after = None
+    buyer_before = buyer_after = None
     tx = None
 
     if claim.kind == KIND_BUY and claim.tx_id is not None:
@@ -1516,14 +1516,14 @@ def _expire_one(db: Session, claim_id: int, *, now: datetime) -> dict[str, Any] 
     if tx is not None and tx.status == TX_COMPLETED:
         refund = int(tx.price_paid or 0)
         buyer_before = _player_points(db, buyer)
-        seller_before = _player_points(db, owner)
+        _player_points(db, owner)
         buyer_after = _credit_points(db, buyer, refund)
         reversal = min(_player_points(db, owner), int(tx.seller_credit or 0))
         if reversal > 0:
-            seller_after = _debit_points(db, owner, reversal)
+            _debit_points(db, owner, reversal)
             seller_debited = reversal
         else:
-            seller_after = seller_before
+            pass
         db.execute(
             update(T_TX)
             .where(T_TX.c.id == tx.id, T_TX.c.status == TX_COMPLETED)

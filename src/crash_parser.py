@@ -123,7 +123,6 @@ def _extract_error_message(lines: list) -> str:
 
 def _build_crashstack_record(cs_file: "Path", dump_files: list) -> dict:
     """Constrói um dict de registro de crash a partir de um arquivo .crashstack."""
-    import os as _os
     cs_mtime = cs_file.stat().st_mtime
     ts = datetime.fromtimestamp(cs_mtime)
     nearest_dump_path = ""

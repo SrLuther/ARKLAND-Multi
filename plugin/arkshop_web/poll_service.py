@@ -1,7 +1,6 @@
 """Votações da comunidade — enquetes com recompensa em Âmbares."""
 from __future__ import annotations
 
-import json
 import html
 import logging
 import threading

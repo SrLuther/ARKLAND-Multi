@@ -14,7 +14,7 @@ from ..ui_constants import get_theme
 from ..ui.server_field_widgets import refresh_scrollable_frame
 from ..asm_engine.asm_server_config import (
     ASM_STATUS_RUNNING, ASM_STATUS_STOPPED,
-    ASM_STATUS_STARTING, ASM_STATUS_STOPPING, ASM_STATUS_UPDATING,
+    ASM_STATUS_STARTING,
 )
 
 if TYPE_CHECKING:
@@ -301,12 +301,12 @@ def build_asm_dashboard(app: "ARKServerManagerApp", parent: ctk.CTkFrame) -> Non
 
 def _build_disk_section(app: "ARKServerManagerApp", parent, theme: dict) -> None:
     """Seção de armazenamento — um card por unidade de disco."""
-    card_bg = theme["card_bg"]
+    theme["card_bg"]
     sep = theme["separator"]
     t_sec = theme["text_secondary"]
-    t_mut = theme["text_muted"]
-    is_light = theme.get("_is_light", False)
-    card_bdr = theme.get("card_border", sep)
+    theme["text_muted"]
+    theme.get("_is_light", False)
+    theme.get("card_border", sep)
 
     hdr = ctk.CTkFrame(parent, fg_color="transparent")
     hdr.pack(fill="x", pady=(0, 6))
@@ -472,7 +472,7 @@ def _build_bulk_bar(app: "ARKServerManagerApp") -> None:
 
     theme = get_theme("tek")
     accent = theme["accent"]
-    card_bdr = theme.get("card_border", theme["separator"])
+    theme.get("card_border", theme["separator"])
     t_sec = theme["text_secondary"]
     is_light = theme.get("_is_light", False)
 
@@ -573,7 +573,7 @@ def _populate_cards_grid(app: "ARKServerManagerApp", host: ctk.CTkFrame) -> None
 
     theme = get_theme("tek")
     accent = theme["accent"]
-    bg = theme["bg"]
+    theme["bg"]
     t_sec = theme["text_secondary"]
     t_mut = theme["text_muted"]
     is_light = theme.get("_is_light", False)

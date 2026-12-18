@@ -75,8 +75,8 @@ class AsmPerfChart(ctk.CTkFrame):
         self._hist_ram:     deque[float] = deque([0.0] * _HISTORY_LEN, maxlen=_HISTORY_LEN)
         self._hist_players: deque[float] = deque([0.0] * _HISTORY_LEN, maxlen=_HISTORY_LEN)
 
-        sep    = th.get("separator", "#1e293b")
-        t_sec  = th.get("text_secondary", "#94a3b8")
+        th.get("separator", "#1e293b")
+        th.get("text_secondary", "#94a3b8")
         t_mut  = th.get("text_muted", "#475569")
 
         self.grid_columnconfigure(0, weight=1)

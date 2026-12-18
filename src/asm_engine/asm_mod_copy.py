@@ -10,7 +10,7 @@ import shutil
 import struct
 import zlib
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Optional
 
 ARK_WORKSHOP_APP_ID = "346110"
 LAST_UPDATED_TIME_FILE = "LastUpdatedASM.txt"

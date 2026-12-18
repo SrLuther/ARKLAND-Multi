@@ -1,4 +1,5 @@
-import json, re, sys
+import json
+import re
 
 for fpath in ['plugin/CustomShop/configs/config.json', 'plugin/CustomShop/bin/config.json']:
     with open(fpath, 'r', encoding='utf-8') as f:

@@ -12,6 +12,15 @@ BUILD_DATE: str = "2026-12-15"
 # Só incluir "Unreleased" quando houver changes reais; entrada vazia aparece como "vUnreleased" no Sobre.
 CHANGELOG: list[dict] = [
     {
+        "version": "Unreleased",
+        "date": "",
+        "changes": [
+            "Plugins: novo botão «Sem reiniciar» na aba Plugins troca a DLL de um plugin ARKLAND pela versão do app com o servidor ligado (plugins.unload/load via RCON), em um mapa ou em todos, com backup datado e SHA-256 da versão anterior, restauração automática se a nova não carregar e leitura de erros no log. Bloqueado para EngramLevel, StructureLimits, ArkEventHunt e plugins dos quais outros dependem.",
+            "Moderation 0.1.2: peso, pilha e cooldown do ItemManager passam a valer também para itens que já existiam em jogadores, dinos e baús; o peso carregado dos jogadores é recalculado. A dica do item no jogo continua mostrando o peso do mod. /item não tem mais intervalo de 60 s entre relatórios.",
+            "ItemManager (Web Store): envios da comunidade deixam de ser filtrados por mapa, ganham «Salvar regra em todos os mapas», seleção para exclusão e «Remover tudo Primal Fear»; novos envios Primal Fear são recusados.",
+        ],
+    },
+    {
         "version": "1.12.58",
         "date": "2026-12-15",
         "changes": [

@@ -1,10 +1,7 @@
 ﻿from __future__ import annotations
-import tkinter as tk
 from typing import TYPE_CHECKING
-import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import _GREEN
 from ..version import APP_VERSION
-import datetime
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
 
@@ -48,8 +45,10 @@ def on_update_result(app: "ARKServerManagerApp", info, manual: bool = False) -> 
             app._sidebar_update_lbl.configure(text=f"🔔 v{info.version} disponível")
         for _btn in [getattr(app, "_rail_nav_btns", {}).get("sobre"), app._nav_buttons.get("sobre") if getattr(app, "_nav_buttons", None) else None]:
             if _btn:
-                try: _btn.configure(text="ℹ️  Sobre  🔔")
-                except Exception: pass
+                try:
+                    _btn.configure(text="ℹ️  Sobre  🔔")
+                except Exception:
+                    pass
     else:
         app._update_status_var.set("✅  Versão mais recente")
         app._update_status_lbl.configure(text_color=_GREEN)

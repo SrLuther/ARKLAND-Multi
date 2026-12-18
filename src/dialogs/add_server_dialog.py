@@ -2,7 +2,7 @@
 
 import tkinter as tk
 from tkinter import messagebox
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
@@ -159,7 +159,6 @@ def dialog_add_server(app: "ARKServerManagerApp") -> None:
         app._open_server_panel(new_id)
 
         if srv.install_dir.strip():
-            from tkinter import messagebox
             if messagebox.askyesno(
                 "Instalar servidor",
                 f"Servidor '{srv.name}' criado.\n\n"

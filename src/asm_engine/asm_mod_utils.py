@@ -83,7 +83,6 @@ def read_map_name_from_dot_mod(install_dir: str, mod_id: str) -> str:
         offset += 4
         if offset + name_len > len(raw):
             return ""
-        mod_name = raw[offset: offset + name_len]
         offset += name_len
         if offset + 4 > len(raw):
             return ""

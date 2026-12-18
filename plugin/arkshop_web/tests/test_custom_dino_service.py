@@ -314,7 +314,7 @@ def test_create_and_claim_manual_blueprint(custom_dino_db):
         species_blueprint=bp,
         species_display_name="Dino mod teste",
     ))
-    result = create_custom_dino_order(
+    create_custom_dino_order(
         custom_dino_db,
         steam_id=USER,
         payload=payload,

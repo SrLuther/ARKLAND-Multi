@@ -55,7 +55,7 @@ _STATUS_TEXT = {
 def build_savegame_panel(app: "ARKServerManagerApp", parent: ctk.CTkFrame) -> None:
     theme = get_theme("tek")
     accent = theme["accent"]
-    bg = theme["bg"]
+    theme["bg"]
     card_bg = theme["card_bg"]
     sep = theme["separator"]
     t_pri = theme["text_primary"]

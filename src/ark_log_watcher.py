@@ -169,8 +169,10 @@ def watch_ark_log(sm: "ServerManager", server_id: str,
     found_ready = False
     last_rcon_check = start
     if log_file:
-        try: last_size = log_file.stat().st_size
-        except Exception: pass
+        try:
+            last_size = log_file.stat().st_size
+        except Exception:
+            pass
     else:
         sm._emit_log(server_id, "Arquivo de log do ARK não encontrado ainda. Aguardando...", "debug")
     while True:

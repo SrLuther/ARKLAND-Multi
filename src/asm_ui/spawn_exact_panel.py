@@ -20,7 +20,7 @@ import json
 import threading
 import tkinter as tk
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
@@ -661,8 +661,9 @@ class _SpawnExactWindow(ctk.CTkToplevel):
             self.after(0, lambda: self._err_lbl.configure(
                 text=f"RCON: {msg}", text_color=color))
         except RconError as exc:
-            self.after(0, lambda: self._err_lbl.configure(
-                text=f"Erro RCON: {exc}", text_color="#ef4444"))
+            error_message = f"Erro RCON: {exc}"
+            self.after(0, lambda message=error_message: self._err_lbl.configure(
+                text=message, text_color="#ef4444"))
 
     def _export_to_customshop(self) -> None:
         """Exporta o comando atual para um kit da CustomShop (Fase 6.5)."""
@@ -963,7 +964,6 @@ def _ask_string(
     default: str = "",
 ) -> None:
     """Diálogo simples de input de texto com valor padrão opcional."""
-    from typing import Callable
     dlg = ctk.CTkToplevel(parent)
     dlg.title(title)
     dlg.geometry("360x140")

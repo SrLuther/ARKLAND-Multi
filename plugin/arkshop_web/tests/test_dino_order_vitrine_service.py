@@ -1,7 +1,6 @@
 """Testes — vitrine rotativa de encomenda."""
 from __future__ import annotations
 
-import json
 import os
 import random
 import sys
@@ -274,7 +273,7 @@ def test_orderable_keys_hot_path_skips_full_catalog(monkeypatch):
 
     monkeypatch.setattr("dino_order_vitrine_service.list_candidate_species", _boom)
 
-    now = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+    datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
     store = load_store()
     store["rotating_species_keys"] = [f"r{i}" for i in range(ROTATING_SLOTS)]
     store["permanent_species_keys"] = ["p0"]

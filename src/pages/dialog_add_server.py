@@ -6,7 +6,7 @@ import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..server_config import ServerConfig, ARK_MAPS, ARK_MAP_NAMES
 from ..ui_constants import _GREEN_DARK, _GREEN_HOVER
 if TYPE_CHECKING:
-    from ..app import ARKServerManagerApp
+    pass
 
 
 def _do_create_server(app, dlg, fields: dict) -> None:

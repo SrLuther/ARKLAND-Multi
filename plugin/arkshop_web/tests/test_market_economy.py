@@ -93,7 +93,6 @@ def legacy_proportional_defaults(tmp_path, monkeypatch):
 def test_ensure_catalog_species_in_defaults_adds_missing(tmp_path, monkeypatch):
     """Itens Type:dino L1 da loja sem defaults recebem stub econômico (BP do catálogo)."""
     import json
-    from pathlib import Path
 
     import market_economy as me
 
@@ -356,7 +355,6 @@ def test_normalize_ignores_raw_value_without_points():
 
 def test_patch_economy_global_config_stat_weights(tmp_path, monkeypatch):
     from market_economy import (
-        _defaults_file_path,
         load_stat_weights,
         patch_economy_global_config,
     )
@@ -405,7 +403,7 @@ def test_patch_economy_global_config_stat_weights(tmp_path, monkeypatch):
 
 
 def test_ensure_defaults_file_copies_bundled_to_writable(tmp_path, monkeypatch):
-    from market_economy import _bundled_defaults_path, _ensure_defaults_file, load_defaults_file
+    from market_economy import _ensure_defaults_file, load_defaults_file
 
     bundled = tmp_path / "bundle" / "data"
     bundled.mkdir(parents=True)
@@ -430,7 +428,6 @@ def test_ensure_defaults_file_copies_bundled_to_writable(tmp_path, monkeypatch):
 def test_patch_species_economy_meta(tmp_path, monkeypatch):
     from market_economy import (
         _defaults_file_path,
-        load_default_species_map,
         patch_species_economy_meta,
         species_economy_meta_from_defaults,
     )

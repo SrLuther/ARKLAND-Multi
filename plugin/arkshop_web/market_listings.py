@@ -30,11 +30,9 @@ from market_notify import (
     notify_staff_market_alert,
 )
 from market_economy import (
-    STAT_KEYS,
     calculate_listing_price_ceiling,
     calculate_suggested_value,
     format_price_ceiling_error,
-    load_price_ceiling_config,
     normalize_blueprint,
     normalize_stat_points,
     species_economy_meta_from_defaults,
@@ -2135,7 +2133,7 @@ def get_listing_detail(
         raise ValueError("Anúncio não disponível")
     species_row = resolve_species(db, species_key=row.species_key)
     item = listing_to_public(row, include_breakdown=True, species_row=species_row)
-    prof = (
+    (
         db.query(MarketPlayerProfile)
         .filter(MarketPlayerProfile.steam_id == row.seller_steam_id)
         .first()
@@ -2619,7 +2617,7 @@ def reconcile_pending_listings(db: Session) -> int:
 
 
 def list_pending_classification(db: Session, *, limit: int = 100) -> list[dict[str, Any]]:
-    from app import MarketListing, MarketPlayerProfile
+    from app import MarketListing
 
     rows = (
         db.query(MarketListing)
@@ -2660,7 +2658,7 @@ def admin_classify_listing(
     """Confirma ou ajusta classificação admin e promove listing para DRAFT."""
     from datetime import datetime, timezone
 
-    from app import MarketListing, MarketSpecies
+    from app import MarketListing
 
     row = (
         db.query(MarketListing)
@@ -2815,7 +2813,7 @@ def _sale_delivery_status(listing: Any | None, claim: Any | None) -> str:
 
 
 def player_market_history(db: Session, steam_id: str, *, limit: int = 50) -> dict[str, Any]:
-    from app import MarketClaim, MarketListing, MarketPlayerProfile, MarketTransaction
+    from app import MarketClaim, MarketListing, MarketTransaction
 
     sales = (
         db.query(MarketTransaction)
@@ -3180,13 +3178,13 @@ def _transaction_row_public(tx: Any) -> dict[str, Any]:
 
 def get_listing_timeline(db: Session, listing_id: int) -> dict[str, Any]:
     """Timeline completa de um anúncio para admin/suporte."""
-    from app import MarketAuditEvent, MarketClaim, MarketListing, MarketTransaction, SupportTicket
+    from app import MarketClaim, MarketListing, MarketTransaction, SupportTicket
 
     row = db.query(MarketListing).filter(MarketListing.id == listing_id).first()
     if not row:
         raise ValueError("Anúncio não encontrado")
 
-    species_row = resolve_species(db, species_key=row.species_key)
+    resolve_species(db, species_key=row.species_key)
     listing = get_admin_listing_detail(db, listing_id)
 
     claims = (
@@ -3243,7 +3241,7 @@ def get_listing_timeline(db: Session, listing_id: int) -> dict[str, Any]:
 
 def get_listing_timeline_summary(db: Session, listing_id: int) -> dict[str, Any]:
     """Resumo compacto para widget de ticket admin."""
-    from app import MarketAuditEvent, MarketClaim, MarketListing
+    from app import MarketClaim, MarketListing
 
     row = db.query(MarketListing).filter(MarketListing.id == listing_id).first()
     if not row:
@@ -3292,7 +3290,7 @@ def list_admin_listings(
     offset: int = 0,
     include_total: bool = True,
 ) -> tuple[list[dict[str, Any]], int | None]:
-    from app import MarketListing, MarketPlayerProfile
+    from app import MarketListing
 
     limit = max(1, min(100, int(limit)))
     offset = max(0, int(offset))
@@ -3357,7 +3355,7 @@ def get_admin_listing_detail(db: Session, listing_id: int) -> dict[str, Any]:
         raise ValueError("Anúncio não encontrado")
     species_row = resolve_species(db, species_key=row.species_key)
     item = listing_to_public(row, include_breakdown=True, species_row=species_row)
-    prof = (
+    (
         db.query(MarketPlayerProfile)
         .filter(MarketPlayerProfile.steam_id == row.seller_steam_id)
         .first()

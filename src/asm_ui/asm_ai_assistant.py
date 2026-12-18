@@ -9,7 +9,7 @@ import json
 import threading
 import tkinter as tk
 from dataclasses import asdict
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import Any, Dict, List, TYPE_CHECKING
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 
 from ..ui_constants import get_theme
@@ -550,7 +550,8 @@ class _AIAssistantWindow(ctk.CTkToplevel):
 
             self.after(0, lambda: self._append_msg("ai", reply))
         except Exception as exc:
-            self.after(0, lambda: self._append_msg("system", f"[Erro: {exc}]"))
+            error_message = f"[Erro: {exc}]"
+            self.after(0, lambda message=error_message: self._append_msg("system", message))
         finally:
             self.after(0, lambda: self._entry.configure(state="normal"))
 

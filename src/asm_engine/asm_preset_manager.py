@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, Dict, List, TYPE_CHECKING
 
 from .asm_config_categories import (
-    PRESET_CATEGORIES,
     PRESET_CATEGORY_LABELS,
     get_preset_category_fields,
 )

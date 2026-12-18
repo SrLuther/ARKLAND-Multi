@@ -30,7 +30,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus, unquote_plus, urlparse
+from urllib.parse import unquote_plus, urlparse
 
 try:
     import pymysql

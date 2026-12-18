@@ -1,7 +1,6 @@
 """Testes do Âmbarômetro (amber_ledger + API pública)."""
 from __future__ import annotations
 
-import json
 import os
 import sys
 

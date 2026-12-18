@@ -1,9 +1,9 @@
 from __future__ import annotations
-import os
 import threading
 from typing import TYPE_CHECKING
 from pathlib import Path
 from tkinter import messagebox
+from ..server_config import SERVER_STATUS_STOPPED
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
 

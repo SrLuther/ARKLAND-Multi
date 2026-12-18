@@ -1,5 +1,8 @@
 """Extract readable strings from ARK mod .uasset.z files to map the MX-E protocol."""
-import zlib, struct, re, os, sys
+import zlib
+import struct
+import re
+import os
 
 MOD_PATH = r"C:\Users\Ciano\Documents\TESTE SERVER\01\ShooterGame\Content\Mods\2693727499\WindowsNoEditor"
 
@@ -21,8 +24,10 @@ def decompress_ark_z(path):
     pos = 32  # skip 32-byte header
     while pos < len(data):
         try:
-            chunk_comp   = struct.unpack_from("<q", data, pos)[0]; pos += 8
-            chunk_uncomp = struct.unpack_from("<q", data, pos)[0]; pos += 8
+            chunk_comp = struct.unpack_from("<q", data, pos)[0]
+            pos += 8
+            struct.unpack_from("<q", data, pos)[0]
+            pos += 8
             if chunk_comp <= 0 or pos + chunk_comp > len(data):
                 break
             out += zlib.decompress(data[pos:pos+chunk_comp])

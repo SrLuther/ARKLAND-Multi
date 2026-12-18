@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 from ..player_engram_points import build_engram_points_ini_lines

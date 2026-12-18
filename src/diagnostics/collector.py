@@ -34,7 +34,7 @@ from .doctor import CheckResult, DoctorContext, format_report, run_doctor, summa
 from .events import CAT_DIAG, diag_event, recent_events
 from .redact import (OPTIONAL_RULES, REDACTED, REDACTION_RULES, SENSITIVE_KEYWORDS, is_sensitive_key,
                      redact_obj, redact_text)
-from .servers import ServerView, load_server_views, read_json_file, read_text_any
+from .servers import ServerView, read_json_file, read_text_any
 
 _LOG = logging.getLogger("arkland")
 

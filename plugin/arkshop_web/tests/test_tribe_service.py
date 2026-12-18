@@ -17,7 +17,6 @@ Cobre:
 from __future__ import annotations
 
 import json
-import math
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
@@ -40,7 +39,6 @@ from tribe_service import (
     get_my_tribes,
     get_or_create_owner,
     get_owner,
-    get_regulation,
     get_split_snapshot_for_listing,
     member_optout,
     record_presence,
@@ -926,8 +924,7 @@ def test_build_default_split_60_40(db):
 
 
 def test_snapshot_exige_optin_do_vendedor(db):
-    from tribe_service import member_optin, activate_pending_splits
-    from datetime import timedelta
+    from tribe_service import member_optin
 
     owner = get_or_create_owner(db, USER_A)
     upsert_map_link(db, tribe_owner_id=owner["id"], server_id=SERVER_ISLAND,

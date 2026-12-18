@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.global_active_event_scheduler import (
@@ -10,7 +9,6 @@ from src.global_active_event_scheduler import (
     ARK_EVENT_STATUS_SCHEDULED,
     GlobalActiveEventScheduler,
     parse_brasilia_datetime,
-    format_brasilia_datetime,
 )
 from src.buff_manager import now_brasilia
 from src.pages.global_active_event import ApplyActiveEventResult
@@ -62,7 +60,6 @@ def test_countdown_warning_once(tmp_path):
             ApplyActiveEventResult(sids[0], "A", True, "ok"),
         ],
     )
-    orig = sched._broadcast
     sched._broadcast = lambda sids, msg: broadcasts.append((list(sids), msg))
 
     when = now_brasilia() + timedelta(minutes=4)

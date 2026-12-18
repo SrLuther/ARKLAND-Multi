@@ -9,7 +9,7 @@ import customtkinter as ctk
 
 from ..ui_constants import (
     _RED_DARK, _RED_HOVER, _BLUE, _BLUE_HOVER,
-    _GREEN_DARK, _GREEN_HOVER, _CARD_BG,
+    _GREEN_DARK, _GREEN_HOVER,
 )
 
 if TYPE_CHECKING:

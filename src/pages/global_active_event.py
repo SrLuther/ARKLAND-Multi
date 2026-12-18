@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from tkinter import messagebox

@@ -1,4 +1,6 @@
-import struct, zlib, re
+import struct
+import zlib
+import re
 
 src = r'C:\Program Files (x86)\Steam\steamapps\workshop\content\346110\2693727499\WindowsNoEditor\Assets\ArkShopUI_Buff_FCAS.uasset.z'
 data = open(src, 'rb').read()

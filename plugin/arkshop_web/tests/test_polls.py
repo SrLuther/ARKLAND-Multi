@@ -120,7 +120,7 @@ def test_close_with_quorum_and_winner(poll_db):
         publish=True,
     )
     oid_a = poll["options"][0]["id"]
-    oid_b = poll["options"][1]["id"]
+    poll["options"][1]["id"]
     cast_vote(poll_db, poll["id"], USER_STEAM, [oid_a])
     cast_vote(poll_db, poll["id"], USER2_STEAM, [oid_a])
     closed = close_poll(poll_db, poll["id"])

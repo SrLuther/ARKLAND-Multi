@@ -3,6 +3,16 @@ import os
 import threading
 from typing import TYPE_CHECKING
 from tkinter import messagebox
+from ..ui_constants import _resource_path
+
+try:
+    import pystray
+    from PIL import Image as _PILImage
+except ImportError:
+    pystray = None
+    _PILImage = None
+
+_PYSTRAY_OK = pystray is not None and _PILImage is not None
 if TYPE_CHECKING:
     from ..app import ARKServerManagerApp
 

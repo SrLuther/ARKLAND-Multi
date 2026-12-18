@@ -4021,6 +4021,9 @@ class TestAdminPlayersSteamBackfill:
 
     def test_store_bootstrap_uses_single_session_no_ddl(self, client, monkeypatch, tmp_path):
         """Bootstrap autenticado: entitlements sem DDL; timing + kit_limits presentes."""
+        # This contract test is about the one-session/no-DDL path, not the separate
+        # partial-response behavior when the configured latency budget is exhausted.
+        monkeypatch.setattr(_app_module, "_STORE_BOOTSTRAP_BUDGET_MS", 0)
         catalog = tmp_path / "shop.json"
         catalog.write_text(
             json.dumps({

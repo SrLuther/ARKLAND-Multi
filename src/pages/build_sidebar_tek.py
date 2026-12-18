@@ -2,7 +2,6 @@
 from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Dict
-import tkinter as tk
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 from ..ui_constants import get_theme, get_tek_variant
 from ..app_tek import _resource_path
@@ -12,7 +11,7 @@ try:
 except ImportError:
     _PILImage = None  # type: ignore[assignment]
 if TYPE_CHECKING:
-    from ..app_tek import ARKTEKApp
+    pass
 
 _SIDEBAR_W = 240
 

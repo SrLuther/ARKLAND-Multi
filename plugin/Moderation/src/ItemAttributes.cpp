@@ -9,6 +9,7 @@
 #include <vector>
 
 DECLARE_HOOK(Moderation_ItemCanUse, bool, UPrimalItem*, bool);
+DECLARE_HOOK(Moderation_ItemGetWeight, float, UPrimalItem*, bool, bool);
 
 namespace Moderation::ItemAttributes {
 namespace {
@@ -28,8 +29,16 @@ struct InventoryOverride {
 std::unordered_map<UClass*, InventoryOverride> inventory_overrides;
 int next_controller = 0;
 bool cooldown_hook_installed = false;
+bool weight_hook_installed = false;
 constexpr auto timer_name = L"Moderation.ItemAttributes";
 constexpr auto cooldown_hook_name = "UPrimalItem.CanUse";
+constexpr auto weight_hook_name = "UPrimalItem.GetItemWeight";
+
+// Item instances copy BaseItemWeight/MaxItemQuantity from the class when they are
+// created or loaded from the save, which happens before the rules are applied.
+// Every server-side weight calculation (players, dinos, boxes) passes through
+// GetItemWeight, so the instance is corrected there before the original runs.
+void ApplyInstanceOverride(UPrimalItem* item);
 
 bool Hook_ItemCanUse(UPrimalItem* item, bool ignore_cooldown) {
     if (item) {
@@ -41,6 +50,19 @@ bool Hook_ItemCanUse(UPrimalItem* item, bool ignore_cooldown) {
         }
     }
     return Moderation_ItemCanUse_original(item, ignore_cooldown);
+}
+
+float Hook_ItemGetWeight(UPrimalItem* item, bool just_one_quantity, bool force_not_blueprint_weight) {
+    ApplyInstanceOverride(item);
+    return Moderation_ItemGetWeight_original(item, just_one_quantity, force_not_blueprint_weight);
+}
+
+void ApplyInstanceOverride(UPrimalItem* item) {
+    if (!item || inventory_overrides.empty()) return;
+    const auto rule = inventory_overrides.find(item->ClassField());
+    if (rule == inventory_overrides.end() || item->bIsBlueprint().Get() || item->bIsEngram().Get()) return;
+    if (rule->second.stack) item->MaxItemQuantityField() = *rule->second.stack;
+    if (rule->second.unit_weight) item->BaseItemWeightField() = *rule->second.unit_weight;
 }
 
 std::optional<float> ReadDecimal(const Json& row, const char* key) {
@@ -109,14 +131,19 @@ void RefreshPlayerInventory(UWorld* world) {
     auto* player = static_cast<AShooterPlayerController*>(base);
     auto* inventory = player->GetPlayerInventoryComponent();
     if (!inventory) return;
+    bool changed = false;
     for (auto* item : inventory->InventoryItemsField()) {
-        if (!item || !item->IsValidLowLevelFast(false) || item->bIsEngram().Get() ||
-            item->bIsBlueprint().Get()) continue;
-        const auto rule = inventory_overrides.find(item->ClassField());
-        if (rule == inventory_overrides.end()) continue;
-        const auto& attributes = rule->second;
-        if (attributes.stack) item->MaxItemQuantityField() = *attributes.stack;
-        if (attributes.unit_weight) item->BaseItemWeightField() = *attributes.unit_weight;
+        if (!item || !item->IsValidLowLevelFast(false)) continue;
+        if (inventory_overrides.count(item->ClassField())) { ApplyInstanceOverride(item); changed = true; }
+    }
+    if (!changed) return;
+    // The carried-weight stat is computed and replicated by the server; refresh it
+    // so the player's total weight reflects the corrected unit weights.
+    auto* character = static_cast<APrimalCharacter*>(player->GetPlayerCharacter());
+    if (!character || character->IsPendingKillPending()) return;
+    if (auto* status = character->GetCharacterStatusComponent()) {
+        status->UpdateInventoryWeight(character);
+        status->UpdateWeightStat(true);
     }
 }
 
@@ -171,6 +198,12 @@ void Init() {
         if (!cooldown_hook_installed)
             throw std::runtime_error("Could not install item instance cooldown hook");
     }
+    if (std::any_of(parsed.begin(), parsed.end(), [](const auto& rule) { return rule.stack || rule.stack_weight; })) {
+        weight_hook_installed = ArkApi::GetHooks().SetHook(
+            weight_hook_name, &Hook_ItemGetWeight, &Moderation_ItemGetWeight_original);
+        if (!weight_hook_installed)
+            throw std::runtime_error("Could not install item instance weight hook");
+    }
     pending = std::move(parsed);
     ArkApi::GetCommands().AddOnTimerCallback(timer_name, &Tick);
 }
@@ -181,6 +214,10 @@ void Shutdown() {
     if (cooldown_hook_installed) {
         ArkApi::GetHooks().DisableHook(cooldown_hook_name, &Hook_ItemCanUse);
         cooldown_hook_installed = false;
+    }
+    if (weight_hook_installed) {
+        ArkApi::GetHooks().DisableHook(weight_hook_name, &Hook_ItemGetWeight);
+        weight_hook_installed = false;
     }
     cooldowns.clear();
     inventory_overrides.clear();

@@ -1,6 +1,5 @@
 """Testes do mapeamento fixo MAPAS → CrossChat.ServerId."""
 
-from pathlib import Path
 
 from src.mapas_cross_chat_ids import (
     DEFAULT_MAPAS_CROSS_CHAT_IDS,

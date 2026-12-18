@@ -62,7 +62,6 @@ def set_library(app: "ARKServerManagerApp", entries: list[dict[str, Any]]) -> No
 
 
 def build_export_document(app: "ARKServerManagerApp") -> dict[str, Any]:
-    from ..config_manager import BroadcastTekConfig
     from .broadcast_tek_settings import get_settings
 
     messages = [normalize_entry(e) for e in get_library(app)]
@@ -156,7 +155,6 @@ def import_broadcast_library_from_file(
 
 
 def _apply_imported_settings(app: "ARKServerManagerApp", raw: Any) -> None:
-    from ..config_manager import BroadcastTekConfig
     from .broadcast_tek_settings import get_settings, save_settings
 
     if not isinstance(raw, dict):

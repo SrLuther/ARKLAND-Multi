@@ -5,8 +5,9 @@ import threading
 import zipfile
 from tkinter import messagebox, filedialog
 from typing import TYPE_CHECKING
+from ..ui_constants import _safe_extract_zip
 if TYPE_CHECKING:
-    from ..app import ARKServerManagerApp
+    pass
 
 
 def _do_plugin_extract(app, server_id: str, zip_path: str, plugins_path: str) -> None:

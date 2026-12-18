@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -61,7 +60,6 @@ def collect_server_hints(app: "ARKServerManagerApp", cluster_id: str) -> list[di
     for item in iter_linkable_servers(app, cluster_id):
         if not item.is_linked:
             continue
-        import tkinter as tk
 
         dw = getattr(app, "_cluster_detail_widgets", {}) or {}
         alt_var = dw.get(f"alt_{item.widget_key}")

@@ -22,7 +22,6 @@ from lottery_service import (
     ensure_lottery_schema,
     get_active_campaign,
     get_campaign_admin_report,
-    get_participants_public,
     get_player_me,
     get_prize_options,
     get_public_current,
@@ -584,7 +583,7 @@ def test_lottery_public_with_legacy_campaign_schema(tmp_path, monkeypatch):
 
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
-    from lottery_service import _campaign_public_dict, get_participants_public, get_public_current
+    from lottery_service import get_participants_public, get_public_current
 
     engine = create_engine(f"sqlite:///{tmp_path / 'legacy.db'}", future=True)
     with engine.connect() as conn:

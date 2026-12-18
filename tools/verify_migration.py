@@ -55,7 +55,7 @@ for item in items.values():
         else:
             other_count += 1
 
-print(f'\nContagem final:')
+print('\nContagem final:')
 print(f'  L1 dino items: {l1_count}')
 print(f'  L200 dino items: {l200_count} (deve ser 0)')
 print(f'  Outros niveis: {other_count}')

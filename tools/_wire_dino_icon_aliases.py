@@ -14,7 +14,6 @@ from generate_ai_species_icons import (  # noqa: E402
     AI_MANIFEST_PATH,
     CANONICAL_ICON_ALIASES,
     GENERATED_DIR,
-    MANIFEST_PATH,
     load_manifest,
     save_manifest,
     sync_ai_manifest,

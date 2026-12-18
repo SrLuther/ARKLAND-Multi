@@ -34,7 +34,6 @@ from ticket_service import (
     list_tickets_for_player,
     request_player_close,
     resolve_player_name,
-    save_discord_link,
     save_ticket_attachment,
     ticket_meta,
     update_ticket_priority,

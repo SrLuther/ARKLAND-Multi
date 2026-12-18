@@ -6,6 +6,7 @@ No game-side action or punishment is performed by this module.
 from __future__ import annotations
 
 import json
+import re
 import math
 import uuid
 from datetime import datetime, time, timedelta, timezone
@@ -59,6 +60,12 @@ item_reports = Table(
 )
 
 
+def is_primal_fear(snapshot):
+    """True when an item report belongs to the Primal Fear mod (case/space/underscore-insensitive)."""
+    text = " ".join(str(snapshot.get(key) or "") for key in ("class_path", "item_name", "description"))
+    return "primalfear" in re.sub(r"[\s_\-]+", "", text).casefold()
+
+
 def collect_item_report(db, body):
     if not isinstance(body, dict):
         raise ValueError("Relatório inválido")
@@ -85,6 +92,8 @@ def collect_item_report(db, body):
             raise ValueError(f"Propriedade inválida: {key}")
         snapshot["properties"][key] = value
     snapshot["is_blueprint"] = bool(body.get("is_blueprint", False))
+    if is_primal_fear(snapshot):
+        raise ValueError("Itens Primal Fear não são aceitos no ItemManager")
     nid = str(uuid.uuid4())
     now = utcnow()
     db.execute(item_reports.insert().values(id=nid, snapshot_json=json.dumps(snapshot, ensure_ascii=False), status="pending", created_at=now))
@@ -109,6 +118,26 @@ def list_item_reports(db, *, offset=0, limit=100):
     for report in reports:
         report["adjustment"] = drafts.get(report["id"])
     return reports
+
+
+def delete_item_reports(db, actor, ids=None, primal_fear=False):
+    """Delete community item reports by id, or every Primal Fear report. Audited; returns the count."""
+    if primal_fear:
+        rows = [r for r in db.execute(select(item_reports)).mappings()
+                if is_primal_fear(json.loads(r["snapshot_json"]))]
+    else:
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= 500 or len(set(ids)) != len(ids)
+                or any(not isinstance(i, str) or not i for i in ids)):
+            raise ValueError("Seleção inválida")
+        rows = list(db.execute(select(item_reports).where(item_reports.c.id.in_(ids))).mappings())
+    now = utcnow()
+    for row in rows:
+        snapshot = json.loads(row["snapshot_json"])
+        db.execute(item_reports.delete().where(item_reports.c.id == row["id"]))
+        _audit(db, row["id"], "item_delete", actor,
+               {"item": snapshot.get("class_path"), "player": snapshot.get("steam_id"),
+                "reason": "primal_fear" if primal_fear else "manual"}, now)
+    return len(rows)
 
 
 def _item_adjustment(body, snapshot):

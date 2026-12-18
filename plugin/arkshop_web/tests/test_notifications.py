@@ -17,7 +17,7 @@ from notification_service import (
     mark_read,
     unread_count,
 )
-from ticket_service import add_ticket_reply, attend_ticket, create_ticket, ensure_ticket_schema
+from ticket_service import add_ticket_reply, create_ticket, ensure_ticket_schema
 
 ADMIN_STEAM = "76561198000000001"
 USER_STEAM = "76561198000000002"

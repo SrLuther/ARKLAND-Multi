@@ -48,7 +48,7 @@ def register_poll_routes(
                 db, viewer_steam_id=sid, include_closed=include_closed,
             )
             return jsonify({"ok": True, "polls": polls})
-        except Exception as exc:
+        except Exception:
             db.rollback()
             return jsonify({"ok": False, "error": "Falha ao carregar votações"}), 503
         finally:

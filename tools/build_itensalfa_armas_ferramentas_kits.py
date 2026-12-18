@@ -227,7 +227,7 @@ def main() -> None:
     missing: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for sec in ("ARMAS", "FERRAMENTAS", "ARMADURA"):
         for sheet_tier, bps in sheet.get(sec, {}).items():
-            tid = _tier_id(sheet_tier)
+            _tier_id(sheet_tier)
             for bp in bps:
                 if bp not in present:
                     missing[sec].append((sheet_tier, bp))

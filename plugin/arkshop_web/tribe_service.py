@@ -25,7 +25,6 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 log = logging.getLogger("arkshop_web.tribe")
@@ -800,7 +799,7 @@ def _owner_row_to_dict(row: Any) -> dict[str, Any]:
 
 def update_owner_profile(db: Session, steam_id: str, *, display_name: str | None = None,
                           description: str | None = None, log_visibility: str | None = None) -> dict[str, Any]:
-    owner = get_or_create_owner(db, steam_id)
+    get_or_create_owner(db, steam_id)
     sets: list[str] = []
     params: dict[str, Any] = {"sid": steam_id, "now": _naive(_utcnow())}
     if display_name is not None:

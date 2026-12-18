@@ -1,7 +1,9 @@
-import struct, io, sys
+import struct
+import io
+import sys
 sys.stdout.reconfigure(encoding='utf-8')
 sys.path.insert(0, r'C:\Users\Ciano\Documents\arkland-multi\tools')
-from ksmissions_parser import *
+from ksmissions_parser import parse_sav, write_fstring, write_prop
 
 data = open(r'C:\Users\Ciano\Downloads\KsMissions\KsMissions\CustomShop.sav','rb').read()
 doc = parse_sav(data)
@@ -15,7 +17,7 @@ for entry in doc['entries']:
     body.write(write_fstring('None'))
 body_bytes = body.getvalue()
 
-print(f'Original arr_size: 26227')
+print('Original arr_size: 26227')
 print(f'Recomputed body:   {len(body_bytes)}')
 print(f'Diff: {len(body_bytes) - 26227}')
 

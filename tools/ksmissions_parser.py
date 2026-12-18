@@ -12,58 +12,64 @@ from pathlib import Path
 # ── Primitivos ──────────────────────────────────────────────────────────────
 
 def read_fstring(d: bytes, p: int) -> tuple[str, int]:
-    sz = struct.unpack_from('<i', d, p)[0]; p += 4
+    sz = struct.unpack_from("<i", d, p)[0]
+    p += 4
     if sz == 0:
-        return '', p
+        return "", p
     if sz > 0:
-        s = d[p:p + sz - 1].decode('utf-8', 'replace'); p += sz
+        s = d[p : p + sz - 1].decode("utf-8", "replace")
+        p += sz
     else:
         sz2 = -sz
-        s = d[p:p + sz2 * 2 - 2].decode('utf-16-le', 'replace'); p += sz2 * 2
+        s = d[p : p + sz2 * 2 - 2].decode("utf-16-le", "replace")
+        p += sz2 * 2
     return s, p
 
 
 def write_fstring(s: str) -> bytes:
     if not s:
-        return struct.pack('<i', 0)
-    b = s.encode('utf-8') + b'\x00'
-    return struct.pack('<i', len(b)) + b
+        return struct.pack("<i", 0)
+    b = s.encode("utf-8") + b"\x00"
+    return struct.pack("<i", len(b)) + b
 
 
 def read_int32(d: bytes, p: int) -> tuple[int, int]:
-    return struct.unpack_from('<i', d, p)[0], p + 4
+    return struct.unpack_from("<i", d, p)[0], p + 4
 
 
 def read_int64(d: bytes, p: int) -> tuple[int, int]:
-    return struct.unpack_from('<q', d, p)[0], p + 8
+    return struct.unpack_from("<q", d, p)[0], p + 8
 
 
 # ── Propriedades individuais ────────────────────────────────────────────────
 
+
 def read_prop(d: bytes, p: int) -> tuple[dict | None, int]:
     name, p = read_fstring(d, p)
-    if name in ('None', ''):
+    if name in ("None", ""):
         return None, p
     ptype, p = read_fstring(d, p)
     fsize, p = read_int64(d, p)
-    start = p
-    if ptype == 'ObjectProperty':
+    if ptype == "ObjectProperty":
         val, p = read_fstring(d, p)
-    elif ptype == 'IntProperty':
+    elif ptype == "IntProperty":
         v, p = read_int32(d, p)
         val = v
-    elif ptype == 'StrProperty':
+    elif ptype == "StrProperty":
         v, p = read_fstring(d, p)
         val = v
-    elif ptype == 'FloatProperty':
-        v = struct.unpack_from('<f', d, p)[0]; p += 4
+    elif ptype == "FloatProperty":
+        v = struct.unpack_from("<f", d, p)[0]
+        p += 4
         val = v
-    elif ptype == 'BoolProperty':
-        v = struct.unpack_from('<B', d, p)[0]; p += 1
+    elif ptype == "BoolProperty":
+        v = struct.unpack_from("<B", d, p)[0]
+        p += 1
         val = bool(v)
     else:
         # tipo desconhecido — preserva bytes brutos
-        val = d[p:p + fsize]; p += fsize
+        val = d[p:p + fsize]
+        p += fsize
     return {'name': name, 'type': ptype, 'val': val, '_fsize': fsize}, p
 
 

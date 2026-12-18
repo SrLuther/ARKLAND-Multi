@@ -4,12 +4,10 @@ import queue
 import logging
 import threading
 import uuid
-from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
-from typing import Callable
+from typing import Any, Callable
 
 import customtkinter as ctk
-import paramiko
 
 from ..ssh_access.credential_vault import WindowsCredentialVault
 from ..ssh_access.diagnostics import run_local_diagnostics, run_remote_diagnostics
@@ -17,7 +15,7 @@ from ..ssh_access.host_keys import HostKeyStore
 from ..ssh_access.models import SSHProfile
 from ..ssh_access.openssh_config import register_codex_alias, unregister_codex_alias
 from ..ssh_access.profile_store import SSHProfileStore
-from ..ssh_access.service import ChangedHostKeyError, SSHService, UnknownHostKeyError
+from ..ssh_access.service import SSHService
 from ..ssh_access.terminal_view import TerminalView
 from ..ui_constants import get_theme
 

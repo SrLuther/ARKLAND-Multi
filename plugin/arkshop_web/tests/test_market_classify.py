@@ -15,7 +15,6 @@ os.environ.setdefault("ARKSHOP_DATABASE_URL", "")
 os.environ.setdefault("ARKSHOP_WEB_SECRET", "test-secret")
 
 import app as _app_module
-from app import _configure_database
 
 SELLER = "76561198000000003"
 TRACE = "classifytest000000000000000001"

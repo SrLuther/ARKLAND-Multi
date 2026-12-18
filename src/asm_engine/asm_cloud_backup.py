@@ -8,11 +8,9 @@ NUNCA misturadas com asm_servers.json.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
-import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional

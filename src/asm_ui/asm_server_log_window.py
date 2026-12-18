@@ -7,7 +7,7 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 import tkinter as tk
 import customtkinter as ctk  # type: ignore[reportMissingImports]
 

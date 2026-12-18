@@ -106,7 +106,6 @@ def test_match_snapshot_by_name_slug():
 
 
 def test_register_servers_includes_snapshot(shop_dir, monkeypatch):
-    import src.shop_integration as si
     from src.config_manager import ShopGlobalConfig
     from src.shop_integration import register_arkshop_servers
 

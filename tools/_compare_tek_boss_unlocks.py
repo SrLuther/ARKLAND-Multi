@@ -370,7 +370,7 @@ def main() -> None:
             "",
             "Fonte: [wiki.gg](https://ark.wiki.gg/wiki/Table_of_Tekgrams) · "
             "[fandom](https://ark.fandom.com/wiki/Table_of_Tekgrams) · "
-            f"ref: `tools/tek_unlock_commands.txt`",
+            "ref: `tools/tek_unlock_commands.txt`",
             "",
             f"<!-- wiki boss tekgrams: {n_wiki} | "
             f"exemplo chat: {n_example} nomes | "

@@ -7,11 +7,10 @@ ou:
 """
 from __future__ import annotations
 
-import socket
 import struct
 import threading
 import unittest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 import sys
 import os
@@ -23,8 +22,6 @@ from src.rcon_client import (
     RconClient,
     RconAuthError,
     RconConnectionError,
-    RconError,
-    _PACKET_TYPE_AUTH,
     _PACKET_TYPE_EXECCOMMAND,
 )
 

@@ -100,7 +100,7 @@ class DbLocalServer:
         try:
             _prog("Obtendo URL de download...")
             url = self._resolve_download_url()
-            _prog(f"Baixando MariaDB 10.11 LTS...")
+            _prog("Baixando MariaDB 10.11 LTS...")
 
             _APPDATA.mkdir(parents=True, exist_ok=True)
             zip_path = _APPDATA / "mariadb_download.zip"
@@ -390,7 +390,9 @@ class DbLocalServer:
                 return False, str(exc)
         else:
             # Sem admin — eleva apenas este comando via UAC
-            import ctypes, tempfile, time as _time
+            import ctypes
+            import tempfile
+            import time as _time
             bat = tempfile.NamedTemporaryFile(
                 suffix=".bat", mode="w", delete=False, encoding="utf-8"
             )
