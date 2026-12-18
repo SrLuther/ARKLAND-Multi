@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate de release: plugins com código alterado exigem bump + CHANGELOG.
 
-Para cada plugin oficial registrado, incluindo FazendaRecursos, Moderation e ChatArkland:
+Para cada plugin oficial registrado, incluindo FazendaRecursos, Moderation, ChatArkland e StructureLimits experimental:
   1. plugin_version.txt, PluginInfo.json (VersionLabel) e plugin_version.h
      têm de estar alinhados.
   2. CHANGELOG.md tem de existir com secção ``## [X.Y.Z]`` da versão actual.
@@ -34,7 +34,7 @@ from src.plugin_versions import (  # noqa: E402
     read_plugin_info_version,
 )
 
-_SEMVER_HEADER = re.compile(r"^##\s*\[(\d+\.\d+\.\d+)\]", re.MULTILINE)
+_SEMVER_HEADER = re.compile(r"^##\s*\[(\d+\.\d+\.\d+(?:-dev)?)\]", re.MULTILINE)
 _VERSION_DEFINE = re.compile(
     r'#\s*define\s+ARKLAND_PLUGIN_VERSION\s+"([^"]+)"'
 )
@@ -71,8 +71,15 @@ def last_version_bump_commit(plugin_dir: Path) -> str | None:
 
 
 def existed_at_head(path: Path) -> bool:
-    """Return whether a plugin version path exists in the current base commit."""
-    rel = path.relative_to(ROOT).as_posix()
+    """Return whether a plugin version path exists in the current base commit.
+
+    Paths outside the repository cannot be checked against HEAD; they are
+    treated as existing so the bump/CHANGELOG gate stays enforced.
+    """
+    try:
+        rel = path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return True
     return _run_git("cat-file", "-e", f"HEAD:{rel}").returncode == 0
 
 
@@ -84,6 +91,11 @@ def version_at_commit(plugin_dir: Path, commit: str) -> str | None:
 
 def watched_paths(plugin_dir: Path) -> list[str]:
     paths: list[str] = []
+    if plugin_dir.name == "StructureLimits":
+        for name in ("owner_indexer.py", "OwnerIndexer.spec", "tools/owner_directory.py"):
+            candidate = plugin_dir / name
+            if candidate.is_file():
+                paths.append(candidate.relative_to(ROOT).as_posix())
     for name in _WATCHED_RELATIVE:
         candidate = plugin_dir / name
         if candidate.exists():
@@ -223,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "OK: gate de versão dos plugins "
-            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + Moderation + ChatArkland)"
+            "(CustomShop + CustomDinoDeliver + ArkPlayer + ArkEventHunt + EngramLevel + FazendaRecursos + ChatArkland + StructureLimits + Moderation)"
         )
     return 1 if errors else 0
 

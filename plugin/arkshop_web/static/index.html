@@ -8376,6 +8376,7 @@
             <label>Categoria <select id="system-status-category" onchange="systemStatusRender()"><option value="">Todas</option></select></label></div>
           <div id="system-status-incidents" class="system-status-incidents"></div>
           <div id="system-status-list" class="system-status-grid" aria-live="polite"><p>Carregando status…</p></div>
+          <p id="system-status-admin-error" role="alert" hidden></p>
           <section id="system-status-admin" class="system-status-admin" hidden><details><summary>Administração da central</summary>
             <button class="btn btn-ghost btn-sm" type="button" onclick="systemStatusAdminNew()">Novo sistema</button><div class="system-status-admin-grid">
               <label>Chave (somente letras minúsculas, números, ponto, hífen e sublinhado) <input id="ssa-key" maxlength="80" disabled></label>
@@ -10569,7 +10570,7 @@
           <div id="lumo-connection" class="lumo-connection" data-state="not_configured" role="status" aria-live="polite"><strong id="lumo-connection-state">Webhook não configurado</strong><span id="lumo-connection-detail">Configure uma URL de webhook para começar.</span></div>
         </div>
           <div class="lumo-tabs" role="tablist" aria-label="Central de comunicação Lumo">
-            <button class="lumo-tab is-active" data-lumo-tab="communication" role="tab" type="button">Comunicação</button><button class="lumo-tab" data-lumo-tab="assistant" role="tab" type="button">Lumo 2.0</button><button class="lumo-tab" data-lumo-tab="test" role="tab" type="button">Modo de teste</button><button class="lumo-tab" data-lumo-tab="templates" role="tab" type="button">Modelos</button><button class="lumo-tab" data-lumo-tab="history" role="tab" type="button">Histórico</button><button class="lumo-tab" data-lumo-tab="settings" role="tab" type="button">Configurações</button>
+            <button class="lumo-tab is-active" data-lumo-tab="communication" role="tab" type="button">Comunicação</button><button class="lumo-tab" data-lumo-tab="assistant" role="tab" type="button">Lumo 2.0</button><button class="lumo-tab" data-lumo-tab="game-chat" role="tab" type="button">Chat do Jogo</button><button class="lumo-tab" data-lumo-tab="test" role="tab" type="button">Modo de teste</button><button class="lumo-tab" data-lumo-tab="templates" role="tab" type="button">Modelos</button><button class="lumo-tab" data-lumo-tab="history" role="tab" type="button">Histórico</button><button class="lumo-tab" data-lumo-tab="settings" role="tab" type="button">Configurações</button>
         </div>
         <section class="lumo-panel is-active" data-lumo-panel="communication" role="tabpanel"><div class="lumo-workspace">
           <div class="lumo-card"><h2>Editor de comunicado</h2><div class="lumo-form-grid">
@@ -10577,7 +10578,7 @@
             <div class="lumo-field lumo-field--wide"><label for="lumo-content">Conteúdo do comunicado <span class="lumo-muted">(obrigatório)</span></label><div class="lumo-toolbar" aria-label="Formatação Markdown">
               <button type="button" data-lumo-format="bold" title="Negrito (Ctrl+B)"><strong>B</strong></button><button type="button" data-lumo-format="italic" title="Itálico (Ctrl+I)"><em>I</em></button><button type="button" data-lumo-format="underline" title="Sublinhado (Ctrl+U)"><u>U</u></button><button type="button" data-lumo-format="strike" title="Tachado"><s>S</s></button><button type="button" data-lumo-format="spoiler" title="Spoiler">◧</button><button type="button" data-lumo-format="heading1" title="Título principal">H₁</button><button type="button" data-lumo-format="heading" title="Subtítulo">H₂</button><button type="button" data-lumo-format="quote" title="Citação">❞</button><button type="button" data-lumo-format="bullet" title="Lista com marcadores">• ☰</button><button type="button" data-lumo-format="number" title="Lista numerada">1. ☰</button><button type="button" data-lumo-format="code" title="Código em linha">&lt;/&gt;</button><button type="button" data-lumo-format="codeblock" title="Bloco de código">▤</button><button type="button" data-lumo-format="link" title="Inserir link HTTPS">🔗</button><button id="lumo-insert-emoji" type="button" title="Inserir emoji">😀</button><button id="lumo-undo" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button><button id="lumo-redo" type="button" title="Refazer (Ctrl+Y)" aria-label="Refazer">↷</button>
             </div><textarea id="lumo-content" class="lumo-editor" maxlength="4096" rows="12" placeholder="Escreva aqui. A formatação usa Markdown do Discord."></textarea><div id="lumo-counter" class="lumo-counter">Título 0/256 · Descrição 0/4.096 · Total 0/6.000</div></div>
-            <div class="lumo-field lumo-field--wide"><label for="lumo-title-url">Link associado ao título (opcional)</label><input id="lumo-title-url" type="url" placeholder="https://…" /></div><div class="lumo-field"><label for="lumo-image-url">Imagem complementar (HTTPS)</label><input id="lumo-image-url" type="url" placeholder="https://…" /></div><div class="lumo-field"><label for="lumo-thumbnail-url">Miniatura (HTTPS)</label><input id="lumo-thumbnail-url" type="url" placeholder="https://…" /></div>
+            <div class="lumo-field lumo-field--wide"><label for="lumo-title-url">Link associado ao título (opcional)</label><input id="lumo-title-url" type="url" placeholder="https://…" /></div><div class="lumo-field"><label for="lumo-image-url">Imagem complementar (URL externa opcional)</label><input id="lumo-image-url" type="url" placeholder="https://…" /><select id="lumo-image-asset"><option value="">Sem upload selecionado</option></select><input id="lumo-image-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" /><div class="lumo-actions"><button id="lumo-upload-image" class="btn btn-ghost btn-sm" type="button">Enviar imagem complementar</button><button id="lumo-delete-image" class="btn btn-ghost btn-sm" type="button">Excluir arquivo selecionado</button></div></div><div class="lumo-field"><label for="lumo-thumbnail-url">Miniatura (URL externa opcional)</label><input id="lumo-thumbnail-url" type="url" placeholder="https://…" /><select id="lumo-thumbnail-asset"><option value="">Sem upload selecionado</option></select><input id="lumo-thumbnail-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" /><div class="lumo-actions"><button id="lumo-upload-thumbnail" class="btn btn-ghost btn-sm" type="button">Enviar miniatura</button><button id="lumo-delete-thumbnail" class="btn btn-ghost btn-sm" type="button">Excluir arquivo selecionado</button></div></div><div class="lumo-field lumo-field--wide"><label for="lumo-asset-retention">Prazo de retenção de imagens sem utilização (dias)</label><input id="lumo-asset-retention" type="number" min="1" max="3650" value="30" /><button id="lumo-save-retention" class="btn btn-ghost btn-sm" type="button">Salvar prazo</button><div id="lumo-assets-state" class="lumo-status-note">Imagens carregadas e armazenadas neste servidor; anexos publicados permanecem no Discord.</div></div>
           </div><div class="lumo-actions"><button id="lumo-publish" class="btn btn-primary" type="button" disabled>Enviar ao Discord</button><button id="lumo-clear" class="btn btn-ghost" type="button">Limpar editor</button><button id="lumo-save-draft" class="btn btn-ghost" type="button">Salvar rascunho</button><button id="lumo-copy-markdown" class="btn btn-ghost" type="button">Copiar Markdown</button></div><p class="lumo-status-note">A publicação é sempre um embed ciano assinado por Lumo. O Discord só recebe a mensagem após confirmação explícita. Menções automáticas ficam desativadas.</p></div>
           <div class="lumo-card"><h2>Pré-visualização do Discord</h2><div class="lumo-preview-shell"><div class="lumo-discord-message"><img class="lumo-discord-avatar" src="/lumo-avatar.png" alt="" width="40" height="40" /><div><div class="lumo-discord-meta"><span class="lumo-discord-name">Lumo</span><span class="lumo-app-tag">APP</span><span class="lumo-discord-time">Hoje</span></div><div class="lumo-embed"><img id="lumo-preview-thumb" class="lumo-embed__thumb" alt="Miniatura do comunicado" hidden /><strong id="lumo-preview-title" class="lumo-embed__title">Comunicado oficial</strong><div id="lumo-preview-body" class="lumo-embed__body"></div><img id="lumo-preview-image" class="lumo-embed__image" alt="Imagem complementar" hidden /><div class="lumo-embed__footer">Lumo • Assistente oficial da ARKLAND</div></div></div></div></div><p class="lumo-status-note">A prévia representa as formatações mais comuns de embeds. O Discord é a referência final de renderização.</p></div>
         </div></section>
@@ -10595,11 +10596,30 @@
                 <div class="lumo-field"><label for="lumo-global-hourly-limit">Máximo global por hora</label><input id="lumo-global-hourly-limit" type="number" min="1" max="500" /></div>
                 <div class="lumo-field lumo-field--wide"><label>Gatilhos autorizados</label><div class="lumo-check-row"><label class="lumo-check"><input type="checkbox" id="lumo-trigger-status" /> Status</label><label class="lumo-check"><input type="checkbox" id="lumo-trigger-betland" /> Bet Land</label><label class="lumo-check"><input type="checkbox" id="lumo-trigger-licenses" /> Licenças</label><label class="lumo-check"><input type="checkbox" id="lumo-trigger-polls" /> Votações</label></div></div>
                 <div class="lumo-field lumo-field--wide"><label for="lumo-trigger-aliases">Aliases adicionais por gatilho (JSON)</label><textarea id="lumo-trigger-aliases" class="lumo-compact-textarea" rows="5" spellcheck="false" placeholder='{"STATUS":["status do cluster"],"BETLAND":[],"LICENCAS":[],"VOTACAO":[]}'></textarea><span class="lumo-muted">Use frases ou palavras completas. Não são permitidos comandos, SQL ou expressões executáveis.</span></div>
-                <div class="lumo-field lumo-field--wide"><label>Publicações automáticas (cada categoria tem intervalo independente, aleatório entre 180 e 240 minutos)</label><div class="lumo-check-row"><label class="lumo-check"><input type="checkbox" id="lumo-auto-betland" /> Bet Land enquanto houver sorteio aberto</label><label class="lumo-check"><input type="checkbox" id="lumo-auto-polls" /> Votações enquanto houver votações abertas</label></div><div id="lumo-auto-schedule-state" class="lumo-status-note">Aguardando configuração.</div></div>
+                <div class="lumo-field lumo-field--wide"><label>Publicações automáticas no canal principal (intervalo compartilhado de 6 horas, até 4 por dia, aguardando conversa entre avisos)</label><div class="lumo-check-row"><label class="lumo-check"><input type="checkbox" id="lumo-auto-betland" /> Bet Land enquanto houver sorteio aberto</label><label class="lumo-check"><input type="checkbox" id="lumo-auto-polls" /> Votações enquanto houver votações abertas</label><label class="lumo-check"><input type="checkbox" id="lumo-auto-community" /> Status, catálogo, tutoriais, guia, SeasonLand, sugestões e equipes</label></div><div id="lumo-auto-schedule-state" class="lumo-status-note">Aguardando configuração.</div><details><summary>Textos dos avisos de orientação</summary><div id="lumo-community-notices"></div><p class="lumo-muted">BetLand e votações usam os anúncios com dados atuais do sorteio e das votações abertas.</p></details></div>
                 <div class="lumo-field lumo-field--wide"><label for="lumo-greeting-replies">Respostas variadas quando alguém mencionar Lumo (uma por linha)</label><textarea id="lumo-greeting-replies" class="lumo-compact-textarea" rows="10"></textarea><span class="lumo-muted">Mantenha pelo menos uma resposta. O sistema evita repetir a mesma saudação em sequência para o mesmo jogador.</span></div>
               </div>
               <div class="lumo-actions"><label class="lumo-check lumo-enable"><input type="checkbox" id="lumo-assistant-enabled" /> Ativar Lumo 2.0</label><button id="lumo-save-assistant" class="btn btn-primary" type="button">Salvar configuração</button><button id="lumo-reload-assistant" class="btn btn-ghost" type="button">Atualizar estado</button></div>
               <p class="lumo-status-note">Requer uma aplicação de bot Discord com Message Content Intent habilitado e permissões mínimas de ver/ler/enviar mensagens e embeds no canal autorizado. O token é criptografado no backend e nunca é devolvido à página. As publicações automáticas são informativas e usam os dados atuais do sistema.</p>
+            </div>
+          </section>
+          <section class="lumo-panel" data-lumo-panel="game-chat" role="tabpanel">
+            <div class="lumo-card"><h2>Chat do Jogo</h2><p class="lumo-muted">O Lumo usa o canal Discord já conectado à ponte do ARK. Ele envia somente o texto da resposta; o plugin acrescenta horário, origem e nome. Uma mensagem publicada alcança todos os mapas ligados àquele canal. As funções novas começam desligadas.</p>
+              <div class="lumo-form-grid">
+                <div class="lumo-field"><label for="lumo-game-channel-id">ID do canal de Chat do Jogo</label><input id="lumo-game-channel-id" inputmode="numeric" maxlength="22" placeholder="ID numérico do canal da ponte" /></div>
+                <div class="lumo-field"><label for="lumo-bot-user-id">ID do usuário do Lumo</label><input id="lumo-bot-user-id" inputmode="numeric" maxlength="22" placeholder="Preenchido ao conectar o bot" /></div>
+                <div class="lumo-field lumo-field--wide"><div class="lumo-check-row"><label class="lumo-check"><input id="lumo-game-enabled" type="checkbox" /> Ativar integração no canal configurado</label><label class="lumo-check"><input id="lumo-game-webhooks" type="checkbox" /> Aceitar mensagens da ponte (webhooks)</label><label class="lumo-check"><input id="lumo-game-keywords" type="checkbox" /> Responder a palavras-chave</label><label class="lumo-check"><input id="lumo-game-announcements" type="checkbox" /> Ativar anúncios automáticos</label></div><p class="lumo-muted">Aceitar webhooks só lê mensagens do canal indicado. Mensagens do próprio Lumo são descartadas. Não há comprovação de identidade dos nicknames encaminhados.</p></div>
+                <div class="lumo-field lumo-field--wide"><label>Assuntos habilitados (respostas e fila geral)</label><div class="lumo-check-row"><label class="lumo-check"><input data-lumo-game-topic="BETLAND" type="checkbox" /> BetLand</label><label class="lumo-check"><input data-lumo-game-topic="VOTACAO" type="checkbox" /> Votações</label><label class="lumo-check"><input data-lumo-game-topic="SEASON" type="checkbox" /> SeasonLand</label><label class="lumo-check"><input data-lumo-game-topic="SUPPORT" type="checkbox" /> Suporte</label><label class="lumo-check"><input data-lumo-game-topic="SITE" type="checkbox" /> Site</label><label class="lumo-check"><input data-lumo-game-topic="LINK" type="checkbox" /> Vinculação</label><label class="lumo-check"><input data-lumo-game-topic="STARTER" type="checkbox" /> Kit inicial</label><label class="lumo-check"><input data-lumo-game-topic="CATALOG" type="checkbox" /> Catálogo</label><label class="lumo-check"><input data-lumo-game-topic="STATUS" type="checkbox" /> Status</label><label class="lumo-check"><input data-lumo-game-topic="LIMIT" type="checkbox" /> Limites</label><label class="lumo-check"><input data-lumo-game-topic="LUMO" type="checkbox" /> Apresentação</label></div></div>
+                <div class="lumo-field"><label for="lumo-game-greeting-cooldown">Cooldown global da apresentação do Lumo (segundos; mínimo 600)</label><input id="lumo-game-greeting-cooldown" type="number" min="600" max="86400" value="600" /></div>
+                <div class="lumo-field"><label for="lumo-game-topic-cooldown">Cooldown por assunto (segundos)</label><input id="lumo-game-topic-cooldown" type="number" min="0" max="3600" value="120" /></div>
+                <div class="lumo-field"><label for="lumo-game-user-cooldown">Cooldown por jogador e assunto (segundos)</label><input id="lumo-game-user-cooldown" type="number" min="0" max="3600" value="300" /></div>
+                <div class="lumo-field"><label for="lumo-game-global-cooldown">Pausa global entre respostas (segundos)</label><input id="lumo-game-global-cooldown" type="number" min="0" max="120" value="5" /></div>
+                <div class="lumo-field"><label for="lumo-game-max-chars">Tamanho máximo da resposta (80–250 caracteres)</label><input id="lumo-game-max-chars" type="number" min="80" max="250" value="250" /></div>
+                <div class="lumo-field lumo-field--wide"><label>Agendamentos independentes</label><div class="lumo-check-row"><label class="lumo-check"><input id="lumo-game-general-auto" type="checkbox" /> Anúncios gerais (intervalo aleatório de 30–60 min)</label><label class="lumo-check"><input id="lumo-game-betland-auto" type="checkbox" /> BetLand (3–4 h, somente sorteio ativo)</label><label class="lumo-check"><input id="lumo-game-polls-auto" type="checkbox" /> Votações (3–4 h, somente votação aberta)</label></div><div id="lumo-game-schedule-state" class="lumo-status-note">Agendamentos desligados.</div></div>
+                <div class="lumo-field lumo-field--wide"><label for="lumo-game-aliases">Gatilhos adicionais por assunto (JSON)</label><textarea id="lumo-game-aliases" class="lumo-compact-textarea" rows="5" spellcheck="false" placeholder='{"BETLAND":[],"VOTACAO":[],"STATUS":[]}'></textarea><span class="lumo-muted">Gatilhos padrão: BetLand, votação, SeasonLand, suporte, site, vinculação, kit inicial, catálogo, status, limites e Lumo. O reconhecedor usa palavras completas.</span></div>
+                <div class="lumo-field lumo-field--wide"><label for="lumo-game-test-input">Simular um gatilho (não transmite ao jogo)</label><textarea id="lumo-game-test-input" class="lumo-compact-textarea" rows="2" maxlength="1000" placeholder="Ex.: Como participo do sorteio?"></textarea><button id="lumo-game-test" class="btn btn-ghost btn-sm" type="button">Simular resposta</button><div id="lumo-game-test-result" class="lumo-status-note" role="status">A resposta simples aparecerá aqui.</div></div>
+                <div class="lumo-field lumo-field--wide"><label for="lumo-game-manual-text">Mensagem manual para o canal compartilhado (até 250 caracteres)</label><textarea id="lumo-game-manual-text" class="lumo-compact-textarea" rows="2" maxlength="250" placeholder="Somente o texto que deve aparecer após ‘[hh:mm][Discord] Lumo:’"></textarea><button id="lumo-game-manual-send" class="btn btn-primary btn-sm" type="button">Enviar mensagem ao jogo</button></div>
+              </div><div class="lumo-actions"><button id="lumo-game-save" class="btn btn-primary" type="button">Salvar Chat do Jogo</button></div><p class="lumo-status-note">O modo de palavras-chave aceita apenas texto simples e não responde a solicitações individuais com dados privados. Respostas longas são omitidas, não cortadas. A compatibilidade da ponte depende da configuração de webhooks e deve ser confirmada antes de ligar a função.</p>
             </div>
           </section>
           <section class="lumo-panel" data-lumo-panel="test" role="tabpanel">
@@ -10884,10 +10904,11 @@
         </div>
       </div>
 
-      <!-- PAGE: Votações (comunidade) -->
       <div id="page-moderation" class="page"><div id="moderation-public-root"></div></div>
       <div id="page-moderation-admin" class="page admin-only"><div id="moderation-admin-root"></div></div>
       <div id="page-moderation-items" class="page admin-only"><div id="moderation-items-root"></div></div>
+
+      <!-- PAGE: Votações (comunidade) -->
       <div id="page-polls" class="page">
         <div id="topbar">
           <div class="page-title"><img class="polls-title-logo" src="/votacoes.png" alt="" /> Votações da Comunidade</div>
@@ -11143,9 +11164,22 @@
         </section>
 
         <section class="myarea-panel" data-myarea-panel="limits">
+          <link rel="stylesheet" href="/structure-limits.css?v=__WEB_BUILD__">
+          <script src="/structure-limits-ui.js?v=__WEB_BUILD__" defer></script>
           <div class="card">
-            <div class="card-header">
+            <div class="card-header"><div class="card-title">Licença e capacidade extra</div><span class="badge" id="sl-license-badge">Licença global · 5 mapas</span></div>
+            <div class="sl-summary-grid">
+              <div class="sl-stat"><span>Sua licença</span><strong id="sl-license-status">Consultando…</strong><small id="sl-license-expiry"></small></div>
+              <div class="sl-stat"><span>Período por contratação</span><strong>30 dias</strong><small>A renovação soma 30 dias ao prazo vigente.</small></div>
+              <div class="sl-stat"><span>Preço da licença</span><strong id="sl-license-price">Consultando…</strong><small>A licença permite usar a capacidade extra compartilhada.</small></div>
+            </div>
+            <div class="sl-license-actions"><button type="button" class="btn btn-primary btn-sm" id="sl-license-buy" disabled>Contratação indisponível</button><span id="sl-license-reason" role="status">LPE, LEE e vencimento da licença ainda aguardam validação no jogo.</span></div>
+            <details class="sl-explanation"><summary>Como funcionam os limites primários e extras?</summary><p><strong>LPG</strong> é o limite primário global. <strong>LEG</strong> é o limite primário de um tipo de estrutura. <strong>LPE</strong> e <strong>LEE</strong> são suas capacidades extras, calculadas pelo percentual do mapa e arredondadas para cima. A capacidade é compartilhada pela tribo; cada jogador precisa de licença ativa para construir usando o extra. Licenças adicionais não multiplicam essa capacidade.</p></details>
+          </div>
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <div class="card-title">Limites de estruturas</div>
+              <select id="myarea-limits-map" aria-label="Mapa dos limites de estruturas" onchange="loadStructureLimits(true)" style="max-width:55%;min-width:120px;"><option value="">Carregando mapas…</option></select>
               <button type="button" class="btn btn-ghost btn-sm" onclick="loadStructureLimits(true)">↻ Atualizar</button>
             </div>
             <p style="font-size:12px;color:var(--text2);margin:0 0 12px;line-height:1.6;">Consulte os limites por mapa, o uso registrado para seu personagem solo e a validade da licença. Limites de tribo só aparecem quando o site consegue confirmar sua participação atual naquela tribo.</p>
@@ -11155,9 +11189,45 @@
             <div class="card-header"><div class="card-title">Atividade — últimos 30 dias</div></div>
             <div id="myarea-structure-limits-events" style="color:var(--text2);font-size:13px;">Carregando histórico…</div>
           </div>
-          <div class="card" style="border-color:rgba(232,160,32,.25);">
-            <div class="card-title" style="margin-bottom:6px;">Configuração e licenças</div>
-            <p style="font-size:12px;color:var(--text2);margin:0;line-height:1.6;">A configuração administrativa por mapa e a contratação de licença ainda não estão conectadas ao serviço dos servidores. Esta página não debita Âmbares nem altera limites; esses controles só serão habilitados depois da integração e validação do fluxo completo.</p>
+          <div class="card hidden" id="sl-admin-card">
+            <div class="card-header"><div class="card-title">Administração de estruturas e licenças</div><span class="badge">Administrador</span></div>
+            <div class="sl-admin-section">
+              <h3>Política da licença</h3>
+              <div class="form-grid">
+                <div class="form-group"><label for="sl-policy-price">Preço em Âmbares / 30 dias</label><input id="sl-policy-price" type="number" min="0" max="2000000000" step="1"></div>
+                <div class="form-group"><label for="sl-policy-duration">Validade e renovação</label><input id="sl-policy-duration" value="30 dias · renovação acumulada" readonly></div>
+              </div>
+              <label class="sl-check"><input type="checkbox" id="sl-policy-enabled">Permitir contratação da licença global de 30 dias, válida nos cinco mapas</label>
+              <button type="button" class="btn btn-primary btn-sm" id="sl-policy-save">Salvar política da licença</button>
+              <p id="sl-policy-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+            </div>
+            <div class="sl-admin-section">
+              <h3>Limites por servidor</h3>
+              <label for="sl-server">Servidor</label><select id="sl-server"><option value="">Carregando servidores…</option></select>
+              <p id="sl-server-state" class="sl-note"></p>
+              <button type="button" class="btn btn-ghost btn-sm" id="sl-plugin-reload">Recarregar plugin via RCON</button>
+              <p class="sl-note">StructureLimits.Reload aplica a configuração salva com jogadores conectados, sem descarregar a DLL. Preserva inventário e certificado; encerra eventual piloto temporário.</p>
+              <p id="sl-reload-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+              <div class="form-grid">
+                <div class="form-group"><label for="sl-global">LPG · limite primário global</label><input id="sl-global" type="number" min="1" max="1000000000" step="1"></div>
+                <div class="form-group"><label for="sl-percent">Percentual extra compartilhado (%)</label><input id="sl-percent" type="number" min="0" max="100" step="1"></div>
+              </div>
+              <div class="sl-summary-grid"><div class="sl-stat"><span>LPE · extra global</span><strong id="sl-lpe-preview">—</strong></div><div class="sl-stat"><span>Capacidade global com licença</span><strong id="sl-max-preview">—</strong></div></div>
+              <div class="sl-section-title"><h3>Limites por tipo de estrutura</h3><button type="button" class="btn btn-ghost btn-sm" id="sl-specific-add">+ Adicionar estrutura</button></div>
+              <div id="sl-specific-rows"></div>
+              <p class="sl-note">LEG define o limite primário do blueprint de ator. Deixe LEE vazio para usar o percentual extra do mapa ou informe uma quantidade personalizada de vagas extras. Um item de inventário e o ator que ele constrói podem ter caminhos diferentes.</p>
+              <label class="sl-check"><input id="sl-save-native" type="checkbox">Salvar também no arquivo do plugin para a próxima carga, com cópia de segurança</label>
+              <div class="sl-actions"><button type="button" class="btn btn-primary btn-sm" id="sl-config-save">Salvar configuração do servidor</button><button type="button" class="btn btn-ghost btn-sm" id="sl-config-discard">Descartar alterações</button></div>
+              <p class="sl-note">Salvar não recarrega o plugin nem ativa o bloqueio. A configuração aplicada no jogo será indicada somente quando puder ser confirmada.</p>
+              <p id="sl-config-feedback" class="sl-feedback" role="status" aria-live="polite"></p>
+            </div>
+            <div class="sl-admin-section">
+              <h3>Estruturas observadas no servidor</h3>
+              <div class="sl-search"><input id="sl-structure-search" placeholder="Buscar estrutura, blueprint ou ID da tribo" aria-label="Buscar estruturas"><input id="sl-structure-steam" placeholder="SteamID registrado (opcional)" aria-label="Filtrar por SteamID64" inputmode="numeric" maxlength="17"><button type="button" class="btn btn-ghost btn-sm" id="sl-structure-refresh">Consultar</button></div>
+              <p id="sl-structure-info" class="sl-note"></p><div id="sl-structure-results"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="sl-structure-clear-steam">Mostrar também as estruturas de tribos</button>
+              <div class="sl-actions"><button class="btn btn-ghost btn-sm" type="button" id="sl-structure-prev">Anterior</button><button class="btn btn-ghost btn-sm" type="button" id="sl-structure-next">Próxima</button></div>
+            </div>
           </div>
         </section>
 
@@ -12037,7 +12107,7 @@
       <div id="page-map-members-admin" class="page admin-only">
         <div id="topbar">
           <div class="page-title">🗺️ Membros por mapa</div>
-          <p style="font-size:12px;color:var(--text2);margin-top:6px;">A lista ao vivo consulta jogadores conectados via RCON. A lista de membros do TribeSync inclui todos os personagens já sincronizados, mesmo offline, e mostra SteamID, ID do personagem (PlayerDataID) e ID/nome da tribo. ONLINE/OFFLINE é confirmado pelo RCON; se o mapa não responder, o estado aparece como não verificado. Use <strong>DADOS</strong> para consultar mapas associados.</p>
+          <p style="font-size:12px;color:var(--text2);margin-top:6px;">A lista ao vivo consulta jogadores conectados via RCON. Os jogadores conhecidos reúnem TribeSync e a última identidade registrada pelo monitoramento, incluindo offline e jogadores sem tribo, com SteamID, ID do personagem e ID/nome da tribo quando disponíveis. Isso não é uma leitura completa dos saves. ONLINE/OFFLINE depende da consulta RCON; falhas aparecem como estado não verificado. Use <strong>DADOS</strong> para consultar mapas associados.</p>
           <div class="topbar-actions">
             <button class="btn btn-ghost" onclick="loadMapMembersAdmin()">↺ Recarregar</button>
           </div>
@@ -12054,7 +12124,12 @@
             <div id="map-online-list" class="map-members-grid" style="margin-top:12px;">Carregando…</div>
           </div>
           <div class="card">
+            <div class="card-title">Jogadores conhecidos nos mapas cadastrados</div>
             <div id="map-members-grid" class="map-members-grid">Carregando…</div>
+            <details id="map-members-history" style="margin-top:16px;" hidden><summary id="map-members-history-title">Histórico de IDs não vinculados</summary>
+              <p class="mm-meta" style="margin:10px 0;">Registros preservados de IDs sem vínculo confirmado com os mapas atuais. Não são associados automaticamente por nome, número do mapa ou sufixo do ID.</p>
+              <div id="map-members-history-grid" class="map-members-grid"></div>
+            </details>
           </div>
           <div id="map-member-detail-panel" class="card map-member-detail-panel hidden"></div>
         </div>
@@ -14813,6 +14888,7 @@ function applyRoleUi(deferAdminNav = false) {
   }
 
   if (_auth.authenticated) refreshPlayerBalance();
+  if (typeof window.systemStatusRefreshAdmin === "function") window.systemStatusRefreshAdmin();
 }
 
 function formatPoints(n) {
@@ -17934,6 +18010,7 @@ function setMyAreaTab(tab) {
 }
 
 async function loadStructureLimits(force) {
+  if (typeof loadStructureLimitsControls === "function") loadStructureLimitsControls(Boolean(force));
   const host = document.getElementById("myarea-structure-limits");
   const eventsHost = document.getElementById("myarea-structure-limits-events");
   if (!host || !_auth.authenticated) return;
@@ -17942,6 +18019,7 @@ async function loadStructureLimits(force) {
     const response = await fetch(API + "/api/player/structure-limits", { credentials: "same-origin", cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.ok) throw new Error(payload.error || "Não foi possível carregar os limites.");
+    if (typeof renderStructureLicenseState === "function") renderStructureLicenseState(payload.license);
     if (payload.integration === "pending") {
       host.innerHTML = `<div role="status" style="padding:12px;border:1px solid var(--border);border-radius:8px;line-height:1.6;">${escHtml(payload.message || "A integração com os servidores ainda está pendente.")}<br><span style="font-size:11px;">Nenhum limite ou contador foi presumido.</span></div>`;
       if (eventsHost) eventsHost.textContent = "O histórico será exibido quando a integração estiver ativa.";
@@ -17949,32 +18027,43 @@ async function loadStructureLimits(force) {
     }
     const license = payload.license;
     const licenseHtml = license
-      ? `<div class="form-group" style="grid-column:1/-1;"><label>Licença de capacidade extra</label><input readonly value="${license.active ? "Ativa" : "Sem licença ativa"}${license.valid_until ? " — válida até " + escHtml(fmtDate(license.valid_until)) : ""}" /></div>`
+      ? `<div class="form-group" style="grid-column:1/-1;"><label>Licença de capacidade extra</label><input readonly value="${license.active ? (license.activation_confirmed ? "Confirmada nos mapas" : "Registrada; aguardando mapas") : "Sem licença ativa"}${license.valid_until ? " — válida até " + escHtml(fmtDate(license.valid_until)) : ""}" /></div>`
       : `<div style="grid-column:1/-1;color:var(--text2);font-size:12px;">Status da licença indisponível.</div>`;
     const maps = Array.isArray(payload.maps) ? payload.maps : [];
-    const mapHtml = maps.length ? maps.map((map) => {
+    const mapSelect = document.getElementById("myarea-limits-map");
+    const previousMap = mapSelect?.value;
+    const selectedMap = maps.some(map => String(map.map_id) === previousMap) ? previousMap : String(maps[0]?.map_id || "");
+    if (mapSelect) {
+      mapSelect.innerHTML = maps.length ? maps.map(map => `<option value="${escHtml(String(map.map_id))}">${escHtml(map.map_name || map.map_id)}</option>`).join("") : '<option value="">Nenhum mapa disponível</option>';
+      mapSelect.value = selectedMap;
+      mapSelect.disabled = !maps.length;
+    }
+    const selectedMaps = maps.filter(map => String(map.map_id) === selectedMap);
+    const mapHtml = selectedMaps.length ? selectedMaps.map((map) => {
+      if (map.configuration_available === false) return `<article style="border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0;"><strong>${escHtml(map.map_name || map.map_id)}</strong><p>Configuração indisponível neste servidor. Tente atualizar novamente.</p></article>`;
       const usable = map.inventory_state === "validated";
-      const globalUse = map.global_used == null ? "Aguardando inventário validado" : `${map.global_used.toLocaleString("pt-BR")} / ${map.global_primary.toLocaleString("pt-BR")}`;
+      const globalUse = map.global_used == null ? "Contagem indisponível" : `${map.global_used.toLocaleString("pt-BR")} / ${Number(map.global_primary).toLocaleString("pt-BR")}`;
       const globalRemaining = map.global_remaining_primary == null ? "—" : map.global_remaining_primary.toLocaleString("pt-BR");
       const specificHtml = (map.specific || []).map((limit) => {
         const count = limit.used == null ? "Contagem individual indisponível" : `${limit.used.toLocaleString("pt-BR")} / ${limit.leg.toLocaleString("pt-BR")}`;
-        return `<div class="form-group"><label>${escHtml(limit.blueprint)}</label><input readonly value="${count} LEG · ${limit.remaining_primary == null ? "—" : limit.remaining_primary.toLocaleString("pt-BR") + " restantes"} · LEE ${limit.lee.toLocaleString("pt-BR")}" /></div>`;
+        return `<div class="form-group"><label>${escHtml(limit.name || limit.blueprint)}</label><input readonly value="${count} LEG · ${limit.remaining_primary == null ? "—" : limit.remaining_primary.toLocaleString("pt-BR") + " restantes"} · LEE ${limit.lee.toLocaleString("pt-BR")} · com licença ${(limit.leg + limit.lee).toLocaleString("pt-BR")}" /></div>`;
       }).join("") || `<div style="grid-column:1/-1;color:var(--text2);font-size:12px;">Nenhum blueprint com LEG foi configurado neste mapa.</div>`;
-      const scopeNote = map.scope === "solo" ? "Dados vinculados ao seu SteamID (solo)." : "Contagem de tribo/solo ainda indisponível para esta conta.";
+      const scopeNote = map.scope === "tribe" ? "Estruturas compartilhadas da sua tribo neste mapa; não representa autoria individual." : map.scope === "solo" ? "Estruturas solo vinculadas ao seu SteamID." : "Vínculo atual de tribo/solo ainda não confirmado para esta conta.";
+      const inventoryLabels = {validated: "Inventário validado", observed: "Contagem observada", warming_up: "Leitura em andamento", stale: "Dados desatualizados", unavailable: "Aguardando dados do plugin"};
       return `<article style="border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0;">
-        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><strong>${escHtml(map.map_name || map.map_id)}</strong><span class="badge">${usable ? "Inventário validado" : "Inventário " + escHtml(map.inventory_state)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;"><strong>${escHtml(map.map_name || map.map_id)}</strong><span class="badge">${escHtml(inventoryLabels[map.inventory_state] || "Inventário indisponível")}</span></div>
         <div class="form-grid">
           <div class="form-group"><label>LPG usado / primário</label><input readonly value="${globalUse}" /></div>
           <div class="form-group"><label>Primário restante</label><input readonly value="${globalRemaining}" /></div>
           <div class="form-group"><label>LPE compartilhado (${map.extra_percentage}%)</label><input readonly value="${map.lpe.toLocaleString("pt-BR")} · máximo ${map.global_max.toLocaleString("pt-BR")}" /></div>
           ${specificHtml}${licenseHtml}
         </div>
-        <div style="font-size:11px;color:var(--text2);margin-top:8px;">${escHtml(scopeNote)}${map.inventory_validated_at ? " Inventário validado em " + escHtml(fmtDate(map.inventory_validated_at)) + "." : ""}</div>
+        <div style="font-size:11px;color:var(--text2);margin-top:8px;">${escHtml(scopeNote)} ${escHtml(map.note || "")}${map.updated_at_unix ? " Atualizado em " + escHtml(fmtDate(new Date(map.updated_at_unix * 1000).toISOString())) + "." : ""}${map.inventory_validated_at ? " Inventário validado em " + escHtml(fmtDate(map.inventory_validated_at)) + "." : ""}</div>
       </article>`;
     }).join("") : `<div style="padding:12px;color:var(--text2);">Nenhum mapa publicou configuração de limites ainda.</div>`;
     host.innerHTML = mapHtml;
     const events = Array.isArray(payload.events) ? payload.events : [];
-    if (eventsHost) eventsHost.innerHTML = events.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:8px;">Data</th><th style="text-align:left;padding:8px;">Evento</th><th style="text-align:left;padding:8px;">Blueprint</th><th style="text-align:left;padding:8px;">Contagem global</th><th style="text-align:left;padding:8px;">Contagem específica</th></tr></thead><tbody>${events.map((event) => `<tr><td style="padding:8px;">${escHtml(fmtDate(event.occurred_at))}</td><td style="padding:8px;">${escHtml(event.event_type)}${event.actor_is_player ? " · você" : " · responsável não confirmado"}</td><td style="padding:8px;">${escHtml(event.blueprint || "—")}</td><td style="padding:8px;">${event.global_before == null ? "—" : Number(event.global_before).toLocaleString("pt-BR")} → ${event.global_after == null ? "—" : Number(event.global_after).toLocaleString("pt-BR")}</td><td style="padding:8px;">${event.specific_before == null ? "—" : Number(event.specific_before).toLocaleString("pt-BR")} → ${event.specific_after == null ? "—" : Number(event.specific_after).toLocaleString("pt-BR")}</td></tr>`).join("")}</tbody></table></div>` : "Nenhuma movimentação individual registrada nos últimos 30 dias.";
+    if (eventsHost) eventsHost.innerHTML = events.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr><th style="text-align:left;padding:8px;">Data</th><th style="text-align:left;padding:8px;">Evento</th><th style="text-align:left;padding:8px;">Blueprint</th><th style="text-align:left;padding:8px;">Contagem global</th><th style="text-align:left;padding:8px;">Contagem específica</th></tr></thead><tbody>${events.map((event) => `<tr><td style="padding:8px;">${escHtml(fmtDate(event.occurred_at))}</td><td style="padding:8px;">${escHtml(event.event_type)}${event.actor_is_player ? " · você" : " · responsável não confirmado"}</td><td style="padding:8px;">${escHtml(event.blueprint || "—")}</td><td style="padding:8px;">${event.global_before == null ? "—" : Number(event.global_before).toLocaleString("pt-BR")} → ${event.global_after == null ? "—" : Number(event.global_after).toLocaleString("pt-BR")}</td><td style="padding:8px;">${event.specific_before == null ? "—" : Number(event.specific_before).toLocaleString("pt-BR")} → ${event.specific_after == null ? "—" : Number(event.specific_after).toLocaleString("pt-BR")}</td></tr>`).join("")}</tbody></table></div>` : (payload.history_available === false ? "O histórico de movimentações ainda não está integrado. As contagens acima vêm do plugin." : "Nenhuma movimentação individual registrada nos últimos 30 dias.");
   } catch (error) {
     host.innerHTML = `<div role="alert" style="color:var(--danger);">${escHtml(error.message || "Falha ao consultar limites.")}</div>`;
     if (eventsHost) eventsHost.textContent = "Histórico indisponível.";
@@ -34058,6 +34147,9 @@ async function loadMapMembersAdmin() {
   }, 30000);
   grid.innerHTML = "<p style='color:var(--text2)'>Carregando…</p>";
   closeMapMemberDetail();
+  _mapMembersCache = null;
+  const history = document.getElementById("map-members-history");
+  if (history) history.hidden = true;
   try {
     const d = await fetchJson("/api/admin/map-members?limit=500");
     if (!d.ok) {
@@ -34098,7 +34190,7 @@ async function loadMapMembersAdmin() {
 function renderMapMembersAdmin() {
   const grid = document.getElementById("map-members-grid");
   if (!grid || !_mapMembersCache) return;
-  grid.innerHTML = _mapMembersCache.map(m => {
+  const renderCard = m => {
       const items = m.items || [];
       const rows = items.length
         ? items.map(it => {
@@ -34108,18 +34200,20 @@ function renderMapMembersAdmin() {
             const live = _mapOnlinePresenceByServer[m.server_id];
             const steamId = String(it.steam_id || "");
             const playerIsOnline = !offlineIdentity && live?.status === "online" && live.steamIds.has(steamId);
-            const presenceLabel = offlineIdentity || (live?.status === "online" && !playerIsOnline)
+            const presenceLabel = offlineIdentity ? "STEAMID NÃO ASSOCIADO" : (live?.status === "online" && !playerIsOnline)
               ? "OFFLINE" : playerIsOnline ? "ONLINE" : "STATUS NÃO VERIFICADO";
             const presenceClass = presenceLabel === "ONLINE" ? "badge-success"
               : presenceLabel === "OFFLINE" ? "badge-ghost" : "badge-warning";
             const playerId = String(it.steam_id || "").startsWith("pdid:")
               ? String(it.steam_id).slice(5) : "";
             const characterId = playerId || _mmDash(it.player_data_id);
-            const lastSeen = it.last_seen_at ? ` · último sync ${escHtml(it.last_seen_at)}` : "";
+            const lastSeen = it.last_seen_at ? ` · último registro ${escHtml(it.last_seen_at)}` : "";
+            const source = it.source === "monitor" ? "Monitoramento" : it.source === "presence" ? "Presença de tribo" : "TribeSync";
             return `<div class="map-members-row">
               <div style="min-width:0;flex:1;">
                 <div class="mm-name" title="${escHtml(it.steam_id || "")}">${escHtml(name)}</div>
                 <div class="mm-meta">SteamID ${offlineIdentity ? "não associado" : escHtml(steamId || "—")} · ID do personagem ${escHtml(characterId)} · ID da tribo ${escHtml(_mmDash(it.tribe_id))}${lastSeen}</div>
+                <div class="mm-meta">Fonte: ${source}</div>
                 ${tribe ? `<div class="mm-meta">${tribe}</div>` : ""}
               </div>
               <span class="badge ${presenceClass}">${presenceLabel}</span>
@@ -34127,14 +34221,23 @@ function renderMapMembersAdmin() {
                 onclick="openMapMemberDados('${escHtml(m.server_id)}','${escHtml(it.steam_id)}')">DADOS</button>
             </div>`;
           }).join("")
-        : `<div style="color:var(--text2);font-size:12px;margin:0;"><p>Nenhum membro de tribo foi recebido pelo TribeSync neste mapa. Personagens sem SteamID também aparecem quando o plugin os sincroniza.</p><p style="margin:6px 0 0;">Se esperava registros, confira se <code>Settings.ServerId</code> ou <code>CrossChat.ServerId</code> no CustomShop corresponde ao ID do mapa cadastrado e se a API/banco configurados no plugin são os desta Web Store. Para forçar uma coleta, execute <code>Shop.TribeSync</code> no mapa.</p></div>`;
+        : `<p class="mm-meta">Nenhuma identidade recebida pelo TribeSync ou monitoramento para este mapa. Isso não comprova que o save esteja sem personagens.</p>`;
       return `<div class="map-members-col card" style="padding:12px;margin:0;">
         <h3>${escHtml(m.label || m.server_id)} <span style="font-weight:500;color:var(--text2);font-size:12px;">(${Number(m.total || 0)})</span></h3>
         ${m.registered === false ? `<div class="mm-meta" style="margin:-5px 0 9px;color:var(--warning,#f0ad4e);">ID do plugin não cadastrado: <code>${escHtml(m.server_id)}</code></div>` : ""}
+        ${m.identity_warning ? `<p class="mm-meta" role="alert">${escHtml(m.identity_warning)}</p>` : ""}
         ${m.partialLoad ? `<div class="mm-meta" style="color:var(--warning,#f0ad4e);">Lista parcial: não foi possível carregar todos os membros deste mapa.</div>` : ""}
         <div class="map-members-list">${rows}</div>
       </div>`;
-    }).join("");
+    };
+  grid.innerHTML = _mapMembersCache.filter(m => m.registered !== false).map(renderCard).join("");
+  const historical = _mapMembersCache.filter(m => m.registered === false);
+  const history = document.getElementById("map-members-history");
+  if (history) {
+    history.hidden = !historical.length;
+    document.getElementById("map-members-history-title").textContent = `Histórico de IDs não vinculados (${historical.length})`;
+    document.getElementById("map-members-history-grid").innerHTML = historical.map(renderCard).join("");
+  }
 }
 
 async function loadMapOnlinePlayers() {
@@ -34152,16 +34255,22 @@ async function loadMapOnlinePlayers() {
     }]));
     renderMapMembersAdmin();
     const count = servers.reduce((n, s) => n + (s.players || []).length, 0);
-    if (updated) updated.textContent = `${count} jogador(es) · atualizado ${new Date(d.updated_at || Date.now()).toLocaleTimeString()} · nova consulta a cada 30 s`;
+    const offline = servers.filter((s) => s.status === "offline").length;
+    const unavailable = servers.filter((s) => s.status === "unavailable").length;
+    if (updated) updated.textContent = `${count} jogador(es) online · ${offline} offline/RCON recusado · ${unavailable} indisponível(is) · atualizado ${new Date(d.updated_at || Date.now()).toLocaleTimeString()} · nova consulta a cada 30 s`;
     list.innerHTML = servers.length ? servers.map(s => {
       const players = s.players || [];
+      const statusLabel = s.status === "offline" ? "OFFLINE / RCON RECUSADO" : s.status === "unavailable" ? "INDISPONÍVEL" : "ONLINE";
+      const statusClass = s.status === "offline" ? "badge-danger" : s.status === "unavailable" ? "badge-warning" : "badge-success";
       const contents = players.length
         ? players.map(p => `<div class="map-members-row"><div style="min-width:0;flex:1;"><div class="mm-name">${escHtml(p.name || "Jogador")}</div><div class="mm-meta">SteamID ${escHtml(p.steam_id || "não informado")}</div></div><span class="badge badge-success">ONLINE</span></div>`).join("")
-        : `<p class="mm-meta">${s.status === "offline" ? "Servidor offline." : s.status === "unavailable" ? escHtml(s.error || "Status indisponível.") : "Nenhum jogador conectado."}</p>`;
-      return `<div class="map-members-col card" style="padding:12px;margin:0;"><h3>${escHtml(s.label || s.server_id)} <span class="mm-meta">(${players.length})</span></h3><div class="map-members-list">${contents}</div></div>`;
+        : `<p class="mm-meta">${s.status === "offline" ? "Sem resposta no RCON: servidor parado ou porta RCON recusando conexões." : s.status === "unavailable" ? escHtml(s.error || "Status indisponível.") : "Nenhum jogador conectado."}</p>`;
+      return `<div class="map-members-col card" style="padding:12px;margin:0;"><h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>${escHtml(s.label || s.server_id)} <span class="mm-meta">(${players.length})</span></span><span class="badge ${statusClass}">${statusLabel}</span></h3><div class="map-members-list">${contents}</div></div>`;
     }).join("") : "<p style='color:var(--text2)'>Nenhum servidor configurado para consulta ao vivo.</p>";
   } catch (err) {
     if (updated) updated.textContent = "Consulta ao vivo indisponível.";
+    _mapOnlinePresenceByServer = Object.create(null);
+    renderMapMembersAdmin();
     list.innerHTML = `<p style="color:var(--danger)">${escHtml(err.message || "Falha ao consultar jogadores.")}</p>`;
   }
 }

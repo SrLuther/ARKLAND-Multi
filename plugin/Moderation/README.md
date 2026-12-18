@@ -1,4 +1,4 @@
-# Moderation 0.1.0-test
+# Moderation
 
 ## Ajustes de atributos — homologação
 
@@ -26,7 +26,13 @@ No painel, «Itens deste mapa» consulta esse arquivo e lista cada ajuste salvo;
 relatórios antigos não cadastrados não viram opções extras no seletor de
 servidores.
 Ao resolver um servidor por `plugin_config_path`, a raiz é a pasta anterior a
-`ShooterGame`; o próprio caminho do plugin é montado a partir dela.
+`ShooterGame`; o próprio caminho do plugin é montado a partir dela. Os campos
+`root`, `game_root`, `shooter_game_root` ou `install_dir` do catálogo de
+servidores, quando presentes, têm precedência sobre `plugin_config_path`.
+
+O gerenciador instala `Moderation.dll`, `PluginInfo.json` e a configuração
+padrão. Atualizações preservam o `config.json` existente; pare o servidor
+selecionado antes de substituir os arquivos do plugin.
 
 Plugin único ASE/ArkServerAPI com **TribeNotifications** e **ItemManager**. Build de homologação: não representa a implementação integral das duas especificações.
 

@@ -119,3 +119,8 @@ def test_check_plugin_requires_bump_when_src_changed(
 
     errors = gate.check_plugin(plugin)
     assert any("código alterado desde o último bump" in e for e in errors)
+
+
+def test_existed_at_head_treats_paths_outside_repository_as_existing(tmp_path: Path) -> None:
+    """Paths outside the checkout keep the bump gate enforced instead of crashing."""
+    assert gate.existed_at_head(tmp_path / "FakePlugin" / "plugin_version.txt") is True

@@ -142,6 +142,7 @@ def ingest_session_event(
     *,
     now: datetime | None = None,
     update_profile: bool = True,
+    authoritative_profile: bool = False,
 ) -> tuple[dict[str, object], int]:
     """Apply one player-session event in the caller's transaction.
 
@@ -149,6 +150,8 @@ def ingest_session_event(
     transition. The caller owns commit/rollback so chat snapshots and session
     events can be committed atomically. A disconnect from a former map may
     disable profile updates to avoid overwriting the current map identity.
+    ``authoritative_profile`` marks a verified Chat Arkland snapshot: its tribe
+    fields replace the stored ones even when empty (a player who left a tribe).
     """
     kind = _clean(event, 16).lower()
     if kind not in {"connect", "heartbeat", "disconnect"}:
@@ -175,6 +178,11 @@ def ingest_session_event(
     _ensure_schema(db.get_bind())
     if update_profile:
         _upsert_profile(db, checked_at, values)
+        if authoritative_profile:
+            db.execute(text(
+                "UPDATE game_players SET tribe_id=:tribe_id, tribe_name=:tribe_name "
+                "WHERE steam_id=:steam_id"
+            ), values)
     row = db.execute(text(
         "SELECT connected_at, duration_seconds, disconnected_at FROM game_player_sessions "
         "WHERE session_id=:session_id AND steam_id=:steam_id AND server_id=:server_id"

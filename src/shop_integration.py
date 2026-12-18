@@ -55,8 +55,6 @@ _DEV_MODERATION_BIN_DIR = _PROJECT_ROOT / "plugin" / "Moderation" / "bin"
 _DEFAULT_MODERATION_CONFIG = _PROJECT_ROOT / "plugin" / "Moderation" / "configs" / "config.json"
 _DEV_CHATARKLAND_BIN_DIR = _PROJECT_ROOT / "plugin" / "ChatArkland" / "bin"
 _DEFAULT_CHATARKLAND_CONFIG = _PROJECT_ROOT / "plugin" / "ChatArkland" / "configs" / "config.json"
-_DEV_STRUCTURELIMITS_BIN_DIR = _PROJECT_ROOT / "plugin" / "StructureLimits" / "bin"
-_DEFAULT_STRUCTURELIMITS_CONFIG = _PROJECT_ROOT / "plugin" / "StructureLimits" / "configs" / "config.json.example"
 DEFAULT_SHOP_PUBLIC_URL = "https://arkland.com.br"
 DEFAULT_SHOP_PORT = 27199
 DEFAULT_REMOTE_SHOP_HOST = "192.168.15.51"
@@ -2869,11 +2867,44 @@ def install_fazendarecursos_all(
     return ok, errors
 
 
+def _selected_server_is_stopped(install_dir: Path) -> tuple[bool, str | None]:
+    """Return whether no ShooterGameServer process runs from ``install_dir``.
+
+    Native plugin DLLs are locked while the selected map is running and the UI
+    state can be stale after a server was started outside the manager, so
+    installers refuse to replace files until this check succeeds.
+    """
+    try:
+        import psutil
+    except ImportError:
+        return False, "psutil indisponível; não foi possível conferir se o servidor está parado."
+
+    expected = (install_dir / "ShooterGame" / "Binaries" / "Win64").resolve()
+    try:
+        for process in psutil.process_iter(["name", "exe"]):
+            try:
+                name = str(process.info.get("name") or "").casefold()
+                if name != "shootergameserver.exe":
+                    continue
+                executable = process.info.get("exe")
+                if not executable:
+                    return False, "Não foi possível conferir o caminho de um servidor ativo; confira os processos antes de instalar."
+                if Path(executable).resolve().parent == expected:
+                    return False, "Pare somente o servidor selecionado antes de instalar ou substituir a DLL."
+            except (psutil.NoSuchProcess, psutil.ZombieProcess):
+                continue
+            except psutil.AccessDenied:
+                return False, "Sem acesso para conferir os processos do servidor; abra o gerenciador como administrador."
+    except Exception as exc:
+        return False, f"Falha ao verificar o estado do servidor: {exc}"
+    return True, None
+
+
 def bundled_moderation_files() -> Dict[str, Path]:
     """Localiza Moderation.dll no bundle PyInstaller ou bin/ do projeto."""
     candidates: list[Path] = [_DEV_MODERATION_BIN_DIR]
     if getattr(sys, "frozen", False):
-        candidates.insert(0, Path(sys._MEIPASS) / "plugins" / "moderation")  # type: ignore[attr-defined]
+        candidates.insert(0, Path(sys._MEIPASS) / "plugins" / "moderation")  # type: ignore[attr-defined]  # PyInstaller runtime attribute
         candidates.append(Path(sys.executable).resolve().parent / "plugins" / "moderation")
 
     found: Dict[str, Path] = {}
@@ -2886,49 +2917,97 @@ def bundled_moderation_files() -> Dict[str, Path]:
     return found
 
 
+def _default_moderation_config_template() -> Path:
+    """Resolve Moderation's default config from the app bundle or source tree."""
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False):
+        candidates.extend((
+            Path(sys._MEIPASS) / "plugins" / "moderation" / "config.json",  # type: ignore[attr-defined]  # PyInstaller runtime attribute
+            Path(sys.executable).resolve().parent / "plugins" / "moderation" / "config.json",
+        ))
+    candidates.append(_DEFAULT_MODERATION_CONFIG)
+    return next((path for path in candidates if path.is_file()), _DEFAULT_MODERATION_CONFIG)
+
+
+def _install_native_service(
+    install_dir: str,
+    plugin_name: str,
+    *,
+    files: Dict[str, Path],
+    config_template: Path,
+    overwrite_dlls: bool,
+    config_values: Dict[str, Dict[str, Any]],
+) -> Tuple[List[str], List[str]]:
+    """Install one native plugin, preserving its configuration and runtime files.
+
+    Refuses to run while the selected server is active, backs up replaced
+    binaries under ``ArkApi/Backups/<plugin>/<timestamp>`` and restores them if
+    the copy fails. ``config.json`` is created only when absent.
+    """
+    if not install_dir or not install_dir.strip() or not Path(install_dir).is_dir():
+        return [], ["Diretório do servidor inválido."]
+    stopped, reason = _selected_server_is_stopped(Path(install_dir))
+    if not stopped:
+        return [], [reason or "Não foi possível confirmar que o servidor está parado."]
+    dll_name = plugin_name + ".dll"
+    info = bundled_plugin_info_path(plugin_name)
+    if dll_name not in files or not info or not info.is_file() or not config_template.is_file():
+        return [], [f"Pacote de {plugin_name} incompleto: DLL, PluginInfo ou configuração ausente."]
+    dest = Path(install_dir) / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / plugin_name
+    dest.mkdir(parents=True, exist_ok=True)
+    backup: Path | None = None
+    ok: List[str] = []
+    try:
+        if (dest / dll_name).exists():
+            from datetime import datetime, timezone
+
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+            backup = dest.parent.parent / "Backups" / plugin_name / stamp
+            backup.mkdir(parents=True)
+            for name in (*files, "PluginInfo.json", "config.json"):
+                if (dest / name).is_file():
+                    shutil.copy2(dest / name, backup / name)
+        config = dest / "config.json"
+        if not config.exists():
+            data = json.loads(config_template.read_text(encoding="utf-8-sig"))
+            for section, values in config_values.items():
+                data.setdefault(section, {}).update(values)
+            with config.open("x", encoding="utf-8") as output:
+                output.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+            ok.append("config.json criado")
+        else:
+            ok.append("config.json preservado")
+        # Support files first, primary DLL last.
+        for name in sorted(files, key=lambda item: item == dll_name):
+            if overwrite_dlls or not (dest / name).is_file():
+                shutil.copy2(files[name], dest / name)
+            ok.append(name)
+        if overwrite_dlls or not (dest / "PluginInfo.json").is_file():
+            shutil.copy2(info, dest / "PluginInfo.json")
+        ok.append("PluginInfo.json")
+        return ok, []
+    except (OSError, ValueError, TypeError) as exc:
+        if backup:
+            for name in (*files, "PluginInfo.json"):
+                if (backup / name).is_file():
+                    shutil.copy2(backup / name, dest / name)
+        return [], [f"Instalação não concluída: {exc}"]
+
+
 def install_moderation_to_server(
     install_dir: str,
     *,
     overwrite_dlls: bool = True,
 ) -> Tuple[List[str], List[str]]:
-    """Copia Moderation.dll, PluginInfo e config padrão sem sobrescrever config existente."""
-    ok: List[str] = []
-    notes: List[str] = []
-    if not install_dir or not install_dir.strip():
-        return ok, ["install_dir vazio"]
-
-    root = Path(install_dir)
-    if not root.is_dir():
-        return ok, [f"pasta não encontrada: {install_dir}"]
-
-    bundled = bundled_moderation_files()
-    if "Moderation.dll" not in bundled:
-        return ok, ["Moderation.dll não encontrado no bundle do app — recompila ou reinstala o ARKLAND Multi"]
-
-    dest = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "Moderation"
-    dest.mkdir(parents=True, exist_ok=True)
-
-    dll_src = bundled["Moderation.dll"]
-    dll_dest = dest / "Moderation.dll"
-    if dll_dest.is_file() and not overwrite_dlls:
-        ok.append("Moderation.dll (já existia)")
-    else:
-        shutil.copy2(dll_src, dll_dest)
-        ok.append("Moderation.dll → Plugins/Moderation/")
-
-    info_ok, info_notes = _copy_bundled_plugin_info("Moderation", dest, overwrite=overwrite_dlls)
-    ok.extend(info_ok)
-    notes.extend(info_notes)
-
-    cfg_dest = dest / "config.json"
-    if not cfg_dest.is_file():
-        if _DEFAULT_MODERATION_CONFIG.is_file():
-            shutil.copy2(_DEFAULT_MODERATION_CONFIG, cfg_dest)
-            ok.append("config.json padrão criado")
-        else:
-            notes.append("config.json padrão do Moderation não encontrado no bundle")
-
-    return ok, notes
+    """Instala/atualiza Moderation com o servidor parado, sem sobrescrever config existente."""
+    return _install_native_service(
+        install_dir,
+        "Moderation",
+        files=bundled_moderation_files(),
+        config_template=_default_moderation_config_template(),
+        overwrite_dlls=overwrite_dlls,
+        config_values={},
+    )
 
 
 def install_moderation_all(
@@ -2993,8 +3072,16 @@ def install_chatarkland_to_server(
     install_dir: str,
     *,
     overwrite_dlls: bool = True,
+    server_key: str = "",
+    shop: Optional["ShopGlobalConfig"] = None,
 ) -> Tuple[List[str], List[str]]:
-    """Instala/atualiza Chat Arkland preservando config.json existente."""
+    """Instala/atualiza Chat Arkland preservando config.json existente.
+
+    When ``server_key`` or ``shop`` is given and no config exists yet, the new
+    config.json receives this server's identity and Web Store API endpoint
+    (always in ObserveOnly mode). Without them the bundled default is copied
+    verbatim. The selected server must be stopped.
+    """
     ok: List[str] = []
     notes: List[str] = []
     if not install_dir or not install_dir.strip():
@@ -3002,6 +3089,9 @@ def install_chatarkland_to_server(
     root = Path(install_dir)
     if not root.is_dir():
         return ok, [f"pasta não encontrada: {install_dir}"]
+    stopped, reason = _selected_server_is_stopped(root)
+    if not stopped:
+        return ok, [reason or "Não foi possível confirmar que o servidor está parado."]
     bundled = bundled_chatarkland_files()
     if "ChatArkland.dll" not in bundled:
         return ok, ["ChatArkland.dll não encontrado no bundle do app"]
@@ -3019,11 +3109,31 @@ def install_chatarkland_to_server(
     cfg = dest / "config.json"
     if not cfg.is_file():
         config_template = _default_chatarkland_config_template()
-        if config_template.is_file():
+        if not config_template.is_file():
+            notes.append("config.json padrão não encontrado no bundle")
+        elif server_key or shop is not None:
+            local: Dict[str, Any] = {"ServerKey": server_key, "ObserveOnly": True}
+            if shop is not None:
+                local.update(
+                    ApiUrl=resolve_plugin_api_url(shop),
+                    ApiKey=str(getattr(shop, "api_key", "") or ""),
+                )
+            try:
+                data = json.loads(config_template.read_text(encoding="utf-8-sig"))
+                if not isinstance(data, dict):
+                    raise ValueError("modelo de configuração inválido")
+                section = data.setdefault("Local", {})
+                if not isinstance(section, dict):
+                    raise ValueError("seção Local inválida no modelo")
+                section.update(local)
+                with cfg.open("x", encoding="utf-8") as output:
+                    output.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+                ok.append("config.json criado para este servidor (ObserveOnly)")
+            except (OSError, ValueError) as exc:
+                notes.append(f"config.json não criado: {exc}")
+        else:
             shutil.copy2(config_template, cfg)
             ok.append("config.json padrão criado")
-        else:
-            notes.append("config.json padrão não encontrado no bundle")
     return ok, notes
 
 
@@ -3042,12 +3152,13 @@ def structurelimits_plugin_dir(install_dir: str) -> Path:
 
 def bundled_structurelimits_files() -> Dict[str, Path]:
     """Locate the StructureLimits runtime payload in a frozen app or source tree."""
-    candidates: list[Path] = [_DEV_STRUCTURELIMITS_BIN_DIR]
+    dev_bin = _PROJECT_ROOT / "plugin" / "StructureLimits" / "bin"
+    candidates: list[Path] = [dev_bin]
     if getattr(sys, "frozen", False):
         candidates = [
-            Path(sys._MEIPASS) / "plugins" / "structurelimits",  # type: ignore[attr-defined]
+            Path(sys._MEIPASS) / "plugins" / "structurelimits",  # type: ignore[attr-defined]  # PyInstaller runtime attribute
             Path(sys.executable).resolve().parent / "plugins" / "structurelimits",
-            _DEV_STRUCTURELIMITS_BIN_DIR,
+            dev_bin,
         ]
 
     for root in candidates:
@@ -3059,42 +3170,23 @@ def bundled_structurelimits_files() -> Dict[str, Path]:
 
 def _structurelimits_config_template() -> Path | None:
     """Resolve the disabled example template shipped with StructureLimits."""
-    candidates: list[Path] = [_DEFAULT_STRUCTURELIMITS_CONFIG]
+    dev_template = _PROJECT_ROOT / "plugin" / "StructureLimits" / "configs" / "config.json.example"
+    candidates: list[Path] = [dev_template]
     if getattr(sys, "frozen", False):
         candidates = [
-            Path(sys._MEIPASS) / "plugins" / "structurelimits" / "config.json.example",  # type: ignore[attr-defined]
+            Path(sys._MEIPASS) / "plugins" / "structurelimits" / "config.json.example",  # type: ignore[attr-defined]  # PyInstaller runtime attribute
             Path(sys.executable).resolve().parent / "plugins" / "structurelimits" / "config.json.example",
-            _DEFAULT_STRUCTURELIMITS_CONFIG,
+            dev_template,
         ]
     return next((path for path in candidates if path.is_file()), None)
 
 
 def _structurelimits_server_is_running(install_dir: Path) -> tuple[bool, str | None]:
-    """Refuse plugin replacement when the selected server process is running."""
-    try:
-        import psutil
-    except ImportError:
-        return False, "psutil indisponível; não foi possível conferir se o servidor está parado."
+    """Refuse plugin replacement when the selected server process is running.
 
-    expected = (install_dir / "ShooterGame" / "Binaries" / "Win64").resolve()
-    try:
-        for process in psutil.process_iter(["name", "exe"]):
-            try:
-                name = str(process.info.get("name") or "").casefold()
-                if name != "shootergameserver.exe":
-                    continue
-                executable = process.info.get("exe")
-                if not executable:
-                    return False, "Não foi possível conferir o caminho de um servidor ativo."
-                if Path(executable).resolve().parent == expected:
-                    return False, "Pare somente o servidor selecionado antes de instalar ou substituir a DLL."
-            except (psutil.NoSuchProcess, psutil.ZombieProcess):
-                continue
-            except psutil.AccessDenied:
-                return False, "Sem acesso para conferir os processos do servidor."
-    except Exception as exc:
-        return False, f"Falha ao verificar o estado do servidor: {exc}"
-    return True, None
+    Kept for compatibility; returns ``(True, None)`` when the server is stopped.
+    """
+    return _selected_server_is_stopped(install_dir)
 
 
 def install_structurelimits_to_server(
@@ -3117,8 +3209,8 @@ def install_structurelimits_to_server(
     if not api_dir.is_dir():
         return [], ["ArkApi não encontrado no diretório selecionado; instale o ASE Server API primeiro."]
     normalized_map = str(map_name or "").strip()
-    if not normalized_map or any(ord(char) < 32 for char in normalized_map):
-        return [], ["Mapa não identificado. Selecione um servidor com o nome do mapa configurado."]
+    if any(ord(char) < 32 for char in normalized_map):
+        return [], ["Nome de mapa inválido."]
 
     stopped, reason = _structurelimits_server_is_running(root)
     if not stopped:
@@ -3144,6 +3236,10 @@ def install_structurelimits_to_server(
 
     dest = structurelimits_plugin_dir(str(root.resolve()))
     config_path = dest / "config.json"
+    # The map name is only needed to seed a new config; updates preserve the
+    # existing configuration untouched.
+    if not config_path.exists() and not normalized_map:
+        return [], ["Mapa não identificado. Selecione um servidor com o nome do mapa configurado."]
     # The initial setup is diagnostic/read-only. This registers /limites but
     # cannot veto construction, start pilots, or activate license enforcement.
     initial_config = {
@@ -4316,15 +4412,19 @@ def install_chatarkland_all(
     """Instala ChatArkland nos servidores cadastrados, preservando configs locais."""
     ok: List[str] = []
     errors: List[str] = []
+    shop = getattr(getattr(cm, "config", None), "shop", None)
 
-    for _kind, srv in iter_shop_servers(cm, asm_cm):
+    for kind, srv in iter_shop_servers(cm, asm_cm):
         name = getattr(srv, "name", "") or getattr(srv, "id", "")
         install_dir = getattr(srv, "install_dir", "")
         if not install_dir:
             errors.append(f"{name}: sem install_dir")
             continue
         copied, notes = install_chatarkland_to_server(
-            install_dir, overwrite_dlls=overwrite_dlls,
+            install_dir,
+            overwrite_dlls=overwrite_dlls,
+            server_key=f"{kind}:{getattr(srv, 'id', '')}",
+            shop=shop,
         )
         if not copied and notes:
             errors.append(f"{name}: {'; '.join(notes)}")

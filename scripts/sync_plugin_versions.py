@@ -26,6 +26,7 @@ PLUGIN_DIRS: dict[str, Path] = {
     "fazendarecursos": ROOT / "plugin" / "FazendaRecursos",
     "moderation": ROOT / "plugin" / "Moderation",
     "chatarkland": ROOT / "plugin" / "ChatArkland",
+    "structurelimits": ROOT / "plugin" / "StructureLimits",
 }
 ALL_PLUGINS = (
     ROOT / "plugin" / "CustomShop",
@@ -34,11 +35,12 @@ ALL_PLUGINS = (
     ROOT / "plugin" / "ArkEventHunt",
     ROOT / "plugin" / "EngramLevel",
     ROOT / "plugin" / "FazendaRecursos",
-    ROOT / "plugin" / "Moderation",
     ROOT / "plugin" / "ChatArkland",
+    ROOT / "plugin" / "StructureLimits",
+    ROOT / "plugin" / "Moderation",
 )
 
-_SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+_SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-dev)?$")
 
 
 def _parse_semver(text: str) -> tuple[int, int, int]:
@@ -90,7 +92,7 @@ def write_plugin_version(plugin_dir: Path, version: str) -> None:
 
 def increment_patch(version: str) -> str:
     major, minor, patch = _parse_semver(version)
-    return _format_semver(major, minor, patch + 1)
+    return _format_semver(major, minor, patch + 1) + ("-dev" if version.endswith("-dev") else "")
 
 
 def sync_plugin_info(plugin_dir: Path, version: str) -> None:

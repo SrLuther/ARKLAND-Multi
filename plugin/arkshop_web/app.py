@@ -110,6 +110,12 @@ from kit_limits import (
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
+# Pinned third-party parser (arkparser) used by structure_limits_control. The
+# frozen build already bundles it via the spec's pathex; from source/tests the
+# vendor directory must be importable too. Idempotent and skipped when absent.
+_VENDOR_DIR = Path(__file__).resolve().parent / "vendor"
+if _VENDOR_DIR.is_dir() and str(_VENDOR_DIR) not in sys.path:
+    sys.path.insert(0, str(_VENDOR_DIR))
 from src.rcon_util import CUSTOMSHOP_RELOAD_COMMANDS, sanitize_rcon_password
 from src.shop_integration import (
     apply_machine_server_registry,
@@ -3058,9 +3064,30 @@ def _load_settings() -> dict[str, Any]:
         "lumo_bot_token": "",
         "lumo_guild_id": "",
         "lumo_interaction_channel_id": "",
+        "lumo_status_channel_id": "",
         "lumo_game_chat_enabled": False,
         "lumo_game_chat_channel_id": "",
-        "lumo_status_channel_id": "",
+        "lumo_game_chat_webhooks_enabled": False,
+        "lumo_game_chat_keywords_enabled": False,
+        "lumo_game_chat_announcements_enabled": False,
+        "lumo_game_general_announcements_enabled": False,
+        "lumo_game_auto_betland_enabled": False,
+        "lumo_game_auto_polls_enabled": False,
+        "lumo_game_general_next_at": "",
+        "lumo_game_auto_betland_next_at": "",
+        "lumo_game_auto_polls_next_at": "",
+        "lumo_game_announcements_not_before": "",
+        "lumo_game_chat_greeting_cooldown_seconds": 600,
+        "lumo_game_chat_topic_cooldown_seconds": 120,
+        "lumo_game_chat_user_topic_cooldown_seconds": 300,
+        "lumo_game_chat_global_cooldown_seconds": 5,
+        "lumo_game_chat_max_chars": 250,
+        "lumo_game_chat_trigger_aliases": {},
+        "lumo_game_chat_topic_enabled": {"BETLAND": True, "VOTACAO": True, "SEASON": True, "SUPPORT": True, "SITE": True, "LINK": True, "STARTER": True, "CATALOG": True, "STATUS": True, "LIMIT": True, "LUMO": True},
+        "lumo_bot_user_id": "",
+        "lumo_media_assets": [],
+        "lumo_asset_retention_days": 30,
+        "lumo_asset_cleanup_at": "",
         "lumo_trigger_enabled": {"STATUS": True, "BETLAND": True, "LICENCAS": True, "VOTACAO": True},
         "lumo_trigger_aliases": {},
         "lumo_user_cooldown_seconds": 15,
@@ -16795,153 +16822,6 @@ def player_myarea():
         _release_db_session(db)
 
 
-@app.route("/api/player/structure-limits", methods=["GET"])
-@login_required
-@limiter.limit("30 per minute; 300 per hour", override_defaults=True)
-def player_structure_limits():
-    """Read-only Structure Limits view, strictly scoped to the authenticated player.
-
-    The game plugin has not yet connected its outbox to this database. Missing
-    tables therefore produce an explicit integration state instead of creating
-    schema or returning fabricated/partial counts.
-    """
-    if (err := _require_db()) is not None:
-        return err
-
-    steam_id = str(_steam_id_from_session() or "").strip()
-    if not steam_id:
-        return jsonify({"ok": False, "error": "SteamID da sessão ausente."}), 401
-
-    db = _SessionLocal()
-    try:
-        # Probe all required tables in one read-only statement. Do not run DDL
-        # during a web request; deployment/migration remains an explicit step.
-        db.execute(text(
-            "SELECT 1 FROM structure_limits_instances i "
-            "LEFT JOIN structure_limits_owners o ON o.instance_key = i.instance_key "
-            "LEFT JOIN structure_limits_blueprints b ON b.instance_key = i.instance_key "
-            "LEFT JOIN structure_limits_counters c ON c.instance_key = i.instance_key "
-            "LEFT JOIN structure_limits_licenses l ON l.steam_id = :sid LIMIT 1"
-        ), {"sid": steam_id}).fetchone()
-
-        license_row = db.execute(text(
-            "SELECT valid_until, source FROM structure_limits_licenses "
-            "WHERE steam_id = :sid LIMIT 1"
-        ), {"sid": steam_id}).fetchone()
-        license_active = False
-        license_until = None
-        license_source = None
-        if license_row:
-            expiry = license_row[0]
-            license_until = expiry.isoformat() if hasattr(expiry, "isoformat") else str(expiry)
-            license_source = str(license_row[1] or "")
-            license_active = bool(db.execute(text(
-                "SELECT CASE WHEN :expiry > CURRENT_TIMESTAMP THEN 1 ELSE 0 END"
-            ), {"expiry": expiry}).scalar())
-
-        instances = db.execute(text(
-            "SELECT instance_key, map_id, map_name, global_primary, extra_percentage, "
-            "config_version, inventory_state, inventory_validated_at "
-            "FROM structure_limits_instances ORDER BY map_name, map_id, canonical_instance_path"
-        )).fetchall()
-        maps = []
-        for instance in instances:
-            instance_key = instance[0]
-            inventory_state = str(instance[6] or "unvalidated")
-            valid = inventory_state == "validated"
-            global_primary = int(instance[3] or 0)
-            percentage = int(instance[4] or 0)
-            global_extra = (global_primary * percentage + 99) // 100
-
-            owner = db.execute(text(
-                "SELECT owner_key, global_count FROM structure_limits_owners "
-                "WHERE instance_key = :ikey AND owner_key = :owner_key "
-                "AND owner_type = 'solo' AND steam_id = :sid LIMIT 1"
-            ), {"ikey": instance_key, "owner_key": "solo:" + steam_id, "sid": steam_id}).fetchone()
-            global_used = int(owner[1] or 0) if owner and valid else None
-
-            specific_rows = db.execute(text(
-                "SELECT b.blueprint, b.leg, COALESCE(c.structure_count, 0) "
-                "FROM structure_limits_blueprints b "
-                "LEFT JOIN structure_limits_counters c ON c.instance_key = b.instance_key "
-                "AND c.owner_key = :owner_key AND c.blueprint = b.blueprint "
-                "WHERE b.instance_key = :ikey AND b.enabled = 1 ORDER BY b.blueprint"
-            ), {"ikey": instance_key, "owner_key": "solo:" + steam_id}).fetchall()
-            specific = []
-            for row in specific_rows:
-                leg = int(row[1] or 0)
-                used = int(row[2] or 0) if valid and owner else None
-                extra = (leg * percentage + 99) // 100
-                specific.append({
-                    "blueprint": str(row[0]), "used": used, "leg": leg,
-                    "lee": extra,
-                    "remaining_primary": max(0, leg - used) if used is not None else None,
-                })
-
-            maps.append({
-                "map_id": str(instance[1]), "map_name": str(instance[2]),
-                "global_primary": global_primary,
-                "lpe": global_extra,
-                "global_max": global_primary + global_extra,
-                "global_used": global_used,
-                "global_remaining_primary": max(0, global_primary - global_used) if global_used is not None else None,
-                "extra_percentage": percentage,
-                "inventory_state": inventory_state,
-                "inventory_validated_at": instance[7].isoformat() if hasattr(instance[7], "isoformat") else (str(instance[7]) if instance[7] else None),
-                "config_version": int(instance[5] or 0),
-                "specific": specific,
-                "scope": "solo" if owner else "unavailable",
-            })
-
-        events = []
-        # Only solo-owner history is safe to expose until current tribe membership
-        # can be verified against a non-stale, instance-linked source.
-        event_rows = db.execute(text(
-            "SELECT e.occurred_at, e.event_type, e.blueprint, e.global_before, "
-            "e.global_after, e.specific_before, e.specific_after, e.steam_id "
-            "FROM structure_limits_events e "
-            "JOIN structure_limits_owners o ON o.instance_key = e.instance_key "
-            "AND o.owner_key = e.owner_key "
-            "WHERE o.owner_type = 'solo' AND o.steam_id = :sid "
-            "AND e.occurred_at >= CURRENT_TIMESTAMP - INTERVAL 30 DAY "
-            "ORDER BY e.occurred_at DESC LIMIT 100"
-        ), {"sid": steam_id}).fetchall()
-        for row in event_rows:
-            events.append({
-                "occurred_at": row[0].isoformat() if hasattr(row[0], "isoformat") else str(row[0]),
-                "event_type": str(row[1]), "blueprint": str(row[2] or ""),
-                "global_before": row[3], "global_after": row[4],
-                "specific_before": row[5], "specific_after": row[6],
-                "actor_is_player": str(row[7] or "") == steam_id,
-            })
-
-        return jsonify({
-            "ok": True,
-            "integration": "ready",
-            "steam_id": steam_id,
-            "license": {"active": license_active, "valid_until": license_until, "source": license_source},
-            "maps": maps,
-            "events": events,
-            "limitations": {
-                "tribe_counts": "hidden_until_current_membership_is_authoritatively_verified",
-                "solo_counts_only": True,
-            },
-        })
-    except Exception as exc:
-        db.rollback()
-        err_text = str(exc).lower()
-        if any(marker in err_text for marker in ("doesn't exist", "does not exist", "no such table", "unknown table")):
-            return jsonify({
-                "ok": True, "integration": "pending",
-                "message": "A integração de dados dos servidores ainda não foi ativada. Nenhuma contagem foi inventada.",
-                "license": None, "maps": [], "events": [],
-            })
-        _log_error("player_structure_limits", steam_id=steam_id, error=str(exc))
-        return jsonify({"ok": False, "error": "Não foi possível carregar os limites agora."}), 503
-    finally:
-        _release_db_session(db)
-
-
 @app.route("/api/player/history", methods=["GET"])
 @login_required
 def player_history():
@@ -19945,6 +19825,154 @@ register_tribe_routes(
 )
 
 # Ã¢â€â‚¬Ã¢â€â‚¬ Modo Equipe (substitui Tribo na UI jogador; flag teams_enabled, default on) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+from chat_arkland_routes import register_chat_arkland_routes
+
+
+def _chat_discord_identity(db: Any, discord_user_id: str) -> dict[str, Any] | None:
+    """Resolve a Discord author to its Steam identity plus Permissions groups.
+
+    Identity validation (numeric snowflake, exactly one verified link) is
+    delegated to :func:`_chat_arkland_discord_identity` so both paths fail
+    closed the same way.
+    """
+    linked = _chat_arkland_discord_identity(db, discord_user_id)
+    if linked is None:
+        return None  # Vínculo ausente ou ambíguo nunca concede uma identidade/cargo.
+    steam = linked["steam_id"]
+    groups = ["Default"]
+    try:
+        from src.permission_entitlements_sync import read_active_player_groups
+        groups = read_active_player_groups(_ACTIVE_DATABASE_URL or _DATABASE_URL, steam)
+    except Exception as failure:
+        log.warning("Grupos do Chat Arkland não confirmados (%s)", type(failure).__name__)
+    user = db.get(StoreUser, steam)
+    return {"steam_id": steam, "groups": groups, "steam_name": user.steam_persona if user else ""}
+
+
+from structure_limits_control import register_structure_limits_control
+from structure_limits_licenses import LicenseStore
+
+def _structure_limits_reload(server, observed):
+    settings = _load_settings()
+    if server.get("rcon_enabled") is False:
+        raise ValueError("RCON desativado neste servidor.")
+    password = sanitize_rcon_password(str(server.get("rcon_password") or settings.get("rcon_password") or ""))
+    port = int(server.get("rcon_port") or settings.get("rcon_port") or 27020)
+    if not password or not 0 < port < 65536:
+        raise ValueError("Configure o RCON deste servidor antes de recarregar.")
+    host = None
+    for candidate in _rcon_hosts_to_try(server, settings):
+        try:
+            before = json.loads(_rcon_command(candidate, port, password, "StructureLimits.Status", connect_retries=1))
+            if before.get("run_id") != observed.get("run_id") or before.get("canonical_instance_path") != observed.get("canonical_instance_path"):
+                raise ValueError("O destino RCON não corresponde ao inventário selecionado.")
+            host = candidate
+            break
+        except ValueError:
+            raise
+        except Exception:
+            continue
+    if not host:
+        raise ValueError("Não foi possível confirmar o plugin por RCON; nenhuma recarga foi enviada.")
+    def send(command):
+        return _rcon_command(host, port, password, command, connect_retries=1)
+    if not before.get("capabilities", {}).get("configuration_reload"):
+        raise ValueError("Esta versão do plugin ainda não oferece StructureLimits.Reload. Atualize a DLL uma vez antes de usar a recarga de configuração.")
+    # Never retry a mutation after an uncertain transport outcome.
+    try:
+        accepted = json.loads(send("StructureLimits.Reload"))
+        if not accepted.get("accepted"):
+            return {"state": "failed", "error": str(accepted.get("error") or "Pedido recusado pelo plugin.")}
+        for _ in range(32):
+            time.sleep(0.25)
+            after = json.loads(send("StructureLimits.Status"))
+            if after.get("run_id") != before["run_id"]:
+                raise RuntimeError("runtime_changed")
+            result = after.get("configuration_reload", {})
+            if result.get("request_id") != accepted.get("request_id"):
+                raise RuntimeError("request_changed")
+            if result.get("state") == "failed":
+                return {"state": "failed", "error": str(result.get("error") or "Configuração rejeitada pelo plugin.")}
+            if result.get("state") == "applied" and after.get("runtime_healthy") and after.get("journal_healthy"):
+                return {**{k: after.get(k) for k in ("run_id", "plugin_version", "runtime_healthy", "journal_healthy", "complete_inventory", "enforcement", "configuration")}, "state": "applied"}
+        raise RuntimeError("confirmation_timeout")
+    except Exception:
+        raise ValueError("A recarga foi iniciada, mas o resultado não foi confirmado. Não repita: confira o estado do plugin por RCON antes de outra tentativa.") from None
+
+def _structure_limits_teleport_spot(server, observed, steam_id, structure_id):
+    # Only server-generated numeric identifiers; never accept RCON text or XYZ from the browser.
+    if not re.fullmatch(r"[0-9]{17}", steam_id) or not re.fullmatch(r"[1-9][0-9]{0,19}", structure_id):
+        raise ValueError("Identificador inválido.")
+    settings = _load_settings()
+    if server.get("rcon_enabled") is False:
+        raise ValueError("RCON desativado neste servidor.")
+    password = sanitize_rcon_password(str(server.get("rcon_password") or settings.get("rcon_password") or ""))
+    port = int(server.get("rcon_port") or settings.get("rcon_port") or 27020)
+    if not password or not 0 < port < 65536:
+        raise ValueError("RCON indisponível para verificar o destino.")
+    for host in _rcon_hosts_to_try(server, settings):
+        try:
+            before = json.loads(_rcon_command(host, port, password, "StructureLimits.Status", connect_retries=1))
+        except Exception:
+            continue
+        if before.get("run_id") != observed.get("run_id") or before.get("canonical_instance_path") != observed.get("canonical_instance_path"):
+            raise ValueError("O destino RCON não corresponde ao mapa selecionado.")
+        if not before.get("capabilities", {}).get("verified_teleport_spot"):
+            raise ValueError("A DLL deste mapa ainda não oferece consulta de destino livre.")
+        try:
+            return json.loads(_rcon_command(host, port, password, f"StructureLimits.TeleportSpot {steam_id} {structure_id}", connect_retries=1))
+        except Exception:
+            raise ValueError("Não foi possível obter uma confirmação do jogo; nenhum comando será copiado.") from None
+    raise ValueError("Não foi possível confirmar o mapa por RCON.")
+
+
+def _structure_limits_membership(server, steam_id):
+    if not _db_ready():
+        return None
+    with _db_session_factory() as db:
+        row = db.execute(text("""
+            SELECT tribe_id, tribe_name, seen_at, source FROM (
+              SELECT tribe_id, tribe_name, captured_at AS seen_at, 'presence' AS source
+              FROM tribe_presences WHERE server_id=:server AND steam_id=:steam
+              UNION ALL
+              SELECT tribe_id, tribe_name, COALESCE(last_seen_at, updated_at) AS seen_at, 'member_sync' AS source
+              FROM tribe_members WHERE server_id=:server AND steam_id=:steam
+            ) memberships ORDER BY seen_at DESC LIMIT 1
+        """), {"server": str(server["server_id"]), "steam": steam_id}).mappings().first()
+        if not row:
+            return None
+        return {"tribe_id": str(int(row["tribe_id"])) if row["tribe_id"] and int(row["tribe_id"]) > 0 else "", "tribe_name": row["tribe_name"] or "", "seen_at": str(row["seen_at"]), "source": row["source"]}
+
+register_structure_limits_control(
+    app, state_path=lambda: _STATE_FILE.with_name("structure_limits_control.json"),
+    load_servers=lambda: _resolve_rcon_reload_targets(_load_settings()),
+    login_required=login_required, admin_required=admin_required,
+    actor_getter=_steam_id_from_session, limiter=limiter,
+    rcon_reload=_structure_limits_reload,
+    rcon_teleport_spot=_structure_limits_teleport_spot,
+    membership_lookup=_structure_limits_membership,
+    license_store=LicenseStore(lambda: _ENGINE if _db_ready() else None),
+    start_license_publisher=True,
+)
+
+def _chat_license_listing(db: Any, steam_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Authoritative Permissions listing (permanent + timed groups) for `/licencas`."""
+    from src.permission_entitlements_sync import read_active_player_license_listing
+    return read_active_player_license_listing(_ACTIVE_DATABASE_URL or _DATABASE_URL, steam_ids)
+
+# Single Chat Arkland registration (the duplicate end-of-module copy from the
+# v1.12.54 snapshot referenced undefined helpers and was removed in the merge).
+register_chat_arkland_routes(
+    app, db_ready=_db_ready, session_factory=_db_session_factory, engine_getter=lambda: _ENGINE,
+    load_servers=_load_servers, admin_required=admin_required, api_key_required=api_key_required,
+    actor_getter=_steam_id_from_session,
+    license_provider=_chat_arkland_license_provider,
+    license_listing_provider=_chat_license_listing,
+    license_catalog=_catalog_license_options, discord_identity=_chat_discord_identity,
+    load_settings=_load_settings, limiter=limiter, bootstrap_key=lambda: _ARKSHOP_API_KEY,
+    public_url=_shop_public_base_url,
+)
+
 from team_routes import register_team_routes
 from team_service import configure_team_service
 
@@ -20094,6 +20122,34 @@ from lumo_routes import register_lumo_routes
 
 def _lumo_source_provider(source: str) -> dict[str, Any]:
     """Fontes internas oficiais para respostas do Gateway e modo de teste."""
+    if source == 'game_audience':
+        try:
+            from functools import partial
+            from chat_arkland_routes import get_chat_service
+            from lumo_audience import game_audience_snapshot, query_game_server
+            service = get_chat_service()
+            if service is None or not _db_ready():
+                return {'ok': False}
+            targets = service.announcement_targets()
+            # Resolve credentials afresh, using the same permanent server IDs.
+            servers = {str(server.get('server_id') or ''): server for server in _load_servers() if isinstance(server, dict)}
+            targets = [servers.get(str(server.get('server_id') or ''), server) for server in targets]
+            query = partial(query_game_server, settings=_get_server_settings, hosts=_rcon_hosts_to_try,
+                            sanitize=sanitize_rcon_password, execute=_rcon_command, parse=_parse_agent_list_players)
+            return game_audience_snapshot(targets, query)
+        except Exception as exc:
+            log.warning('Lumo: verificação de presença indisponível (%s)', type(exc).__name__)
+            return {'ok': False}
+    if source == "season":
+        try:
+            if not _SEASON_PASS_CONFIG_FILE.is_file():
+                return {"ok": True, "season": {"status": "inactive", "name": "SeasonLand"}}
+            import season_pass_config
+            from season_pass_service import season_public
+            return {"ok": True, "season": season_public(season_pass_config.load_config())}
+        except Exception as exc:
+            log.warning("Lumo: consulta interna da SeasonLand falhou (%s)", type(exc).__name__)
+            return {"ok": False}
     if source == "status":
         if not _db_ready() or _ENGINE is None:
             return {"ok": False}
@@ -20103,7 +20159,7 @@ def _lumo_source_provider(source: str) -> dict[str, Any]:
             return lumo_status_snapshot(
                 _ENGINE,
                 servers=_load_servers(decrypt_secrets=False),
-                runtime_statuses=get_all_statuses(max_age_s=600.0),
+                runtime_statuses=get_all_statuses(max_age_s=0),
             )
         except Exception as exc:
             log.warning("Lumo: consulta da central de status falhou (%s)", type(exc).__name__)
@@ -20179,27 +20235,7 @@ register_lumo_routes(
     index_view=index,
     db_ready=_db_ready,
     source_provider=_lumo_source_provider,
-)
-
-from chat_arkland_routes import register_chat_arkland_routes
-
-register_chat_arkland_routes(
-    app,
-    db_ready=_db_ready,
-    session_factory=_db_session_factory,
-    engine_getter=lambda: _ENGINE,
-    load_servers=lambda: _load_servers(decrypt_secrets=True),
-    admin_required=admin_required,
-    api_key_required=api_key_required,
-    actor_getter=lambda: _steam_id_from_session() or "admin",
-    license_provider=_chat_arkland_license_provider,
-    license_catalog=_catalog_license_options,
-    discord_identity=_chat_arkland_discord_identity,
-    load_settings=_load_settings,
-    limiter=limiter,
-    bootstrap_key=lambda: _get_service_key(),
-    public_url=lambda: _public_url(),
-    license_listing_provider=_chat_arkland_license_listing_provider,
+    uploads_dir=_DATA_DIR / "lumo_uploads",
 )
 
 if os.environ.get("ARKSHOP_SKIP_DB_BOOT") != "1":
@@ -20355,10 +20391,7 @@ if __name__ == "__main__":
     try:
         from lumo_gateway import get_lumo_runtime
         _lumo_runtime = get_lumo_runtime()
-        if _lumo_runtime is not None and (
-            _load_settings().get("lumo_assistant_enabled")
-            or _load_settings().get("lumo_game_chat_enabled")
-        ):
+        if _lumo_runtime is not None:
             _lumo_ok, _lumo_message = _lumo_runtime.reconfigure()
             log.info("Lumo Gateway boot: %s", _lumo_message)
         atexit.register(lambda: _lumo_runtime.stop() if _lumo_runtime is not None else None)

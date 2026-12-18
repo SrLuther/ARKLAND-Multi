@@ -91,7 +91,7 @@ def build_global_config(app: "ARKServerManagerApp", parent) -> None:
     ctk.CTkLabel(opt_card,
                  text="Inicia o app automaticamente quando o Windows ligar. "
                       "Marque «Iniciar ao abrir o app» em cada servidor (Gerenciamento Automático) "
-                      "para subir os mapas junto com o ARKLAND.",
+                      "para subir os mapas junto com o ARKLAND, sempre com console oculto.",
                  text_color="gray45", font=ctk.CTkFont(size=10)).grid(
         row=1, column=0, padx=(42, 16), pady=(0, 8), sticky="w")
 

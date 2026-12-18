@@ -382,14 +382,19 @@ def build_tab_plugins(app: "ARKServerManagerApp", parent, srv: "ServerConfig") -
                             srv.install_dir, overwrite_dlls=True,
                         )
                     elif name == "ChatArkland":
+                        asm_cm = getattr(app, "asm_config_manager", None)
+                        kind = "tek" if asm_cm and any(s.id == srv.id for s in asm_cm.servers) else "classic"
                         copied, notes = install_chatarkland_to_server(
-                            srv.install_dir, overwrite_dlls=True,
+                            srv.install_dir,
+                            overwrite_dlls=True,
+                            server_key=f"{kind}:{srv.id}",
+                            shop=app.config_manager.config.shop,
                         )
                     elif name == "StructureLimits":
                         copied, notes = install_structurelimits_to_server(
                             srv.install_dir,
                             overwrite_dlls=True,
-                            map_name=str(getattr(srv, "map", "") or ""),
+                            map_name=str(getattr(srv, "map", "") or getattr(srv, "name", "") or ""),
                         )
                     else:
                         copied, notes = install_arkplayer_to_server(

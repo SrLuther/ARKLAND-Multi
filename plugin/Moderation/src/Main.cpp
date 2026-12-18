@@ -1,5 +1,6 @@
 #include "Moderation.h"
 #include "TransportPolicy.h"
+#include "plugin_version.h"
 #include <algorithm>
 #include <fstream>
 #include <stdexcept>
@@ -50,7 +51,7 @@ extern "C" __declspec(dllexport) void Plugin_Init() {
         } catch (const std::exception& e) {
             Log::GetLog()->error("ItemAttributes disabled: {}", e.what());
         }
-        Log::GetLog()->info("Moderation 0.1.0-test ready: /tribo (draft collection only)");
+        Log::GetLog()->info("Moderation {} ready: /tribo (draft collection only)", ARKLAND_PLUGIN_VERSION);
     } catch (const std::exception& e) {
         Moderation::StopTransport();
         Log::GetLog()->critical("Moderation init failed: {}", e.what());

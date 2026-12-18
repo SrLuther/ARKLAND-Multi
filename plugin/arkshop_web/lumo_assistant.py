@@ -20,6 +20,24 @@ BETLAND_URL = SITE_URL + "#/sorteio"
 POLLS_URL = SITE_URL + "#/polls"
 LICENSES_URL = SITE_URL + "#/licencas"
 
+# Community-channel notices. These describe navigation, not unverified live status.
+COMMUNITY_ANNOUNCEMENTS = {
+    'systems': ('Status dos sistemas | ARKLAND',
+                'Quer acompanhar a situação dos serviços? Consulte a central de status para ver as informações disponíveis, revisões da equipe e incidentes registrados.\n\n[Consultar os sistemas](https://arkland.com.br/#/system-status)'),
+    'catalog': ('Catálogo | Explore a ARKLAND',
+                'Procurando itens, criaturas ou serviços? Explore o catálogo e confira as opções, valores e condições de cada resgate antes de escolher.\n\n[Abrir o catálogo](https://arkland.com.br/#/catalog)'),
+    'tutorials': ('Tutoriais | Aprenda no seu ritmo',
+                  'Uma dúvida sobre como jogar ou usar os recursos da ARKLAND? Consulte os tutoriais disponíveis e encontre orientações para sua jornada.\n\n[Ver tutoriais](https://arkland.com.br/#/tutoriais)'),
+    'guide': ('Guia de conteúdo | Conheça o cluster',
+              'Antes da próxima aventura, consulte o guia de conteúdo da ARKLAND. Conheça as informações disponíveis sobre os conteúdos do servidor e planeje seus próximos passos.\n\n[Explorar o guia](https://arkland.com.br/#/guia)'),
+    'season': ('SeasonLand | Sua próxima jornada',
+               'Conheça a SeasonLand e consulte no site a situação da temporada, suas regras, objetivos e recompensas disponíveis. Confira os detalhes antes de participar.\n\n[Conhecer a SeasonLand](https://arkland.com.br/#/season-pass)'),
+    'suggestions': ('Sugestões | Ajude a construir a ARKLAND',
+                    'Tem uma ideia para a comunidade? Visite a área de sugestões, confira o que já foi proposto e apresente sua ideia com contexto e exemplos.\n\n[Abrir sugestões](https://arkland.com.br/#/sugestoes)'),
+    'teams': ('Equipes | Encontre seu grupo',
+              'A jornada também é feita em equipe. Conheça as equipes da comunidade e consulte no portal as informações e opções disponíveis para participar.\n\n[Conhecer as equipes](https://arkland.com.br/#/teams-directory)'),
+}
+
 GREETING_REPLIES = (
     "Olá, sobrevivente! Estou por aqui para ajudar na sua jornada pela ARKLAND.",
     "À disposição, sobrevivente! Que sua próxima aventura pelas ilhas seja incrível.",
@@ -71,6 +89,54 @@ TRIGGERS: dict[str, dict[str, Any]] = {
         "aliases": ("votacao", "votacoes", "votar", "enquete", "enquetes"),
     },
 }
+
+# Tópicos de texto simples do canal de chat compartilhado com o ARK. Estes
+# gatilhos não alteram o canal global nem usam embeds.
+GAME_CHAT_TOPICS: dict[str, tuple[str, ...]] = {
+    "BETLAND": ("betland", "bet land", "sorteio"),
+    "VOTACAO": ("votacao", "votacoes", "votar", "enquete", "enquetes"),
+    "SEASON": ("seasonland", "temporada"),
+    "SUPPORT": ("bug", "erro", "problema", "ticket", "suporte"),
+    "SITE": ("site", "website", "arkland.com.br"),
+    "LINK": ("vincular", "vinculacao", "vincular conta"),
+    "STARTER": ("kit inicial", "starter kit"),
+    "CATALOG": ("catalogo", "resgate", "resgates"),
+    "STATUS": ("status", "servidor", "servidores", "mapa", "mapas"),
+    "LIMIT": ("limite", "limites", "structures limit"),
+    "LUMO": ("lumo",),
+}
+
+GAME_CHAT_REPLIES = {
+    "SEASON": "Consulte as informações atuais da SeasonLand no site oficial: arkland.com.br.",
+    "SUPPORT": "Precisa de ajuda? Abra um ticket pelo site arkland.com.br.",
+    "SITE": "Site oficial ARKLAND: arkland.com.br.",
+    "LINK": "Para vincular sua conta do Discord, acesse arkland.com.br e abra a área da sua conta.",
+    "STARTER": "O kit inicial tem condições de elegibilidade. Confira os detalhes no catálogo em arkland.com.br.",
+    "CATALOG": "O catálogo pode ter resgates gratuitos e pagos. Confira as opções atuais em arkland.com.br.",
+    "STATUS": "Consulte o status e os avisos atuais dos serviços em arkland.com.br.",
+    "LIMIT": "Consulte as regras e os limites de estruturas no site ou abra um ticket em arkland.com.br.",
+    "LUMO": "Sou Lumo, assistente de informações da ARKLAND. Para suporte detalhado, abra um ticket em arkland.com.br.",
+}
+
+
+def recognize_game_topic(message: str, aliases: dict[str, Any] | None = None, enabled: dict[str, Any] | None = None) -> str | None:
+    """Reconhece um tópico por palavra/frase completa; retorna o primeiro prioritário."""
+    text = normalize_text(message)
+    # Evita respostas a negações explícitas como "não fale do site".
+    if re.search(r"\b(nao|nunca|pare de|sem falar|nao precisa)\b.{0,35}$", text):
+        return None
+    custom = aliases if isinstance(aliases, dict) else {}
+    priority = ("BETLAND", "VOTACAO", "SEASON", "SUPPORT", "LINK", "STARTER", "CATALOG", "LIMIT", "STATUS", "SITE", "LUMO")
+    for topic in priority:
+        if isinstance(enabled, dict) and enabled.get(topic) is False:
+            continue
+        candidates = list(GAME_CHAT_TOPICS[topic])
+        values = custom.get(topic, [])
+        if isinstance(values, list):
+            candidates.extend(str(value) for value in values[:30] if str(value).strip())
+        if any(_contains_phrase(text, value) for value in candidates):
+            return topic
+    return None
 
 _LICENSE_CONTEXT = re.compile(
     r"\b(licen[cs](?:a|as|e|es)?|comprar|pre[cç]o|custa|valor|rendimento|ganh[oa]|"
@@ -184,6 +250,7 @@ def build_response(match: TriggerMatch, data: dict[str, Any], config: dict[str, 
             lines.append(f"\n\nAcompanhe também o canal de status: <#{channel_id}>.")
         lines.append("\nO painel pode ter atraso em relação às fontes operacionais.")
         return "Status dos sistemas ARKLAND", "".join(lines)
+
     if match.key == "BETLAND":
         campaign = data.get("campaign") if isinstance(data, dict) else None
         if not data.get("ok"):

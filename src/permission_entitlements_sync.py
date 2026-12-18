@@ -614,6 +614,70 @@ def _fetch_permission_players(perm_engine: Engine) -> dict[str, tuple[str, str]]
     return out
 
 
+def read_active_player_license_listing(shop_db_url: str, steam_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Read authoritative permanent/timed Permissions memberships without writing."""
+    ids = list(dict.fromkeys(sid for sid in steam_ids if _is_valid_steam_id(sid)))
+    if not ids:
+        return {}
+    engine = _perm_engine(shop_db_url)
+    if engine is None:
+        raise RuntimeError("Permissions database unavailable")
+    parameters = {f"sid{i}": sid for i, sid in enumerate(ids)}
+    slots = ",".join(":" + key for key in parameters)
+    with engine.connect() as conn:
+        rows = conn.execute(text(f"SELECT SteamId,PermissionGroups,TimedPermissionGroups FROM players WHERE SteamId IN ({slots})"), parameters).fetchall()
+    now = int(time.time())
+    found = {str(row[0]): row for row in rows}
+    result = {}
+    for steam in ids:
+        row = found.get(steam)
+        entries = {"default": {"group": "Default", "expires_epoch": None}}
+        if row:
+            for group in _split_csv_groups(row[1]):
+                entries[group.casefold()] = {"group": group, "expires_epoch": None}
+            for raw in str(row[2] or "").split(","):
+                parts = raw.split(";")
+                if len(parts) != 3 or not parts[2].strip():
+                    continue
+                try:
+                    start, expiry = int(parts[0]), int(parts[1])
+                except ValueError:
+                    continue
+                if not start <= now < expiry:
+                    continue
+                group = parts[2].strip()
+                previous = entries.get(group.casefold())
+                if previous is None or (previous["expires_epoch"] is not None and expiry > previous["expires_epoch"]):
+                    entries[group.casefold()] = {"group": group, "expires_epoch": expiry}
+        result[steam] = sorted(entries.values(), key=lambda entry: (0 if entry["group"].casefold() == "staff" else 1 if entry["group"].casefold() == "default" else 2, entry["expires_epoch"] is not None, entry["group"].casefold()))
+    return result
+
+
+def read_active_player_groups(shop_db_url: str, steam_id: str) -> list[str]:
+    """Leitura compartilhada; não concede nem sincroniza cargos."""
+    if not _is_valid_steam_id(steam_id):
+        return ["Default"]
+    engine = _perm_engine(shop_db_url)
+    if engine is None:
+        return ["Default"]
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT PermissionGroups,TimedPermissionGroups FROM players WHERE SteamId=:steam"), {"steam": steam_id}).first()
+    if not row:
+        return ["Default"]
+    groups, now = _split_csv_groups(row[0]), int(time.time())
+    for value in str(row[1] or "").split(","):
+        parts = value.split(";")
+        if len(parts) < 3:
+            continue
+        try:
+            start, expiry = int(parts[0]), int(parts[1])
+        except ValueError:
+            continue
+        if start <= now < expiry and parts[2].strip():
+            groups.append(parts[2].strip())
+    return _dedupe_groups(["Default", *groups])
+
+
 def _player_has_managed_permission_only(perm_pg: str, perm_tpg: str) -> bool:
     actual_perm = _split_csv_groups(perm_pg)
     actual_timed = _parse_timed_groups(perm_tpg)

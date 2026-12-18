@@ -10,7 +10,6 @@ from pathlib import Path
 
 from rcon_bridge import rcon_command
 
-SERVER_ID = "05_the_island_hybrido_75f922"
 FIELDS = ("stack", "stack_weight", "cooldown_seconds")
 _LOCK = threading.Lock()
 _CLASS = re.compile(r"/Game/[A-Za-z0-9_/]+\.[A-Za-z0-9_]+_C", re.ASCII)
@@ -30,6 +29,7 @@ def _configured_maps():
     try:
         servers = _SERVER_CATALOG() or []
     except Exception:
+        _LOG.exception("ItemManager: não foi possível carregar o catálogo de servidores")
         return result
     for server in servers:
         if not isinstance(server, dict):
@@ -38,7 +38,12 @@ def _configured_maps():
         if not server_id:
             continue
         name = str(server.get("label") or server.get("server_name") or server.get("map_name") or server_id).strip()
-        root = server.get("root") or server.get("game_root") or server.get("shooter_game_root")
+        root = (
+            server.get("root")
+            or server.get("game_root")
+            or server.get("shooter_game_root")
+            or server.get("install_dir")
+        )
         plugin_path = server.get("plugin_config_path") or server.get("moderation_config_path")
         if not root and isinstance(plugin_path, str):
             normalized = plugin_path.replace("\\", "/")
@@ -79,11 +84,9 @@ def _merge_map(primary, fallback):
 
 def maps():
     raw = os.environ.get("MODERATION_ITEM_MAPS")
-    if raw:
-        configured = json.loads(raw)
-    else:
-        root = os.environ.get("MODERATION_PILOT05_ROOT")
-        configured = {SERVER_ID: {"name": "05 The Island Híbrido", "root": root, "port": 32334}} if root else {}
+    configured = json.loads(raw) if raw else {}
+    if not isinstance(configured, dict):
+        raise ValueError("Catálogo de mapas do ItemManager inválido")
     catalog = _configured_maps()
     result = {server_id: dict(value) for server_id, value in catalog.items()}
     for server_id, value in configured.items():

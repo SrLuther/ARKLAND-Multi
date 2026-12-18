@@ -65,10 +65,18 @@ def test_index_links_manifest_and_pwa_script():
     assert "data-pwa-install" in html
 
 
+def test_limits_form_assets_follow_web_build(client, monkeypatch):
+    monkeypatch.setattr("app._web_build_id", lambda: "test-release")
+    html = client.get("/").get_data(as_text=True)
+    assert '/structure-limits-ui.js?v=test-release' in html
+    assert '/structure-limits.css?v=test-release' in html
+    assert 'structure-limits-ui.js?v=0.9.7' not in html
+
+
 def test_pwa_service_worker_skips_species_icons(client):
     """Imagens de espécie não entram no Cache Storage (agravante, não causa SQL)."""
     body = client.get("/service-worker.js").get_data(as_text=True)
-    assert "arkland-webstore-static-v5" in body
+    assert "arkland-webstore-static-v6" in body
     assert "isHeavyImageAsset" in body
     assert "/species/icons/" in body
     assert "PRECACHE_URLS" in body or "/icons/icon-192.png" in body

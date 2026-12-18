@@ -29,7 +29,7 @@ class AsmPanelApp(Protocol):
     _asm_panel_vars: dict[str, dict[str, Any]]
 
     def _show_frame(self, frame_name: str) -> None: ...
-    def _asm_start_server(self, srv: AsmServerConfig) -> None: ...
+    def _asm_start_server(self, srv: AsmServerConfig, no_mods: bool = False, *, hide_console: bool = False) -> None: ...
     def _asm_stop_server(self, server_id: str) -> None: ...
     def _asm_restart_server(self, srv: AsmServerConfig) -> None: ...
     def _rebuild_server_sidebar(self) -> None: ...
@@ -254,8 +254,10 @@ def build_asm_server_panel(
         app._asm_restart_server(srv)
         _refresh_action_btns()
 
+    start_controls = ctk.CTkFrame(hdr, fg_color="transparent")
+    start_controls.grid(row=0, column=2, padx=(0, 4), pady=12, sticky="e")
     btn_start = ctk.CTkButton(
-        hdr,
+        start_controls,
         text="▶  Iniciar",
         width=96,
         height=34,
@@ -266,7 +268,18 @@ def build_asm_server_panel(
         font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
         command=_on_start,
     )
-    btn_start.grid(row=0, column=2, padx=(0, 4), pady=12, sticky="e")
+    btn_start.pack(side="left")
+    start_menu = tk.Menu(start_controls, tearoff=False)
+    start_menu.add_command(label="Iniciar com console oculto", command=lambda: app._asm_start_server(srv, hide_console=True))
+
+    def _show_start_menu() -> None:
+        try:
+            start_menu.tk_popup(btn_start_more.winfo_rootx(), btn_start_more.winfo_rooty()+btn_start_more.winfo_height())
+        finally:
+            start_menu.grab_release()
+
+    btn_start_more = ctk.CTkButton(start_controls, text="▾", width=26, height=34, command=_show_start_menu)
+    btn_start_more.pack(side="left", padx=(2, 0))
 
     btn_stop = ctk.CTkButton(
         hdr,
@@ -306,6 +319,7 @@ def build_asm_server_panel(
         is_running = status == "running"
         is_busy = status in ("starting", "stopping", "restarting")
         editable = is_config_editable(status)
+        btn_start_more.configure(state="disabled" if (is_running or is_busy) else "normal")
         btn_start.configure(
             state="disabled" if (is_running or is_busy) else "normal",
             fg_color="#052e16" if not (is_running or is_busy) else acc_mb,
@@ -1975,7 +1989,7 @@ def _build_auto_management(sf, srv, vars_ref, bg, accent):
         [
             (
                 "Iniciar ao abrir o app",
-                "Sobe este servidor automaticamente quando o ARKLAND abre (ex.: após reinício do Windows).",
+                "Sobe este servidor automaticamente com console oculto quando o ARKLAND abre (ex.: após reinício do Windows).",
             ),
             (
                 "Reinício automático",

@@ -1,5 +1,6 @@
 """Regressões do instalador oficial do Chat Arkland."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -93,3 +94,80 @@ def test_shop_panel_has_chat_install_button_in_equal_width_grid() -> None:
     assert '("💬  Instalar ChatArkland"' in source
     assert 'act_row.grid_columnconfigure(column, weight=1, uniform="shop-actions")' in source
     assert "row=index // 4" in source
+
+
+def _chat_plugin_dir(root: Path) -> Path:
+    return root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "ChatArkland"
+
+
+def test_install_chatarkland_seeds_server_identity_in_new_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A per-server install writes ServerKey/ApiUrl/ApiKey in ObserveOnly mode."""
+    monkeypatch.setattr(
+        shop_integration, "resolve_plugin_api_url", lambda _shop: "http://10.0.0.5:27199",
+    )
+
+    class _Shop:
+        api_key = "unit-test-key"
+
+    copied, notes = install_chatarkland_to_server(
+        str(tmp_path), server_key="tek:map-05", shop=_Shop(),  # type: ignore[arg-type]  # minimal stand-in for ShopGlobalConfig
+    )
+
+    data = json.loads((_chat_plugin_dir(tmp_path) / "config.json").read_text(encoding="utf-8"))
+    assert notes == []
+    assert "ChatArkland.dll" in " ".join(copied)
+    assert data["Local"]["ServerKey"] == "tek:map-05"
+    assert data["Local"]["ApiUrl"] == "http://10.0.0.5:27199"
+    assert data["Local"]["ApiKey"] == "unit-test-key"
+    assert data["Local"]["ObserveOnly"] is True
+    assert "Shared" in data
+
+
+def test_native_installers_refuse_running_selected_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ChatArkland and Moderation never replace DLLs of the running map."""
+    import psutil
+
+    exe = tmp_path / "ShooterGame" / "Binaries" / "Win64" / "ShooterGameServer.exe"
+
+    class _Proc:
+        info = {"name": "ShooterGameServer.exe", "exe": str(exe)}
+
+    monkeypatch.setattr(psutil, "process_iter", lambda *_args, **_kwargs: [_Proc()])
+
+    chat_copied, chat_notes = install_chatarkland_to_server(str(tmp_path))
+    mod_copied, mod_notes = shop_integration.install_moderation_to_server(str(tmp_path))
+
+    assert chat_copied == [] and mod_copied == []
+    assert "Pare somente o servidor selecionado" in chat_notes[0]
+    assert "Pare somente o servidor selecionado" in mod_notes[0]
+    assert not _chat_plugin_dir(tmp_path).exists()
+
+
+def test_install_chatarkland_all_passes_server_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Batch installs from the Loja tab seed the same identity as per-server installs."""
+    calls: list[tuple[str, str, object]] = []
+
+    def _fake_install(install_dir: str, **kwargs: object) -> tuple[list[str], list[str]]:
+        calls.append((install_dir, str(kwargs.get("server_key")), kwargs.get("shop")))
+        return ["ChatArkland.dll"], []
+
+    class _Srv:
+        id = "map-01"
+        name = "Mapa 01"
+        install_dir = "X:/fake"
+
+    class _Cm:
+        class config:  # noqa: N801 - mirrors ConfigManager.config attribute
+            shop = object()
+
+        servers = [_Srv()]
+
+    monkeypatch.setattr(shop_integration, "install_chatarkland_to_server", _fake_install)
+    ok, errors = shop_integration.install_chatarkland_all(_Cm())  # type: ignore[arg-type]  # duck-typed ConfigManager stub
+
+    assert errors == []
+    assert ok and calls == [("X:/fake", "classic:map-01", _Cm.config.shop)]

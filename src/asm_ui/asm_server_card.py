@@ -321,6 +321,9 @@ def build_asm_server_card(app: "ARKServerManagerApp", parent: tk.Widget,
 
     menu = tk.Menu(card, tearoff=False, bg=toolbar_bg, fg=t_sec,
                    activebackground=th.get("nav_hover", "#162032"), activeforeground=t_pri)
+    if not is_running and not is_busy:
+        menu.add_command(label="Iniciar com console oculto", command=lambda s=srv: app._asm_start_server(s, hide_console=True))
+        menu.add_separator()
     menu.add_command(label="Backup e restauração", command=lambda s=srv: app._asm_open_save_restore(s))
     menu.add_command(label="Mods / Workshop", command=lambda s=srv: app._asm_open_workshop(s))
     menu.add_command(label="Arquivos", command=lambda s=srv: app._asm_open_file_manager(s))

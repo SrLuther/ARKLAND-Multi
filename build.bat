@@ -1,5 +1,10 @@
 @echo off
 setlocal EnableDelayedExpansion
+set "PYINSTALLER_CLEAN=--clean"
+if /I "%ARKLAND_INCREMENTAL_FREEZE%"=="1" (
+    set "PYINSTALLER_CLEAN="
+    echo Empacotamento incremental: reutilizando caches verificados pelo PyInstaller.
+)
 echo ============================================================
 echo  ARKLAND - Server Manager  -  Build Script
 echo ============================================================
@@ -270,11 +275,32 @@ if exist "%~dp0plugin\ChatArkland\build_cl.bat" (
 :skip_chatarkland_build
 echo.
 
+echo [1j/4] Building StructureLimits.dll + ARKLAND-OwnerIndexer.exe...
+if defined BUILD_PLUGIN_LIST (
+    echo ,%BUILD_PLUGIN_LIST%, | findstr /i /c:",StructureLimits," >nul
+    if errorlevel 1 goto :skip_structurelimits_build
+)
+if exist "%~dp0plugin\StructureLimits\build_cl.bat" (
+    rem build_cl.bat freezes the OwnerIndexer helper with CHAT_PYTHON.
+    set "CHAT_PYTHON=%PYTHON%"
+    powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName StructureLimits -BuildScript "%~dp0plugin\StructureLimits\build_cl.bat"
+    set SL_BUILD=!errorlevel!
+    if !SL_BUILD! neq 0 (
+        echo [ERRO] StructureLimits build failed; refusing to package an old DLL.
+        exit /b 1
+    )
+) else (
+    echo [ERRO] plugin\StructureLimits\build_cl.bat not found.
+    exit /b 1
+)
+:skip_structurelimits_build
+echo.
+
 :after_plugin_builds
 
 :: -- Gera o execut?vel --------------------------------------------------------
 echo [2/4] Gerando executavel com PyInstaller (modo onefile)...
-"%PYTHON%" -m PyInstaller --clean --noconfirm "%~dp0ARKLAND-Multi.spec"
+"%PYTHON%" -m PyInstaller !PYINSTALLER_CLEAN! --noconfirm "%~dp0ARKLAND-Multi.spec"
 if !errorlevel! neq 0 (
     echo [ERRO] PyInstaller falhou. Verifique os erros acima.
     pause
@@ -284,7 +310,7 @@ echo       Executavel: dist\ARKLAND-ServerManager.exe
 echo.
 
 echo [2b/4] Gerando ARKLAND-Updater.exe...
-"%PYTHON%" -m PyInstaller --clean --noconfirm "%~dp0ARKLAND-Updater.spec"
+"%PYTHON%" -m PyInstaller !PYINSTALLER_CLEAN! --noconfirm "%~dp0ARKLAND-Updater.spec"
 if !errorlevel! neq 0 (
     echo [ERRO] PyInstaller falhou ao gerar ARKLAND-Updater.exe.
     pause
@@ -303,7 +329,7 @@ if !errorlevel! neq 0 (
 echo.
 
 echo [2d/4] Gerando ARKLAND-WebStore.exe...
-"%PYTHON%" -m PyInstaller --clean --noconfirm "%~dp0ARKLAND-WebStore.spec"
+"%PYTHON%" -m PyInstaller !PYINSTALLER_CLEAN! --noconfirm "%~dp0ARKLAND-WebStore.spec"
 if !errorlevel! neq 0 (
     echo [ERRO] PyInstaller falhou ao gerar ARKLAND-WebStore.exe.
     pause
@@ -336,7 +362,8 @@ goto :build_done
 echo       Inno Setup: %ISCC%
 "%ISCC%" /Q "%~dp0setup.iss"
 if !errorlevel! neq 0 (
-    echo [AVISO] Inno Setup retornou erro. Verifique setup.iss.
+    echo [ERRO] Inno Setup falhou; nenhum instalador anterior deve ser publicado.
+    exit /b 1
 ) else (
     echo       Installer gerado em: installer\
 )

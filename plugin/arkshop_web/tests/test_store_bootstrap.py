@@ -66,7 +66,7 @@ def test_service_worker_does_not_cache_bootstrap(client):
     assert "/api/store/bootstrap" in body
     assert "isPublicCatalog" in body
     assert "store/bootstrap" in body.lower() or "bootstrap" in body
-    assert "arkland-webstore-static-v5" in body
+    assert "arkland-webstore-static-v6" in body
     assert "no-store" in body
     assert "skipWaiting" in body
     assert "isHeavyImageAsset" in body

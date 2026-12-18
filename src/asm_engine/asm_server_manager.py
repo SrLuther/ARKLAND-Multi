@@ -1007,7 +1007,7 @@ class AsmServerManager:
         strategy: str = "",
         notify: bool = True,
     ) -> bool:
-        """Anexa PID ao instance STOPPED.
+        """Anexa PID ao instance STOPPED ou CRASHED.
 
         Com notify=False o caller DEVE emitir RUNNING fora do lock (evita deadlock
         com clear_force_day_pending / force_day no callback de status).
@@ -1066,7 +1066,7 @@ class AsmServerManager:
         except Exception:
             return False
 
-    def scan_running_servers(self, servers: List[AsmServerConfig]) -> int:
+    def scan_running_servers(self, servers: List[AsmServerConfig], *, log_missing: bool = True) -> int:
         """Reconecta ShooterGameServer com várias estratégias independentes.
 
         Ordem de preferência (melhor score vence por mapa):
@@ -1247,7 +1247,7 @@ class AsmServerManager:
                 else:
                     miss.append(f"last_pid={cached}-invalid")
 
-            if cfg.id not in best:
+            if log_missing and cfg.id not in best:
                 try:
                     self._on_log(
                         f"Reconnect [{cfg.name or cfg.id}] FALHOU: {', '.join(miss) or 'sem path sob install_dir'}",
@@ -1288,7 +1288,8 @@ class AsmServerManager:
         return self.scan_running_servers([cfg]) > 0
 
     def start(self, cfg: AsmServerConfig,
-              on_done: Optional[Callable[[bool, str], None]] = None) -> None:
+              on_done: Optional[Callable[[bool, str], None]] = None,
+              *, hide_console: bool = False) -> None:
         """Inicia o servidor em thread separada.
         Args:
             on_done: callback(success: bool, message: str) — chamado ao terminar
@@ -1378,11 +1379,11 @@ class AsmServerManager:
         if self._on_status:
             self._on_status(cfg.id, ASM_STATUS_STARTING)
 
-        t = threading.Thread(target=self._start_worker, args=(cfg, inst, on_done), daemon=True)
+        t = threading.Thread(target=self._start_worker, args=(cfg, inst, on_done, hide_console), daemon=True)
         t.start()
 
     def _start_worker(self, cfg: AsmServerConfig, inst: AsmServerInstance,
-                      on_done: Optional[Callable[[bool, str], None]]) -> None:
+                      on_done: Optional[Callable[[bool, str], None]], hide_console: bool = False) -> None:
         try:
             # 0a. Remove pastas de mod na blacklist (ex.: Mek que causa crash)
             if cfg.install_dir:
@@ -1458,7 +1459,7 @@ class AsmServerManager:
             # O botão Start deve SEMPRE lançar um novo processo para garantir
             # que o GUS.ini recém-escrito seja lido pelo servidor. Reutilizar
             # um processo já em execução manteria o nome/config antigos.
-            if _run_server_cmd_path is not None and _PSUTIL_OK:
+            if not hide_console and _run_server_cmd_path is not None and _PSUTIL_OK:
                 try:
                     _launch_time = datetime.now()
                     _compat_saved = os.environ.pop('__COMPAT_LAYER', None)
@@ -1477,10 +1478,22 @@ class AsmServerManager:
 
             # 5. Fallback: Popen direto (psutil indisponível ou startfile falhou)
             if proc is None and not _startfile_called:
+                startupinfo = None
+                launch_options: dict[str, Any] = {}
+                if hide_console:
+                    # Same console visibility as Start-Process -WindowStyle Hidden.
+                    # Keep the console allocated and preserve normal process tracking.
+                    from ..server_manager import _build_server_env
+                    startupinfo = subprocess.STARTUPINFO()
+                    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                    startupinfo.wShowWindow = subprocess.SW_HIDE
+                    launch_options["env"] = _build_server_env()
                 proc = subprocess.Popen(
                     full_cmd,
                     cwd=str(exe.parent),
                     creationflags=subprocess.CREATE_NEW_CONSOLE | _CREATE_BREAKAWAY_FROM_JOB,  # type: ignore[attr-defined]
+                    startupinfo=startupinfo,
+                    **launch_options,
                 )
 
             with inst._lock:

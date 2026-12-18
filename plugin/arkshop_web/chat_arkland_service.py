@@ -451,7 +451,7 @@ class ChatArklandService:
                 continue
             _result, code = ingest_session_event(db, {"steam_id": steam, "server_id": monitor_server, "session_id": session_id,
                 "player_name": player["name"], "character_id": str(player.get("character_id", "")),
-                "tribe_id": str(player.get("tribe_id", "")), "tribe_name": player.get("tribe_name", "")}, "heartbeat" if monitor else "connect", now=now)
+                "tribe_id": str(player.get("tribe_id", "")), "tribe_name": player.get("tribe_name", "")}, "heartbeat" if monitor else "connect", now=now, authoritative_profile=True)
             if code >= 400:
                 raise ValueError("Snapshot de sessão inválido.")
             if fresh:

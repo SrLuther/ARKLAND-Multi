@@ -1,7 +1,7 @@
 # Changelog
 
-<!-- Gerado: 2026-12-15 12:31:59 -->
-<!-- Total de versões: 613 | Primeira: 1.12.58 -->
+<!-- Gerado: 2026-12-17 20:19:20 -->
+<!-- Total de versões: 619 | Primeira: 1.12.58 -->
 
 <!-- markdownlint-disable MD024 -->
 
@@ -47,23 +47,6 @@
 - Gerenciador: corrige a criação de pastas locais de cluster em unidades Windows e restaura contagem A2S, rótulos e cache isolado no painel Discord.
 - Validação: adiciona a compilação e os testes offline do Chat Arkland; testes dentro do jogo e comunicação com servidores ARK online continuam pendentes durante a reinstalação dos mapas 01–04.
 
-## [1.12.52] - 2026-12-09
-
-### Other
-
-- Moderation: corrige a descoberta da raiz do servidor para carregar as regras persistentes do mapa e elimina opções duplicadas de relatórios antigos no seletor.
-- ARKLAND Multi: integra o plugin Moderation opcional ao instalador e à aba de plugins; a build recompila a DLL antes de empacotar e preserva a configuração existente ao instalar.
-- Web Store: inclui as rotas, páginas administrativas e migrações do Moderation, mantendo os recursos de homologação desativados por padrão.
-- Gerenciador: melhora a reconciliação de processos de servidor em estado de falha antes de iniciar uma nova instância.
-
-## [1.12.51] - 2026-12-08
-
-### Other
-
-- Gerenciador: adiciona Moderation aos plugins oficiais, com instalação/atualização embutida por servidor e atualização em todos os mapas.
-- ItemManager: considera o cadastro completo de servidores além dos mapas habilitados no piloto e mostra servidores com relatórios no seletor.
-- Moderation: corrige a integração do catálogo de mapas na aba administrativa sem alterar arquivos ou reiniciar servidores.
-
 ## [1.12.53] - 2026-12-10
 
 ### Refactor
@@ -73,6 +56,71 @@
 ### Other
 
 - Atendimento: espelha horizontalmente somente o robô do botão de ajuda para olhar à esquerda, mantendo a placa legível e compensando o movimento horizontal das pupilas para acompanhar o cursor. Recupera neste checkout o componente do robô já presente na versão publicada.
+- Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.
+- StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.
+- StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.
+- Painel de limites: corrige URLs fixas dos assets para acompanhar a versão da Web Store e impede que o service worker reutilize JavaScript/CSS antigos desse formulário. Resolve a permanência do LEE somente de leitura após atualizar para uma versão com LEE personalizado.
+- Painel de limites: alinha rótulos e campos de nome, blueprint, LEG e LEE pelo topo, mantendo o texto de ajuda abaixo do LEE e o botão Remover alinhado às caixas. Atualiza a explicação dos modos automático e personalizado.
+
+## [1.12.52] - 2026-12-09
+
+### Other
+
+- ItemManager: corrige a raiz de instalação dos mapas, associa IDs antigos de relatórios ao servidor cadastrado sem criar opções duplicadas e mostra regras salvas por mapa.
+- Gerenciador TEK: permite reconciliar processos externos em estado CRASHED sem anexar novamente o mesmo processo ou um PID sem idade verificada.
+
+## [1.12.51] - 2026-12-08
+
+### Other
+
+- Plugin manager: adiciona instalação e atualização do Moderation, preservando config.json existente e exigindo que o servidor selecionado esteja parado.
+- Moderation no WebStore: adiciona as páginas e APIs de notificações de tribos e relatórios ItemManager; a lista de mapas combina os servidores cadastrados e os configurados explicitamente.
+- Instalador: inclui a DLL, PluginInfo e configuração padrão do Moderation; versões do plugin sincronizadas com o gerenciador.
+
+## [1.12.50] - 2026-12-04
+
+### Other
+
+- Libera a venda autorizada da licença global: uma contratação e um vencimento de 30 dias compartilhados pelos cinco mapas. Pendências de distribuição são informativas e não bloqueiam a venda nem exigem novas compras ou repetição de testes nos demais mapas. Preserva débito transacional, idempotência e confirmação da projeção por servidor.
+- Gerenciador inclui StructureLimits 0.9.20-dev e OwnerIndexer 1.0.1 para instalação/atualização pelos controles existentes. Mantém configurações de limites já salvas. Validados no mapa 5: extras com licença, recusa após expiração, retenção de itens e preservação das nove estruturas; limite temporário de teste já restaurado.
+
+## [1.12.49] - 2026-12-04
+
+### Other
+
+- Limites de estruturas: substitui a cópia da origem bruta por consulta de destino próximo no jogo. Exige administrador conectado a pé, piso conferido e espaço livre para o personagem; falhas e DLLs sem suporte não fornecem comando. Não executa teleporte nem promete impedir falhas do cliente. StructureLimits 0.9.20-dev adiciona consulta RCON somente de leitura.
+
+## [1.12.48] - 2026-12-04
+
+### Other
+
+- Minha Área / Limites de estruturas: adiciona menu suspenso de mapas e exibe apenas os limites do servidor escolhido, preservando a seleção ao atualizar. Mantém autenticação, consulta privada e os estados reais de licença e inventário.
+
+## [1.12.47] - 2026-12-03
+
+### Other
+
+- Atendimento: espelha o robô para olhar à esquerda, preserva a leitura da placa e compensa o movimento das pupilas para acompanhar o cursor.
+- StructureLimits 0.9.17-dev (experimental): adiciona licença persistente de 30 dias, renovação acumulada, revogação e débito/recibo/ledger na mesma transação, sem cobrança duplicada. Integra projeção por mapa e consumo por worker da DLL; o painel distingue validade registrada de confirmação pelo jogo e lista os impedimentos para contratar. A venda depende da política offline, certificação atual e fiscalização geral homologada; não ativa bloqueio geral.
+- Atualização remota: distribuição direta por SSH com backup do executável e do banco, migração explícita das tabelas de licenças e troca da DLL sem reiniciar os processos dos mapas. Servidores com jogadores aguardam ficar vazios antes da aplicação. Preserva configurações, cotas e estruturas existentes.
+- Validação de StructureLimits (experimental): corrige o runner dos testes C++ para detectar também encerramento anormal com código negativo, evitando aprovação falsa. Adiciona cobertura de licença persistente, revogação sem remover estruturas, reinício, integridade da projeção e concorrência/rollback financeiro.
+- StructureLimits 0.9.16-dev: separa a frase de capacidades extras (LPE/LEE) e licença em uma linha própria, abaixo de todos os limites específicos de /limites, preservando os valores e as regras de capacidade.
+
+## [1.12.46] - 2026-11-29
+
+### Other
+
+- Minha Área / Limites de estruturas: substitui a consulta SQL ainda não integrada pela leitura dos inventários nativos. Identifica a tribo do SteamID autenticado pela lista nativa recente e separa estruturas solo explicitamente vinculadas. Exibe LPG, LPE, LEG e LEE personalizado; dados observados, incompletos, antigos ou indisponíveis têm estados distintos, sem inventar zero ou atribuição de autoria.
+- Limites do jogador: resposta privada sem cache, sem aceitar SteamID informado na URL; testes de isolamento entre contas/tribos, origem por instância, validade, saúde do journal e formatação do painel. Licença comercial persistente e histórico ainda não estão integrados; contratação continua sem cobrança, embora preço/política estejam configurados.
+- Operação dos limites: StructureLimits 0.9.15-dev e ChatArkland 0.1.4 conferidos em 03/04/05 durante parada autorizada, com backups e pilotos/bloqueio geral desligados. LPG persistido em 2.500 para os cinco servidores no painel e nos arquivos nativos existentes; blueprints e extras específicos preservados.
+- StructureLimits 0.9.15-dev: proprietários em blocos de até 64 passos/500 µs e catálogo de classes montado no worker do journal. Publica apenas candidatos completos, reinicia quando as fontes mudam e mede tempos reais. Status periódico deixa de repetir conferência integral; fiscalização mantém validação completa e atual. DLL/núcleo C++ e 39 testes Python aprovados; validação experimental inicial no 05; aplicada posteriormente durante parada autorizada em 03/04/05, com bloqueio desligado.
+- Chat Arkland 0.1.4: listagem de /licencas no HUD em laranja, mantendo escala, duração e validade dos dados. DLL e núcleo aprovados; aplicada em 04/05 por recarga do plugin, preservando os processos dos mapas. Contraste aguarda conferência visual em jogo.
+
+## [1.12.45] - 2026-11-29
+
+### Other
+
+- StructureLimits 0.9.14-dev: corrige travessia da lista nativa de tribos usando o tamanho real informado pelo jogo em vez do tamanho do tipo opaco do SDK. Regressão para múltiplas tribos e buffers inválidos; compilação e testes do núcleo aprovados. Aplicação controlada somente nos mapas 04 e 05; mantém observação sem bloqueio.
 - Painel administrativo de limites: adiciona Copiar teleporte em cada estrutura, gerando cheat SetPlayerPos X Y Z pelas coordenadas observadas. Corrige o repasse de position pela API e mantém o botão desabilitado quando faltam coordenadas válidas.
 - StructureLimits 0.9.13-dev: corrige suspensão após exceder 5 ms na conferência de cotas. Aplicada no 05 e validada em testes solo do AutoCrafter, timeout/recuperação, reconexão e pilotos LPG/LPE, com retenção de itens e renovação acumulada. Pilotos encerrados e estruturas de teste recolhidas; homologação geral, demais classes e integração comercial permanecem pendentes.
 - StructureLimits 0.9.12-dev: prepara detecção automática de nome/ID de tribos offline por auxiliar local supervisionado. Reconstrói o índice após mudanças das fontes, com cópias estáveis, conferência de identidade e hashes, atualização atômica e prioridade dos dados nativos. Pacote inclui o auxiliar; falhas continuam explícitas, sem inventar atribuições nem ativar fiscalização. Aplicação e teste em jogo pendentes.
@@ -299,7 +347,7 @@
 
 - Correção (Listagem Steam): só informa servidor listado quando há resposta A2S pública válida e confirmação da Steam; um registro mestre obsoleto sozinho não gera estado ONLINE · Steam. Motivo: evitar exibir como online/listado um servidor cuja lista ainda não confirma a publicação.
 
-## [Unreleased] - 2026-11-22
+## [1.12.45] - 2026-11-22
 
 > Status: **UNDEFINED** — alterações locais, ainda não publicadas.
 
@@ -313,7 +361,7 @@
 - Plugin Structure Limits (UNDEFINED): amplia testes locais para snapshot válido, corrupção, identidade errada, snapshot antigo nunca validado, arquivo temporário órfão sem snapshot final e retry do worker; build MSVC C++20 passou. Motivo: verificar recuperação e retenção em falhas simuladas sem acessar produção; testes não simulam queda de energia real, hook Ark, MySQL ou servidor ativo.
 - Plugin Structure Limits (UNDEFINED): adiciona probe ArkServerAPI compilável, desativado por padrão, que observa IsAllowedToBuild apenas na verificação final, chama a implementação original antes e registra resultado e identidades disponíveis sem interferir na construção. Motivo: coletar evidência de chamadas do hook antes de projetar veto; resultado esperado: diagnósticos sem bloquear jogadores. O DLL compilou/linkou com o SDK local, mas não foi instalado ou executado; consumo de materiais e comportamento em runtime continuam desconhecidos.
 
-## [Unreleased] - 2026-11-21
+## [1.12.45] - 2026-11-21
 
 > Status: **UNDEFINED** — alterações locais, ainda não publicadas.
 

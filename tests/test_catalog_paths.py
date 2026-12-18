@@ -57,6 +57,9 @@ def test_load_settings_migrates_ephemeral_config_path(tmp_path, monkeypatch):
 
     web_dir = Path(__file__).resolve().parent.parent / "plugin" / "arkshop_web"
     sys.path.insert(0, str(web_dir))
+    # app.py imports structure_limits_control, which needs the vendored arkparser
+    # (the frozen WebStore adds it through ARKLAND-WebStore.spec pathex).
+    sys.path.insert(0, str(web_dir / "vendor"))
     os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")
     import app as app_module
 
@@ -337,6 +340,9 @@ def test_app_data_dir_delegates_to_webstore_data_dir(tmp_path, monkeypatch):
 
     web_dir = Path(__file__).resolve().parent.parent / "plugin" / "arkshop_web"
     sys.path.insert(0, str(web_dir))
+    # app.py imports structure_limits_control, which needs the vendored arkparser
+    # (the frozen WebStore adds it through ARKLAND-WebStore.spec pathex).
+    sys.path.insert(0, str(web_dir / "vendor"))
     os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")
     import app as app_module
 

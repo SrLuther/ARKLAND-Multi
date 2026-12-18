@@ -18,6 +18,9 @@ def on_server_status_change(app: "ARKServerManagerApp", server_id: str, status: 
         sv: Optional[tk.StringVar]  = w.get("_status_var")
         sl: Optional[ctk.CTkLabel]  = w.get("_status_lbl")
         ss: Optional[ctk.CTkButton] = w.get("_start_stop_btn")
+        hidden_start = w.get("_hidden_start_btn")
+        if hidden_start:
+            hidden_start.configure(state="normal" if status == SERVER_STATUS_STOPPED else "disabled")
         if sv:
             sv.set(label)
         if sl:

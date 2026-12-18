@@ -19,7 +19,7 @@
 
     Gates obrigatórios (falham o release se em falta):
       - Entrada CHANGELOG em src/version.py para a versão do app
-      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, Moderation, ChatArkland):
+      - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, StructureLimits, Moderation, ChatArkland):
         se o código C++ mudou desde o último bump, exige plugin_version.txt maior
         + secção no plugin/*/CHANGELOG.md (scripts/check_plugin_release_gate.py)
 
@@ -28,10 +28,15 @@
 
 .EXAMPLE
     .\_release.ps1 -Version "1.2.2"
+
+.EXAMPLE
+    .\_release.ps1 -Version "1.12.43" -PrepareOnly
+    Prepara metadados, changelog, executaveis e instalador sem commit/push/publicacao.
 #>
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Version
+    [string]$Version,
+    [switch]$PrepareOnly
 )
 
 Set-StrictMode -Version Latest
@@ -72,7 +77,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 # ── 0b) Gate de versão dos plugins (código alterado ⇒ bump + CHANGELOG) ───────
-Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos e Moderation)..."
+Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos, StructureLimits, Moderation e ChatArkland)..."
 & $python (Join-Path $root "scripts\check_plugin_release_gate.py")
 if ($LASTEXITCODE -ne 0) {
     Write-Fail "Gate de plugins falhou. Bumpe plugin_version.txt + plugin/*/CHANGELOG.md e sincronize com scripts\sync_plugin_versions.py antes de continuar."
@@ -161,7 +166,7 @@ Write-Ok "src\version.py  →  BUILD_DATE = $date"
 # PluginInfo.json sincronizado a partir de plugin_version.txt (sem --from-app)
 & $python (Join-Path $root "scripts\sync_plugin_versions.py") --all
 if ($LASTEXITCODE -ne 0) { Write-Fail "scripts\sync_plugin_versions.py --all falhou" }
-Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (8 plugins oficiais)"
+Write-Ok "PluginInfo.json  →  sincronizado com plugin_version.txt (plugins oficiais)"
 
 # CHANGELOG.md gerado a partir de version.py
 & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
@@ -177,19 +182,27 @@ $pluginBuildPaths = [ordered]@{
     CustomShop = "plugin/CustomShop/src"
     CustomDinoDeliver = "plugin/CustomDinoDeliver/src"
     ArkPlayer = "plugin/ArkPlayer/src"
-    FazendaRecursos = "plugin/FazendaRecursos/src"
-    Moderation = "plugin/Moderation/src"
     ArkEventHunt = "plugin/ArkEventHunt/src"
     EngramLevel = "plugin/EngramLevel/src"
+    FazendaRecursos = "plugin/FazendaRecursos/src"
+    Moderation = "plugin/Moderation/src"
     ChatArkland = "plugin/ChatArkland/src"
+    StructureLimits = "plugin/StructureLimits"
 }
 $pluginsToBuild = New-Object System.Collections.Generic.List[string]
 foreach ($pluginName in $pluginBuildPaths.Keys) {
     $sourceRoot = $pluginBuildPaths[$pluginName]
-    $changed = @()
-    try { $changed = @(& git diff --name-only HEAD -- $sourceRoot 2>$null -ErrorAction SilentlyContinue) } catch {}
-    try { $changed += @(& git ls-files --others --exclude-standard -- $sourceRoot 2>$null -ErrorAction SilentlyContinue) } catch {}
-    if ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' }) {
+    $dllPath = Join-Path $root "plugin\$pluginName\bin\$pluginName.dll"
+    $missingPackageBinary = -not (Test-Path -LiteralPath $dllPath)
+    if ($pluginName -eq "StructureLimits" -and
+        -not (Test-Path -LiteralPath (Join-Path $root "plugin\StructureLimits\bin\ARKLAND-OwnerIndexer.exe"))) {
+        $missingPackageBinary = $true
+    }
+    $changed = @(cmd.exe /d /c "git diff --name-only HEAD -- $sourceRoot 2>nul")
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes de $pluginName" }
+    $changed += @(cmd.exe /d /c "git ls-files --others --exclude-standard -- $sourceRoot 2>nul")
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao verificar fontes novas de $pluginName" }
+    if ($missingPackageBinary -or ($changed | Where-Object { $_ -match '\.(cpp|c|h|hpp|cc|cxx)$' -or $_ -match '/CMakeLists\.txt$' -or ($pluginName -eq "StructureLimits" -and $_ -match '\.(py|spec|bat)$') })) {
         $pluginsToBuild.Add($pluginName)
     }
 }
@@ -198,6 +211,7 @@ $env:BUILD_PLUGIN_LIST = if ($pluginsToBuild.Count) { $pluginsToBuild -join "," 
 Write-Host "      Plugins recompilados nesta versao: $($env:BUILD_PLUGIN_LIST)"
 # 2>&1 faz o merge de stderr→stdout no nível do cmd, evitando NativeCommandError
 # quando $ErrorActionPreference = Stop e o script está num pipeline (Tee-Object).
+$buildStartedAtUtc = [DateTime]::UtcNow
 cmd /c "`"$root\\build.bat`" 2>&1"
 $buildExit = $LASTEXITCODE
 if ($null -eq $oldBuildPluginList) { Remove-Item Env:BUILD_PLUGIN_LIST -ErrorAction SilentlyContinue } else { $env:BUILD_PLUGIN_LIST = $oldBuildPluginList }
@@ -206,6 +220,9 @@ if ($buildExit -ne 0) { Write-Fail "build.bat falhou (exit $buildExit)" }
 
 $installer = Join-Path $root "installer\ARKLAND-Multi-Setup-v$Version.exe"
 if (-not (Test-Path $installer)) { Write-Fail "Installer nao encontrado apos build: $installer" }
+if ((Get-Item -LiteralPath $installer).LastWriteTimeUtc -lt $buildStartedAtUtc) {
+    Write-Fail "O instalador nao foi gerado nesta compilacao; nao reutilize um arquivo antigo."
+}
 Write-Ok "Installer: $installer  ($([Math]::Round((Get-Item $installer).Length/1MB,1)) MB)"
 
 # Gate duro: limites ampliados para novas dependencias/modelos, mantendo margem contra
@@ -223,6 +240,14 @@ if ($installerMb -gt 200) {
     Write-Fail "Installer com $installerMb MB (>200 MB). Possivel inclusao excessiva de dependencias/assets - NAO publicar. Corrija ARKLAND-WebStore.spec e rebuild."
 }
 Write-Ok "Size gate OK ($installerMb MB <= 200 MB)"
+
+if ($PrepareOnly) {
+    & $python (Join-Path $root "scripts\sync_changelog_md.py") --render-only
+    if ($LASTEXITCODE -ne 0) { Write-Fail "Falha ao preparar CHANGELOG.md" }
+    Write-Ok "v$Version preparada: $installer"
+    Write-Host "Metadados e instalador prontos. Nenhum commit, push ou publicacao executado." -ForegroundColor Cyan
+    exit 0
+}
 
 # ── 7) Git commit + push ──────────────────────────────────────────────────────
 Write-Step 4 7 "Commitando alteracoes..."
@@ -400,11 +425,13 @@ $releaseNewFiles = @(
     "plugin/arkshop_web/lumo_routes.py",
     "plugin/arkshop_web/lumo_assistant.py",
     "plugin/arkshop_web/lumo_gateway.py",
+    "plugin/arkshop_web/lumo_assets.py",
     "plugin/arkshop_web/static/lumo.css",
     "plugin/arkshop_web/static/lumo.js",
     "plugin/arkshop_web/static/lumo-avatar.png",
     "plugin/arkshop_web/tests/test_lumo_routes.py",
     "plugin/arkshop_web/tests/test_lumo_assistant.py",
+    "plugin/arkshop_web/tests/test_lumo_assets.py",
     "plugin/StructureLimits/CMakeLists.txt",
     "plugin/StructureLimits/CHANGELOG.md",
     "plugin/StructureLimits/README.md",
@@ -425,7 +452,52 @@ $releaseNewFiles = @(
     "plugin/StructureLimits/src/StructureLimitsConfig.h",
     "plugin/StructureLimits/src/StructureLimitsCore.cpp",
     "plugin/StructureLimits/src/StructureLimitsCore.h",
-    "plugin/StructureLimits/tests/core_tests.cpp"
+    "plugin/StructureLimits/tests/core_tests.cpp",
+    "plugin/StructureLimits/build_cl.bat",
+    "plugin/StructureLimits/OwnerIndexer.spec",
+    "plugin/StructureLimits/owner_indexer.py",
+    "plugin/StructureLimits/tests/test_owner_indexer.py",
+    "tests/test_structurelimits_owner_bundle.py",
+    "plugin/StructureLimits/src/plugin_version.h",
+    "plugin/StructureLimits/src/BorrowedNativeArray.h",
+    "plugin/StructureLimits/src/CooperativeBudget.h",
+    "plugin/StructureLimits/tools/rcon_admin.ps1",
+    "plugin/arkshop_web/structure_limits_control.py",
+    "plugin/arkshop_web/structure_limits_player.py",
+    "plugin/arkshop_web/tests/test_structure_limits_player.py",
+    "plugin/arkshop_web/tests/structure-limits-player.test.cjs",
+    "plugin/arkshop_web/tests/test_structure_limits_overrides.py",
+    "plugin/arkshop_web/tests/structure-limits-overrides.test.cjs",
+    "plugin/arkshop_web/tests/structure-limits-cache.test.cjs",
+    "plugin/arkshop_web/static/structure-limits-ui.js",
+    "plugin/arkshop_web/static/structure-limits.css",
+    "plugin/arkshop_web/vendor",
+    "plugin/ChatArkland/src/plugin_version.h",
+    "src/ui/server_start_menu.py",
+    "docs/GUIA_RECARGA_PLUGINS_SEM_REINICIAR_MAPA.md",
+    "docs/RELEASE_1.12.43.md",
+    ".github/instructions/chat-arkland.instructions.md",
+    ".github/instructions/server-lifecycle.instructions.md",
+    "plugin/Moderation/CHANGELOG.md",
+    "plugin/Moderation/README.md",
+    "plugin/Moderation/build_cl.bat",
+    "plugin/Moderation/configs/config.json",
+    "plugin/Moderation/configs/PluginInfo.json",
+    "plugin/Moderation/plugin_version.txt",
+    "plugin/Moderation/src/Collection.cpp",
+    "plugin/Moderation/src/ItemAttributes.cpp",
+    "plugin/Moderation/src/ItemManager.cpp",
+    "plugin/Moderation/src/Main.cpp",
+    "plugin/Moderation/src/Moderation.h",
+    "plugin/Moderation/src/Transport.cpp",
+    "plugin/Moderation/src/plugin_version.h",
+    "tests/test_moderation_deploy.py",
+    "plugin/arkshop_web/moderation_cooldown.py",
+    "plugin/arkshop_web/moderation_routes.py",
+    "plugin/arkshop_web/moderation_service.py",
+    "plugin/arkshop_web/static/moderation.css",
+    "plugin/arkshop_web/static/moderation.js",
+    "plugin/arkshop_web/tests/test_moderation.py"
 )
 # Restringe o stage automático às adições desta entrega. Os arquivos tracked
 # devem ser revisados e staged explicitamente antes de executar o release.

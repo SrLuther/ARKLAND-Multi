@@ -4,19 +4,21 @@
 
 Consulta autenticada e somente de leitura ao endpoint administrativo do site confirmou StructureLimits **0.9.16-dev nos cinco mapas**, com dados recentes, `complete_inventory=false`, certificado `uncertified` e `enforcement=false` em todos. A contratação comercial e o histórico continuam indisponíveis na interface. Esta consulta não ativou bloqueios nem alterou configurações.
 
-O desenvolvimento mais recente está no checkout dedicado [arkland-multi-structure-limits](../arkland-multi-structure-limits/plugin/StructureLimits/), na branch `feature/structure-limits-progress`. O código do plugin nesta pasta principal ainda está em 0.7-dev: não recompilar/distribuir essa cópia como se fosse a versão atual. Os registros abaixo são históricos e devem ser lidos com essa diferença de checkout.
+O desenvolvimento mais recente está no checkout dedicado [arkland-multi-structure-limits](../arkland-multi-structure-limits/plugin/StructureLimits/), na branch `feature/structure-limits-progress`. Na data desta retomada, o código do plugin nesta pasta principal ainda estava em 0.7-dev; desde a reconciliação das linhas `main` e `release/v1.12.52-urgent`, esta pasta contém a base 0.9.20-dev (ver `plugin/StructureLimits/CHANGELOG.md`). Os registros abaixo são históricos.
 
 A documentação do checkout dedicado registra ensaios aprovados de retenção de itens e cotas em escopos específicos, incluindo AutoCrafter e pilotos LPG/LPE/LEE; isso não certifica os inventários das execuções atuais. A continuidade depende de nova auditoria vinculada à execução/revisão atual, comprovação de retenção por classe antes da fiscalização e conclusão da sincronização persistente de licenças. Nenhuma cobrança deve ser disponibilizada antes dessa integração. Homologação de outros jogadores/classes, fusão/transferência e recuperação após reinício permanece necessária.
 
 
 **Produto:** ARKLAND Brasil PvE — ARK: Survival Evolved (ASE) / ArkServerAPI  
-**Estado:** desenvolvimento local iniciado; núcleo de regras e testes implementados; integração com o jogo ainda não comprovada  
+**Estado:** 0.9.4-dev instalada e online no 05, com reconciliação por execução/revisão e 234 estruturas preservadas (grupos 230/4). Provas humanas de veto das fundações Tek vanilla e metálica S+ na 0.9.3 aprovadas: quantidades agregadas preservadas (19/19 e 11/11), uma recusa por classe e zero callbacks de colocação após cada veto, confirmados por RCON e pelo administrador. A recarga não restaura automaticamente essas evidências como autoridade na execução nova. Inventário completo e fiscalização geral por cota ainda pendentes; não há certificação automática de outros blueprints.
 **Requisitos consolidados:** 21/11/2026  
 **Implementação local:** 21/11/2026  
 **Decisões de produto:** Ciano, com discussão técnica de Lumo e Codex  
-**Release:** nenhuma; alterações permanecem `UNDEFINED`.
+**Versão do plugin instalada:** 0.9.4-dev experimental no 05. Aplicada por recarga do plugin com o mapa vazio, configuração preservada e os cinco processos de jogo mantidos. A homologação offline anterior foi entregue com a 1.12.41. Consulte o changelog próprio do plugin e as homologações de 26/11 e 27/11 para as evidências e limitações.
 
-> Esta versão substitui decisões anteriores incompatíveis. Não reabrir regras marcadas como definitivas. O trabalho atual não está instalado em servidores ARK e não acessa nem altera produção.
+**Reconciliação — 0.9.4-dev:** reconciliação exata entre ledger e varredura, identidade de execução, revisão coerente do journal e captura privada verificável do save. A comparação atual preservou as 234 construções, sem diferenças; os 51 atores pendentes são duas barragens de castor e 49 paredes de horda. Não são tratados como bolsas/drops por aproximação de nome. A nova proveniência do ator e a relação item↔estrutura servem para investigar a classificação sem uma lista manual geral de exclusões. Ainda não há autorização automática de fiscalização por esses diagnósticos.
+
+> Esta versão substitui decisões anteriores incompatíveis. Não reabrir regras marcadas como definitivas. A instalação piloto é restrita a `E:/Mapas/05`. Inventário observado não equivale a inventário completo e não autoriza bloquear construções. As seções de investigação anteriores documentam evidências e limitações históricas.
 
 ## 1. Objetivo e princípio de segurança
 
@@ -50,7 +52,7 @@ LPE = ceil(LPG × ExtraPercentage / 100)
 LEE = ceil(LEG × ExtraPercentage / 100)
 ```
 
-O valor inicial é 25%. O mesmo percentual vale para LPG e LEG. Reduzir o percentual ou o limite primário não remove estruturas; somente afeta colocações futuras. Valores que causarem overflow, forem negativos ou inválidos devem ser rejeitados, sem substituir a última configuração funcional.
+O valor inicial é 25%. Esse percentual define LPE e o LEE automático. Por decisão do administrador em 29/11/2026, cada estrutura pode ter um `LEE` inteiro personalizado: ausente ou null mantém o automático; zero desativa o extra da classe. LEG 5 com LEE 5 oferece 100% de capacidade extra, totalizando dez com licença ativa. A escolha é por blueprint, compartilhada pela tribo, e não altera LPE nem outras classes. Reduzir o extra ou o limite primário não remove estruturas; somente afeta colocações futuras. Valores que causarem overflow, forem negativos ou inválidos devem ser rejeitados, sem substituir a última configuração funcional.
 
 ## 4. Contabilização e consumo simultâneo
 
@@ -153,7 +155,7 @@ O comando de jogador deve apresentar no mapa atual:
 - uso, LEG e restante de cada blueprint configurado;
 - aviso de que LPE/LEE, licença e detalhes adicionais ficam na Minha Área do site ARKLAND.
 
-O comando de chat não deve exibir LPE/LEE. A implementação atual contém somente um formatador de resumo; não há comando registrado no jogo.
+O comando de chat não deve exibir LPE/LEE. A 0.8-dev registra `/limites` no jogo e usa o formatador para LPG/LEG observados, com aviso explícito de inventário em validação e bloqueio desativado. O RCON `StructureLimits.Status` complementa o diagnóstico administrativo.
 
 ## 14. SDK e evidências técnicas
 
@@ -180,6 +182,24 @@ Limitações observáveis no código consultado:
 **Conclusão:** a referência ajuda a identificar assinaturas e um formato de blueprint que merece validação. Ela não atende aos requisitos do ARKLAND sem redesenho de contagem, reservas, identidade, licenças, persistência e fail-open. O código não foi copiado para o plugin novo; não foi executado nem testado em servidor.
 
 ## 15. Estado da implementação local
+
+### 15.0 Estado atual — preparação da 0.9.3-dev
+
+### Próximo piloto — 0.9.3-dev
+
+O caminho de posicionamento passa a consultar o núcleo, manter uma reserva por tentativa e confirmar/cancelar após o retorno do jogo. Timeout, erro de identidade ou journal suspendem a fiscalização. A ativação geral ainda não possui inventário completo certificado e não é habilitada por configuração.
+
+O piloto de veto é separado das regras gerais: comando RCON, um SteamID conectado, uma tentativa final permitida pelo jogo, validade de 120 segundos. A quantidade do item é capturada ao armar, conferida no hook e comparada dois segundos após a recusa. Mudança entre armar e tentar invalida a prova; nenhuma reposição de item é feita. Callback de colocação após o veto também invalida o resultado. A evidência fica restrita ao blueprint efetivamente exercitado. Não repetir a contagem básica de três colocações/remoções.
+
+Também registra marcadores nativos dos atores excluídos e mede repetição de identidades em scans consecutivos sem declarar essa repetição como inventário completo. Após autorização de desligamento, foi instalada no 05 com backup do mundo e os outros quatro processos preservados; A2S e RCON confirmaram a nova partida online. A comparação da cópia recém-salva manteve 231 correspondências, sem faltantes, diferenças de metadados/posição ou erros do parser; 110 atores auxiliares permanecem pendentes de classificação nesse checkpoint. Após o reinício, as mesmas 231 construções foram reconciliadas por classe/nome/propriedade/XYZ, mas seus IDs de execução foram renumerados: persistência não deve pressupor StructureIDs estáveis entre partidas. Referência operacional e estados em [README.md](./plugin/StructureLimits/README.md).
+
+### Última etapa homologada — 0.9.2-dev
+
+A atribuição offline deixou de depender de jogador conectado: cópias estáveis de tribos/perfis geraram um índice vinculado à instância, conferido em worker por SHA-256. No piloto vazio, foram verificados 231 vínculos em duas tribos (227 e 4), sem mudança no conjunto de IDs nem reinício dos processos. Dados nativos têm prioridade; origens alteradas invalidam evidências e exigem atualização do índice. Não há sincronização automática completa das fontes ainda. Testes: 30 funções C++ e 26 casos Python. Consulte [HOMOLOGACAO_2026-11-27.md](./plugin/StructureLimits/HOMOLOGACAO_2026-11-27.md). Não repetir os testes básicos de somar/remover ou perto/longe já confirmados.
+
+A 0.9.1-dev foi aplicada no piloto 05 vazio, mantendo os processos do jogo e o bloqueio desligado. A rodada humana confirmou cinco colocações e cinco remoções, retorno da tribo a 227 e estabilidade à distância. Depois da atualização, os 13 IDs de DeathItemCache deixaram o inventário observado, preservando os outros 231 IDs. GPS sem corte decimal implementado; conferência visual ainda pendente. Foram aprovados 25 casos C++ e 15 testes do comparador. Consulte [HOMOLOGACAO_2026-11-26.md](./plugin/StructureLimits/HOMOLOGACAO_2026-11-26.md).
+
+O runtime está instalado no 05 e exporta identidade de ator, proveniência e catálogo de classes do SDK. Auditoria independente de um save formato 11 comparou nome, classe, proprietário e XYZ de 231 estruturas observadas: 231 correspondências, sem diferença de posição. Foram colapsadas 226 duplicatas persistidas com metadados relevantes idênticos e identificados 221 atores de origem em arquivo do mapa sem proprietário jogador. Restam 32 atores dinâmicos para classificação, mutações das coleções, propriedade offline e cobertura contínua. `complete_inventory=false` e `enforcement=false` continuam obrigatórios. Evidências, 24 casos C++ e 14 testes do comparador em [IMPLANTACAO_0.9.md](./plugin/StructureLimits/IMPLANTACAO_0.9.md). As subseções antigas abaixo registram a implementação e as pendências de etapas anteriores.
 
 ### 15.1 Implementado nesta etapa
 
