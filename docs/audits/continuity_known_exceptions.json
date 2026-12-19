@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "description": "Inconsistencias historicas CONHECIDAS de tags/branches do ARKLAND. Lido por scripts/check_release_continuity.py. Nada aqui recria tags nem reescreve historico; apenas documenta e FIXA (pin) o SHA observado: se a tag for movida/recriada, o verificador bloqueia (CONT-B04). Entradas em branch_exceptions so valem enquanto a ponta da ref for exatamente o SHA fixado.",
+  "observed_on": "2026-12-18",
+  "tag_pins": [
+    {
+      "tag": "v1.12.26",
+      "sha": "8fbbe9737b49cc94bff084d2c079f5dd488bd284",
+      "note": "Versao 1.12.26 duplicada: a tag v1.12.26 aponta 8fbbe973 (= release/v1.12.26), enquanto a branch local backup/release-1.12.26-local aponta 7c295cec1f500d4169142df23949a1fc3b900bf2 (outra linha com a mesma versao). Nao ha como saber, so pelo Git, qual binario foi distribuido; nao recriar a tag. A tag permanece como esta."
+    },
+    {
+      "tag": "v1.12.55",
+      "sha": "75036a289bc5a12245fc505d0eb06504c07c5566",
+      "note": "v1.12.55 aponta 75036a28 ('fix: expose ChatArkland installer in store tab'), commit que tambem e a ponta de release/v1.12.56. Como 1.12.56 nao foi tagueada, a ultima tag semver e v1.12.55, que e ancestral de origin/main."
+    },
+    {
+      "tag": "v1.12.52",
+      "sha": "c00e10922642167a4cd5cb22590a8e265a048ae6",
+      "note": "v1.12.52 e uma tag ANOTADA (objeto de tag fe7c86eebc04c017c361f0dbdefc4844a9442b52) cujo commit apontado (peeled) e c00e1092 = ponta de release/v1.12.52-urgent. O pin usa o commit peeled. A linha 1.12.52 (e tags 1.12.26-1.12.46, 1.12.50-1.12.52) nunca foi mesclada em origin/main (28c0db95); ver known_gaps."
+    }
+  ],
+  "branch_exceptions": [],
+  "known_gaps": [
+    {
+      "id": "GAP-VERSIONS-1.12.47-49",
+      "description": "Versoes 1.12.47, 1.12.48 e 1.12.49 nao possuem commit nem tag identificaveis no repositorio. Nao inventar tags retroativas."
+    },
+    {
+      "id": "GAP-UNTAGGED-1.12.56-58",
+      "description": "Versoes 1.12.56, 1.12.57 e 1.12.58 foram lancadas (commits 'release: v1.12.5x', ultimo 28c0db95 em origin/main) sem tag v1.12.56/57/58. A versao 1.12.58 ja consta no CHANGELOG no commit 28c0db95, portanto NAO pode ser reutilizada por outro commit (CONT-D04 / CONT-D03).",
+      "refs": ["28c0db956b983ef6b7475231bbaffc210033de56", "2093bdaa", "fcf36e3a"]
+    },
+    {
+      "id": "GAP-DISCONNECTED-1.12.52-LINE",
+      "description": "origin/release/v1.12.52-urgent (c00e10922642167a4cd5cb22590a8e265a048ae6) NAO e ancestral de origin/main (28c0db95): a linha 1.12.52 ficou desconectada da main. As tags v1.12.26-v1.12.46, v1.12.50-v1.12.52 tambem nao sao ancestrais de origin/main. A reconciliacao local (reconcile/v1.12.52-into-main, c084be42) contem essa linha e a main; ate ela ser publicada, qualquer release baseado so em origin/main omitiria esses commits. O verificador exige que HEAD descenda de origin/main E que todas as tags semver sejam ancestrais de HEAD, o que a linha reconciliada satisfaz.",
+      "refs": ["c00e10922642167a4cd5cb22590a8e265a048ae6", "c084be42180d08953fa881ea1bee31a501aec796", "28c0db956b983ef6b7475231bbaffc210033de56"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+#!/bin/sh
+# ARKLAND pre-push (hook LOCAL).
+#
+# AVISO EXPLICITO: este hook NAO e protecao suficiente contra sobrescrita
+# remota. Ele pode ser contornado com `git push --no-verify`, so existe na
+# maquina em que foi instalado (core.hooksPath) e nao protege outras
+# maquinas/clones. A protecao real exige regras no GitHub (branch protection
+# / rulesets): ver docs/audits/GITHUB_MAIN_PROTECTION_PROPOSAL.md.
+#
+# Somente leitura: chama o verificador em modo pre-push, que bloqueia push
+# nao fast-forward, delecao de ref, sobrescrita de tag e push para main/release/*
+# sem descendencia da ref remota. stdin do git e repassado ao verificador.
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+PY="${ARKLAND_PYTHON:-}"
+if [ -z "$PY" ]; then
+  for c in python3 python py; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+  done
+fi
+if [ -z "$PY" ]; then
+  echo "pre-push BLOQUEADO: Python nao encontrado (fail-closed). Defina ARKLAND_PYTHON." >&2
+  exit 1
+fi
+exec "$PY" -I "$ROOT/scripts/check_release_continuity.py" --mode pre-push --repo "$ROOT" "$@"
