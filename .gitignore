@@ -90,3 +90,20 @@ plugin/StructureLimits/obj/
 plugin/CustomShop/configs/jogadores_pontos_grupos.csv
 # Referências locais de mods e saves — nunca versionar.
 /.outros/
+
+# --- Fase 1: protecao de credenciais (apenas acrescimos) ---
+/.local/agent-sessions/
+cloud_credentials*.json
+*.bak.config.json
+**/config.json.bak
+**/config.json.*.bak
+**/*config*.bak
+.env.*
+!.env.example
+!.env.template
+id_rsa
+id_rsa.*
+!id_rsa.pub
+*.pem
+*.ppk
+.ark_isolation_probe_*

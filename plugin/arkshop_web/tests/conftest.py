@@ -8,6 +8,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Segunda barreira (fail-closed): isolamento central deve estar ativo (pytest.ini -> -p ark_test_isolation.plugin).
+_ISO_ROOT = Path(__file__).resolve().parents[3]
+if str(_ISO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ISO_ROOT))
+from ark_test_isolation import require_active  # noqa: E402
+
+require_active()
+
 # Migração síncrona em testes — evita race com threads de boot do app.
 os.environ.setdefault("ARKSHOP_SYNC_DB_MIGRATE", "1")
 os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")

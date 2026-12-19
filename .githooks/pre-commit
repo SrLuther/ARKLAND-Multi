@@ -1,0 +1,10 @@
+#!/bin/sh
+# Hook local (NAO substitui CI). Ativacao manual: git config core.hooksPath .githooks
+# Bloqueia commit se scripts/check_secrets.py achar segredos em stage (fail-closed).
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+PY="${ARKLAND_PYTHON:-python}"
+command -v "$PY" >/dev/null 2>&1 || { echo "pre-commit: python nao encontrado (defina ARKLAND_PYTHON)" >&2; exit 1; }
+"$PY" "$ROOT/scripts/check_secrets.py" --staged --repo "$ROOT" || {
+  echo "pre-commit: commit BLOQUEADO pelo check_secrets (veja acima; valores nao sao exibidos)." >&2
+  exit 1
+}
