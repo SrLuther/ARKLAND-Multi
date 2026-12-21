@@ -122,11 +122,7 @@ if exist "%~dp0plugin\CustomShop\build_cl.bat" (
     powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName CustomShop -BuildScript "%~dp0plugin\CustomShop\build_cl.bat"
     set CS_BUILD=!errorlevel!
     if !CS_BUILD! neq 0 goto :plugin_build_failed
-    if !CS_BUILD! neq 0 (
-        echo [AVISO] build CustomShop falhou — usando DLL existente em plugin\CustomShop\bin\
-    ) else (
-        echo       CustomShop.dll atualizado em plugin\CustomShop\bin\
-    )
+    echo       CustomShop.dll atualizado em plugin\CustomShop\bin\
 ) else (
     echo [AVISO] plugin\CustomShop\build_cl.bat nao encontrado — pulando compile do plugin.
 )
@@ -143,11 +139,7 @@ if exist "%~dp0plugin\CustomDinoDeliver\build_cl.bat" (
     powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName CustomDinoDeliver -BuildScript "%~dp0plugin\CustomDinoDeliver\build_cl.bat"
     set CD_BUILD=!errorlevel!
     if !CD_BUILD! neq 0 goto :plugin_build_failed
-    if !CD_BUILD! neq 0 (
-        echo [AVISO] build CustomDinoDeliver falhou — usando DLL existente em plugin\CustomDinoDeliver\bin\
-    ) else (
-        echo       CustomDinoDeliver.dll atualizado em plugin\CustomDinoDeliver\bin\
-    )
+    echo       CustomDinoDeliver.dll atualizado em plugin\CustomDinoDeliver\bin\
 ) else (
     echo [AVISO] plugin\CustomDinoDeliver\build_cl.bat nao encontrado — pulando compile do plugin.
 )
@@ -164,11 +156,7 @@ if exist "%~dp0plugin\ArkPlayer\build_cl.bat" (
     powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\run_plugin_build.ps1" -PluginName ArkPlayer -BuildScript "%~dp0plugin\ArkPlayer\build_cl.bat"
     set AP_BUILD=!errorlevel!
     if !AP_BUILD! neq 0 goto :plugin_build_failed
-    if !AP_BUILD! neq 0 (
-        echo [AVISO] build ArkPlayer falhou — usando DLL existente em plugin\ArkPlayer\bin\
-    ) else (
-        echo       ArkPlayer.dll atualizado em plugin\ArkPlayer\bin\
-    )
+    echo       ArkPlayer.dll atualizado em plugin\ArkPlayer\bin\
 ) else (
     echo [AVISO] plugin\ArkPlayer\build_cl.bat nao encontrado — pulando compile do plugin.
 )
