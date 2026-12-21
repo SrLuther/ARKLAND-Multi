@@ -4,6 +4,20 @@ Documento operacional. **Nada aqui foi executado**: nenhuma chave foi rotacionad
 não foi reescrito. Valores de credencial nunca devem constar neste documento, em logs, tickets ou mensagens de commit.
 Contexto: `docs/audits/ARKLAND_SECRETS_AUDIT.md` (SEC-001/SEC-083: a chave aparece em arquivos rastreados e no histórico local).
 
+## 0. Resumo objetivo (leia antes de executar)
+**Ordem de atualização** (a loja e os plugins compartilham UM segredo e hoje NAO existe janela de aceitação dupla chave antiga/nova):
+1. Backup datado dos `config.json` dos 3 plugins + `.env` da loja (tamanho + SHA-256, ACL restrita, fora do repositório).
+2. Gerar a nova chave (fora de logs) e guardá-la no cofre/arquivo local protegido.
+3. **Preparar** (sem reiniciar) a nova chave em todos os `config.json` de CustomShop, CustomDinoDeliver e ArkEventHunt de todos os mapas e no Server Manager (`shop_cfg.api_key`).
+4. Trocar `ARKSHOP_API_KEY` da loja web e reiniciá-la. A partir daqui, plugins ainda carregados com a chave antiga recebem 401.
+5. Reiniciar/recarregar os servidores/mapas em sequência (um mapa por vez) para carregarem a nova chave.
+6. Verificar (`/shop`, `/eve`, entrega de dino, `/api/diagnostics` = 200; sumiço dos 401) e só então revogar a chave antiga (remover do `.env`/painel/variáveis).
+7. Limpar templates versionados (§5) e regenerar instaladores.
+
+**Risco de indisponibilidade:** do passo 4 até o reinício de cada mapa (passo 5) o mapa fica com `/shop`, `/eve`/`/eveadm`, kills e entrega de dino respondendo 401 (compras/entregas pendentes ficam enfileiradas, nao perdidas, mas o jogador nao compra). Reiniciar a loja derruba a vitrine por alguns segundos. Reinício de servidor desconecta jogadores. Mitigação: janela combinada, mapas em sequência, loja reiniciada imediatamente antes do 1.º mapa. Alternativa sem 401 (exige mudança de código, nao existe hoje): loja aceitar chave antiga e nova durante a transição.
+
+**Rollback:** enquanto a chave antiga NAO foi revogada (passo 6), basta restaurar o `ARKSHOP_API_KEY` anterior e reiniciar a loja: plugins ainda com a chave antiga voltam a autenticar; mapas já atualizados devem receber de volta o `config.json` do backup (passo 1). Gatilho de rollback: 401 persistente em qualquer mapa após o reinício, ou falha de /api/diagnostics na loja. Depois de revogada a antiga, o único caminho é seguir adiante com a nova chave (por isso a verificação do passo 6 precede a revogação).
+
 ## 1. Quando rotacionar
 Imediatamente se algum commit com a chave (ver §3, itens "rastreado") já saiu da máquina local (push, fork, backup em nuvem,
 cópia de pasta). Sem verificação possível, trate a chave como exposta.
