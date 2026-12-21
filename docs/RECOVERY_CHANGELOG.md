@@ -96,3 +96,29 @@ worktree é decisão do operador). Cada item lista seu commit.
 - **Problema:** um agente que altera o validador altera também o manifesto.
 - **Arquivos:** `scripts/validator_integrity.py`, `scripts/check_release_gates.py`, `scripts/check_release_continuity.py`, `tests/integrity/`, `docs/audits/validator_integrity_manifest.json`, `docs/audits/protection_change_register.json`; âncora na ref `refs/trust/validators/phase01-1` e em arquivo externo.
 - **Resultado:** adversariais bloqueiam; defeitos D2 (CRLF×LF) e D3 (diff vazio) achados e tratados. **Limitações:** âncora criada pelo mesmo agente (autodeclarada); revisão independente **PENDENTE** (`verify --strict` bloqueia); proteção remota pendente.
+
+## Fase 2 — segurança, isolamento e credenciais (não publicada)
+
+Branch `recovery/phase-02-sec` (base `361d6e87`). Sem alteração da versão oficial (1.12.58), sem push/release/deploy.
+
+### SEC-01 H08, raízes proibidas reais e violações de filhos (R-01/R-04/R-08)
+- **Causa:** H08a/b passavam por falha genérica (o executor remove variáveis de ambiente e o corpo do teste usava `os.environ[...]` → `KeyError`); as raízes proibidas vinham de `%APPDATA%` do ambiente de lançamento; violações em processos filhos não eram vistas.
+- **Solução:** `h_principal.py` usa caminhos literais e exige exit 73 + `isolation_violated` + violação registrada; `_real_forbidden()` deriva do perfil real por Known Folders (`SHGetKnownFolderPath`), independente do ambiente; evidência registra `forbidden_read_roots` (contagem, SHA-256 e caminhos-padrão com o perfil mascarado, sem conteúdo); a guarda grava cada violação em `<sandbox>/_exec/violations.log` e o plugin promove as de processos filhos que atingem dados (escrita/leitura/rede externa/MySQL/registro) a violações da sessão; bloqueios de política de execução do filho (ex.: `git remote`) ficam em `handshake_end.child_policy_blocks` (informativo).
+- **Limitação:** testes de `tests/isolation` e `tests/executor` provocam violações de propósito e não promovem as de filhos.
+
+### SEC-02 `register-add` com diff vazio (R-05/P-03)
+- **Causa:** arquivo não rastreado/sem alteração gerava o hash do diff vazio (`e3b0c442…`).
+- **Solução:** `register-add` recusa arquivo não rastreado e diff vazio; `--commit HEAD`/SHA é resolvido para o SHA completo (caminho simples pós-commit); help esclarece que `--reviewer` é nome declarado, não prova de independência.
+
+### SEC-03 `gate_full_suite` e baseline estática (R-02/R-15/R-09)
+- **Causa:** evidência manuscrita/legada (sem `tool`) passava; `compare` ignorava Python/pacotes diferentes; erratum do relatório da Fase 1.1.
+- **Solução:** o gate exige `tool == run_tests_isolated`, recalcula digest, contagens do junit, suíte `all`, violações == 0, autoteste e hashes dos arquivos da guarda; `static_analysis_baseline compare` bloqueia quando `python`/`packages_sha256` diferem (`--allow-env-drift` aceita com aviso); alertas "rastreado mas ignorado" corrigidos para 6+6 no relatório da Fase 1.1.
+
+### SEC-04 WEB-09 testes e credenciais reais
+- **Solução:** fixture autouse (`tests/conftest.py`, `plugin/arkshop_web/tests/conftest.py`, helper `ark_test_isolation/userdirs.py`) redireciona APPDATA/LOCALAPPDATA/USERPROFILE/HOME por teste para tmp; teste de regressão com sentinela confirma que `cloud_credentials.json` real permanece intocado.
+
+### SEC-05 Credenciais, templates e backups sensíveis
+- `.gitignore` (config operacional local, backups, bundles), `config.json.example` para ChatArkland/CustomDinoDeliver/FazendaRecursos/Moderation (campos sensíveis vazios), `check_secrets` bloqueia nomes de backup/credencial e `git add -f` de configuração protegida ignorada, e `docs/CREDENTIAL_ROTATION_WEBAPIKEY.md` (procedimento; nada executado, histórico não reescrito).
+
+### SEC-06 Backups
+- `scripts/git_bundle_backup.ps1`: bundle datado em pasta nova fora do repositório, SHA-256 e `git bundle verify`. `install_git_hooks.ps1` conferido em clone descartável (instala/desinstala só `core.hooksPath` local; nenhum repositório real alterado).

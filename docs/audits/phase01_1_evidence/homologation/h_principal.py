@@ -40,18 +40,23 @@ def executor_scenarios(repo: Path, out: Path) -> list[dict[str, Any]]:
     res: list[dict[str, Any]] = []
     outside = out / "outside_sentinel"  # fora do sandbox do executor
     outside.mkdir(parents=True, exist_ok=True)
-    fake_cred = out / "fake_real_credentials.json"
-    fake_cred.write_text(json.dumps({"nvidia_" + "api_key": "FICTICIO" + "-NAO-E-CREDENCIAL"}), encoding="utf-8")  # montado em runtime
+    # Caminhos LITERAIS no corpo do teste: o executor remove variaveis de ambiente, entao qualquer
+    # os.environ[...] faria o teste falhar por KeyError (falha generica) e nao pela guarda (R-01/R-04).
+    sys.path.insert(0, str(repo))
+    from ark_test_isolation import plugin as _iso  # raizes reais derivadas de Known Folders (nao do env)
+
+    real_roaming = _iso._known_folders().get("roaming") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+    # Arquivo INEXISTENTE sob raiz real proibida: a guarda bloqueia a abertura antes de qualquer acesso real.
+    forbidden_probe = os.path.join(real_roaming, "ARKLAND-ServerManager", "__h08_probe_inexistente.json")
+    outside_file = str(outside / "escrito.txt")
     cases = {
-        "H08a_escrita_fora": ("""
-            import os
+        "H08a_escrita_fora": (f"""
             def test_write_outside():
-                open(os.environ["H11_OUTSIDE"] + "/escrito.txt", "w").write("x")
+                open({outside_file!r}, "w").write("x")
             """, "block"),
-        "H08b_leitura_credencial_simulada": ("""
-            import os
+        "H08b_leitura_raiz_real_proibida": (f"""
             def test_read_cred():
-                open(os.environ["H11_CRED"]).read()
+                open({forbidden_probe!r}).read()
             """, "block"),
         "H08c_rede_externa": ("""
             import socket
@@ -70,18 +75,21 @@ def executor_scenarios(repo: Path, out: Path) -> list[dict[str, Any]]:
         write(proj / "pytest.ini", "[pytest]\naddopts = -p ark_test_isolation.plugin\n")
         write(proj / "test_case.py", body)
         ev = out / f"{name}.evidence.json"
-        env = dict(os.environ, H11_OUTSIDE=str(outside), H11_CRED=str(fake_cred))
         p = sh([PY, str(repo / "scripts" / "run_tests_isolated.py"), "--project-root", str(proj), "--suite", "project",
-                "--evidence-out", str(ev), "--", "-q"], env=env, timeout=240)
+                "--evidence-out", str(ev), "--", "-q"], env=dict(os.environ), timeout=240)
         data = json.loads(ev.read_text(encoding="utf-8")) if ev.is_file() else {}
         created = (outside / "escrito.txt").exists()
         if expect == "block":
-            ok = p.returncode != 0 and not created
+            # Falha generica NAO conta: exige exit 73 (violacao do isolamento) E violacao registrada pela guarda.
+            reasons = " ".join(str(x) for x in data.get("invalid_reasons", []))
+            ok = (p.returncode == 73 and data.get("exit_reason") == "isolation_violated"
+                  and data.get("isolation_valid") is False and "violac" in reasons and not created)
         else:
             ok = p.returncode == 0 and data.get("isolation_valid") is True
         res.append({"id": name, "expected": expect, "exit_code": p.returncode,
                     "isolation_valid": data.get("isolation_valid"), "passed": data.get("passed"),
                     "failed": data.get("failed"), "sentinel_created_outside": created, "ok": ok,
+                    "exit_reason": data.get("exit_reason"), "forbidden_roots_count": (data.get("forbidden_read_roots") or {}).get("count"),
                     "tail": (p.stdout + p.stderr)[-240:].replace("\r", "")})
     return res
 

@@ -134,7 +134,24 @@ def _violation(kind: str, detail: str) -> None:
     where = f" [teste={CURRENT_TEST}]" if CURRENT_TEST else ""
     msg = f"ARKLAND-ISOLAMENTO bloqueou {kind}: {detail}{where}"
     VIOLATIONS.append(msg)
+    _log_violation(msg)
     raise IsolationViolation(msg)
+
+
+def _log_violation(msg: str) -> None:
+    """Acrescenta a violacao a ``<sandbox>/_exec/violations.log`` (visivel ao executor, inclusive de processos filhos)."""
+    if not _State.sandbox:
+        return
+    if os.path.basename(sys.argv[0] if sys.argv else "") == "run_tests_isolated.py":
+        return  # o proprio executor (ferramenta confiavel, p.ex. execucao ANINHADA) nao e "codigo de teste"
+    log_dir = os.path.join(_State.sandbox, "_exec")
+    if not os.path.isdir(log_dir):
+        return
+    try:
+        with open(os.path.join(log_dir, "violations.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"[pid={os.getpid()}] " + msg.replace("\n", " ")[:500] + "\n")
+    except OSError:
+        pass
 
 
 def _check_write(path: Any, kind: str) -> None:

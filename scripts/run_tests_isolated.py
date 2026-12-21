@@ -516,6 +516,17 @@ def _positional(eff: list[str]) -> list[str]:
     return out
 
 
+def _forbidden_summary(sandbox: Path) -> dict[str, Any]:
+    """Raizes reais proibidas em uso (somente caminhos-padrao, sem conteudo); perfil do usuario mascarado."""
+    cfg = _read_json(sandbox / "_site" / "guard_cfg.json") or {}
+    roots = [str(r) for r in cfg.get("forbidden_read", [])]
+    prof = os.path.expanduser("~")
+    shown = sorted({r.replace(prof, "<PROFILE>") if prof and r.lower().startswith(prof.lower()) else r
+                    for r in roots})
+    return {"count": len(roots), "sha256": hashlib.sha256("\n".join(sorted(roots)).encode("utf-8")).hexdigest(),
+            "roots": shown}
+
+
 def _execute(ev: dict[str, Any], ns: argparse.Namespace, project_root: Path, eff: list[str],
              suite_paths: list[str], runroot: Path, job: ProcessJob, isoplugin: Any, iso_selftest: Any,
              t0: float) -> int:
@@ -542,6 +553,7 @@ def _execute(ev: dict[str, Any], ns: argparse.Namespace, project_root: Path, eff
 
     # 4. sandbox exclusivo + ambiente do filho
     sb, sbenv = isoplugin.prepare_sandbox(runroot, project_root)
+    ev["forbidden_read_roots"] = _forbidden_summary(sb)
     nonce = hashlib.sha256(os.urandom(32)).hexdigest()
     hs_dir = sb / "_exec"
     hs_dir.mkdir()

@@ -110,3 +110,23 @@ id_rsa.*
 
 # Fase 1.1: evidencias locais do executor isolado (scripts/run_tests_isolated.py); nao versionar
 artifacts/isolated_runs/
+
+# --- Fase 2: configuracao operacional x templates ---
+# Versionados: templates sem segredo (plugin/*/configs/config.json e *.example; check_secrets exige template).
+# NAO versionados: copia operacional de build/servidor e variantes locais com credenciais reais.
+plugin/*/bin/config.json
+plugin/*/config.local.json
+plugin/*/configs/config.local.json
+plugin/*/bin/config.local.json
+**/config.local.json
+**/*.config.local.json
+# Backups sensiveis (contem historico e/ou credenciais): nunca no repositorio
+ARKLAND-recovery-backups/
+*.bundle
+*.bak.config.json
+*config*.bak
+*credentials*.bak
+.git-credentials
+.netrc
+*.kdbx
+*.htpasswd
