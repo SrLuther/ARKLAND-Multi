@@ -185,3 +185,23 @@ def test_copy_hash_mismatch_triggers_rollback(server: dict, monkeypatch: pytest.
     result = _run(server, rcon)
     assert not result.ok and result.rolled_back
     assert (server["plugin"] / "Moderation.dll").read_bytes() == b"old-dll"
+
+
+def test_every_plugin_using_arkapi_timer_is_blocked_from_hot_reload() -> None:
+    """Critério do bloqueio (PLG-01/02): o ``API::Timer`` do ArkApi não tem cancelamento.
+
+    Um plugin que agenda callbacks (``DelayExecute``/``RecurringExecute``) deixa ponteiros para o
+    próprio código no timer global; descarregar a DLL com o servidor ligado os invalida. Portanto
+    todo plugin cujo código-fonte usa ``API::Timer`` precisa constar em ``HOT_RELOAD_BLOCKED``.
+    Se um plugin deixar de usar o Timer (ou ganhar cancelamento comprovado), este teste mostra o
+    único caso em que o bloqueio pode ser removido.
+    """
+    plugin_root = Path(__file__).resolve().parent.parent / "plugin"
+    users: set[str] = set()
+    for source in plugin_root.glob("*/src/**/*"):
+        if source.suffix not in {".cpp", ".h"} or not source.is_file():
+            continue
+        if "Timer::Get()" in source.read_text(encoding="utf-8", errors="replace"):
+            users.add(source.relative_to(plugin_root).parts[0])
+    assert users, "nenhum plugin com API::Timer encontrado: o teste perdeu o sentido"
+    assert users <= set(HOT_RELOAD_BLOCKED), sorted(users - set(HOT_RELOAD_BLOCKED))
