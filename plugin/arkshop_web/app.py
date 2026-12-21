@@ -110,7 +110,9 @@ from kit_limits import (
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
+    # Append (not insert): the raiz do repositório só fornece o pacote ``src``; na frente de
+    # plugin/arkshop_web qualquer arquivo solto na raiz sombrearia os módulos reais (WEB-10).
+    sys.path.append(str(_REPO_ROOT))
 # Pinned third-party parser (arkparser) used by structure_limits_control. The
 # frozen build already bundles it via the spec's pathex; from source/tests the
 # vendor directory must be importable too. Idempotent and skipped when absent.
