@@ -1,3 +1,4 @@
+import socket
 import threading
 
 from src.asm_engine.asm_server_config import AsmServerConfig
@@ -19,7 +20,9 @@ def _offline_asm_manager():
     return manager, config
 
 
-def test_remote_agent_lists_configured_ase_server_even_when_stopped():
+def test_remote_agent_lists_configured_ase_server_even_when_stopped(monkeypatch):
+    # HTTPServer.server_bind() resolve o nome da maquina (getfqdn -> gethostbyaddr = DNS reverso). Sem DNS nos testes.
+    monkeypatch.setattr(socket, "getfqdn", lambda name="": "localhost")
     manager, config = _offline_asm_manager()
     agent = RemoteAgent(manager, port=0, token="test-token", name="ASE Host")
     agent.start()

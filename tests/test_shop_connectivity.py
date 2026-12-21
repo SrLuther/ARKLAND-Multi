@@ -94,7 +94,9 @@ def test_diagnose_uses_public_https():
 
     with patch("src.shop_integration.test_shop_connection", side_effect=_fake_test), patch(
         "src.shop_integration.fetch_public_ip", return_value=(True, "1.2.3.4")
-    ), patch("src.shop_integration.resolve_dns_ipv4", return_value=(True, "104.21.0.1")):
+    ), patch("src.shop_integration.resolve_dns_ipv4", return_value=(True, "104.21.0.1")), patch(
+        "src.shop_integration.check_webstore_firewall_rule", return_value=True
+    ):
         report = diagnose_shop_connectivity(shop)
 
     assert report.public_ok

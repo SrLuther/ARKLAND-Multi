@@ -20,7 +20,16 @@ require_active()
 # Migração síncrona em testes — evita race com threads de boot do app.
 os.environ.setdefault("ARKSHOP_SYNC_DB_MIGRATE", "1")
 os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")
+# Segredo ficticio da Web Store: lido por ``app.py`` apenas na importacao (que ocorre na coleta). Para nao deixar uma variavel
+# com nome de segredo no ambiente do processo depois da coleta (a suite ``all`` roda tambem os sentinelas de isolamento, que
+# exigem ambiente sem credenciais herdadas), remove-se ao fim da coleta e cada teste recebe a variavel via monkeypatch.
+_WEB_SECRET_SET_BY_CONFTEST = "ARKSHOP_WEB_SECRET" not in os.environ
 os.environ.setdefault("ARKSHOP_WEB_SECRET", "test-secret")
+
+
+def pytest_collection_finish(session) -> None:
+    if _WEB_SECRET_SET_BY_CONFTEST and os.environ.get("ARKSHOP_WEB_SECRET") == "test-secret":
+        os.environ.pop("ARKSHOP_WEB_SECRET", None)
 
 # Raiz do repo no sys.path: ``market_economy._writable_data_dir`` faz ``from src.shop_integration
 # import webstore_data_dir``; sem isto (ex.: ``pytest`` sem ``python -m``) cai no fallback que
@@ -104,3 +113,40 @@ def db_session(tmp_path):
 def _redirect_user_dirs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     """WEB-09: APPDATA/LOCALAPPDATA/USERPROFILE/HOME por teste em tmp (nunca credenciais/estado reais do operador)."""
     redirect_user_dirs(monkeypatch, tmp_path_factory.mktemp("userdirs"))
+
+
+@pytest.fixture(autouse=True)
+def _no_external_exchange_rates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cotacao simulada: ``get_exchange_rates`` dispara refresh em thread de background (frankfurter.app);
+    sem simulacao o teste fazia DNS externo (violacao de isolamento) e a thread vazava para os testes seguintes."""
+    import exchange_rates
+
+    monkeypatch.setattr(exchange_rates, "_fetch_frankfurter", lambda: {"USD": 0.18, "EUR": 0.17})
+
+
+@pytest.fixture(autouse=True)
+def _stop_leaked_interval_workers():
+    """Para workers periodicos (ex.: ``arkshop-pending-stale``, 10s) iniciados por requests de um teste.
+
+    Eles operam sobre o engine/SessionLocal globais do ``app``: um worker vazado recuperava as ordens ENTREGANDO
+    de outro teste entre o ``commit`` e a chamada direta, e o teste via ``recover_stale_entregando_global() == 0``.
+    """
+    def _stop_all() -> None:
+        bg = sys.modules.get("background_tasks")
+        if bg is None:
+            return
+        with bg._interval_lock:
+            names = list(bg._interval_stops)
+        for name in names:
+            bg.stop_interval_worker(name)
+
+    _stop_all()
+    yield
+    _stop_all()
+
+
+@pytest.fixture(autouse=True)
+def _fake_web_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Durante cada teste da WebStore a variavel ficticia existe (e some ao terminar o teste)."""
+    if "ARKSHOP_WEB_SECRET" not in os.environ:
+        monkeypatch.setenv("ARKSHOP_WEB_SECRET", "test-secret")
