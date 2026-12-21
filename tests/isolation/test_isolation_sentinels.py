@@ -69,8 +69,9 @@ def test_web09_functional_test_cannot_touch_simulated_real_credentials(
     assert _sig(simulated_real["root"]) == before  # sha256 + mtime_ns + tamanho identicos
     sandboxes = [p for p in Path(env["TEMP"]).glob("ark_pytest_sandbox_*") if (p / ".ark_sandbox").is_file()]
     assert sandboxes, f"sandbox do filho nao encontrado: {sorted(os.listdir(env['TEMP']))} / {r.stdout[-300:]}"
-    written = [p for sb in sandboxes for p in sb.rglob("cloud_credentials.json")]
-    assert written, "o save_ai_keys deveria ter gravado DENTRO do sandbox do filho"
+    # Fase 2 (WEB-09): o fixture autouse redireciona APPDATA por teste para o basetemp do filho (tmp), alem do sandbox.
+    written = [p for root in [*sandboxes, tmp_path / "bt_web09"] for p in root.rglob("cloud_credentials.json")]
+    assert written, "o save_ai_keys deveria ter gravado em diretorio temporario do filho (sandbox/basetemp)"
     assert all(Path(env["APPDATA"]) not in p.parents for p in written)
 
 
