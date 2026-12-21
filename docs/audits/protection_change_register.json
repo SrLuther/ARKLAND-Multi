@@ -51,6 +51,22 @@
    "manifest_sha256_before": "2f6826d1d93670d2a5e74609e1f451f5a0b67adc7d4d1e5c72ef91dfdd1e17f3",
    "manifest_sha256_after": "f6c81d15704cfadf103b4a52c04c1ba9019b5e22331e515905a44462209e9270",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2-GOV-001",
+   "date": "2026-12-21",
+   "author": "claude-coordinator",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "361d6e87",
+   "commit": "0760fa81a9c6fc94618debe7795fa7a735812261",
+   "files": [
+    "AGENTS.md"
+   ],
+   "diff_sha256": "057e0b455e9d9ffa4296b0682e3e3d4f41892ce2ad779537e8edae9354a29e51",
+   "justification": "AGENTS.md simplificado (fonte unica) + CLAUDE.md; sem mudanca de validador. Revisao do operador pendente.",
+   "manifest_sha256_before": "f6c81d15704cfadf103b4a52c04c1ba9019b5e22331e515905a44462209e9270",
+   "manifest_sha256_after": "c735b3c7c15230f72c7585536537819d3b849cd161263f56d8e7b4ec6cdfcb66",
+   "review_kind": "self-declared-local"
   }
  ]
 }
