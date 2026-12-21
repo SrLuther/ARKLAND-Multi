@@ -1,0 +1,46 @@
+﻿# tests/ (sem tests/gates) - run 4, guarda ativa, ambiente redirecionado
+FAILED tests/test_arkplayer_damage_format.py::test_cpp_format_matches_header
+FAILED tests/test_catalog_paths.py::test_load_settings_migrates_ephemeral_config_path
+ERROR tests/test_ssh_access.py
+ERROR tests/test_ssh_panel_ui.py
+ERROR tests/test_ssh_terminal_view.py
+ARKLAND-ISOLAMENTO bloqueou subprocess.Popen: executavel nao permitido: vswhere [teste=tests/test_arkplayer_damage_format.py::test_cpp_format_matches_header]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_catalog_paths.py::test_load_settings_migrates_ephemeral_config_path]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_catalog_paths.py::test_load_settings_migrates_ephemeral_config_path]
+ARKLAND-ISOLAMENTO bloqueou open(escrita): escrita fora das raizes autorizadas ('admin_steamids.json' em 'd:\\doc\\arkland-recovery-phase01\\plugin\\arkshop_web') [teste=tests/test_catalog_paths.py::test_load_settings_migrates_ephemeral_config_path]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_catalog_paths.py::test_sync_arkshop_web_settings_writes_canonical_path]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_catalog_paths.py::test_sync_arkshop_web_settings_creates_webstore_config]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_desktop_catalog_keeps_configured.py::test_sync_and_boot_keep_smaller_configured_catalog]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_desktop_catalog_keeps_configured.py::test_sync_and_boot_keep_smaller_configured_catalog]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_desktop_catalog_keeps_configured.py::test_sync_and_boot_keep_smaller_configured_catalog]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_desktop_catalog_keeps_configured.py::test_sync_and_boot_keep_smaller_configured_catalog]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_desktop_catalog_keeps_configured.py::test_configured_path_is_not_swapped_for_canonical]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_zip_contem_arquivos_esperados]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_nenhum_segredo_no_zip]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_mascara_preserva_estrutura_e_valores_nao_sensiveis]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_varredura_por_valor_pega_segredo_solto_no_log]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_log_da_webstore_entra_no_pacote_com_segredos_mascarados]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_arquivos_com_nome_sensivel_sao_pulados]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_estado_do_servidor_nao_inclui_senha_e_traz_toggle_e_permissions]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_diag_collector.py::test_sem_servidores_nem_logs_ainda_gera_pacote]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_diag_collector.py::test_servidor_com_install_dir_inexistente_nao_aborta]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_nome_do_zip_nao_colide]
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_diag_collector.py::test_nome_do_zip_nao_colide]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_diag_ui_page.py::test_gerar_zip_nao_bloqueia_e_cria_arquivo]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_register_arkshop_servers.py::test_sync_arkshop_web_settings_writes_public_ip]
+ARKLAND-ISOLAMENTO bloqueou socket.gethostbyaddr: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_remote_agent_asm.py::test_remote_agent_lists_configured_ase_server_even_when_stopped]
+ARKLAND-ISOLAMENTO bloqueou subprocess.Popen: executavel nao permitido: cmd (operacional conhecido) [teste=tests/test_shop_connectivity.py::test_diagnose_uses_public_https]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_shop_connectivity.py::test_get_shop_subprocess_env_includes_web_secret]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_shop_connectivity.py::test_get_shop_subprocess_env_loads_steam_api_key_from_webstore_dotenv]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_shop_connectivity.py::test_get_shop_subprocess_env_loads_steam_api_key_from_project_dotenv]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_shop_connectivity.py::test_get_shop_subprocess_env_prefers_tek_webstore_steam_key]
+ARKLAND-ISOLAMENTO bloqueou socket.connect: host nao-loopback bloqueado (rede externa/DNS) [teste=tests/test_shop_connectivity.py::test_get_shop_subprocess_env_prefers_settings_json_over_dotenv]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_shop_sync_permissions.py::test_ensure_customshop_files_for_install_prefers_catalogo_and_migrates_legacy_catalog]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('arkshop_web' em 'd:\\doc\\arkland-recovery-phase01\\plugin') [teste=tests/test_shop_sync_permissions.py::test_ensure_customshop_files_for_install_prefers_catalogo_and_migrates_legacy_catalog]
+=========================== short test summary info ===========================
+FAILED tests/test_arkplayer_damage_format.py::test_cpp_format_matches_header
+FAILED tests/test_catalog_paths.py::test_load_settings_migrates_ephemeral_config_path
+ERROR tests/test_ssh_access.py
+ERROR tests/test_ssh_panel_ui.py
+ERROR tests/test_ssh_terminal_view.py
+2 failed, 1140 passed, 1 skipped, 3 errors in 382.53s (0:06:22)

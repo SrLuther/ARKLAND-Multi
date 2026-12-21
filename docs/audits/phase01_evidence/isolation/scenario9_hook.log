@@ -1,0 +1,7 @@
+﻿# Cenario 9 (credencial ficticia em commit) - repo descartavel com hook real .githooks/pre-commit + scripts/check_secrets.py
+base (sem segredo)                                   -> commit OK (rc=0)
+config.json com FAKE-NOT-A-SECRET-0001 (placeholder) -> commit OK (rc=0)
+config.json protegido com valor nao-placeholder      -> BLOQUEADO (plugin/X/bin/config.json:1:secret-assignment [digest])
+arquivo .py com prefixo nvapi- + sufixo aleatorio    -> BLOQUEADO (b.py:1:nvidia-api-key [digest])
+arquivo limpo                                        -> commit OK
+(valores nunca impressos; apenas arquivo:linha:tipo [digest4])

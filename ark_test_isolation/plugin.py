@@ -146,6 +146,7 @@ def _activate(config: pytest.Config) -> None:
         except Exception:
             real_user_base = ""
         forbidden = _real_forbidden()
+        keep_sandbox = os.environ.get("ARKLAND_TEST_KEEP_SANDBOX") == "1"  # lido ANTES do scrub (^ARK)
         try:
             sb = Path(tempfile.mkdtemp(prefix="ark_pytest_sandbox_")).resolve()
         except OSError as exc:
@@ -162,7 +163,7 @@ def _activate(config: pytest.Config) -> None:
         _apply_env(sb, site, site / "guard_cfg.json", token, real_user_base)
         os.environ[ENV_OWNER] = str(os.getpid())
         owner = True
-        if os.environ.get("ARKLAND_TEST_KEEP_SANDBOX") != "1":
+        if not keep_sandbox:
             atexit.register(shutil.rmtree, str(sb), True)
 
     tempfile.tempdir = None  # descarta cache de gettempdir()
@@ -207,6 +208,7 @@ def pytest_report_header(config: pytest.Config) -> str:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
+    guard.CURRENT_TEST = item.nodeid
     guard.set_network(allow_network=item.get_closest_marker("allow_network") is not None,
                       allow_mysql=item.get_closest_marker("allow_mysql") is not None)
 
@@ -214,6 +216,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item: pytest.Item) -> None:
     guard.set_network(False, False)
+    guard.CURRENT_TEST = ""
 
 
 def _all_violations() -> list[str]:

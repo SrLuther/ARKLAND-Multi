@@ -31,9 +31,23 @@ Implementacao (`ark_test_isolation/`, ativada por `pytest.ini` -> `addopts = -p 
   execucao sem isolamento). xdist: workers herdam o env/sandbox (suporte implementado, nao testado: xdist nao instalado).
 * Reverter: remover `-p ark_test_isolation.plugin` do `addopts` e as 2 chamadas `require_active()` nos conftest.
 
-Limitacoes: audit hooks nao cobrem codigo nativo/ctypes que escreve direto no SO, nem processos nao-Python lancados via
-executaveis permitidos (`git`); `python -I` em processos fora do pytest nao e coberto; `sqlite3.connect` e tratado como escrita;
-a guarda e protecao contra acidente, nao sandbox de seguranca contra codigo malicioso.
+Revisao adversarial (Subagente 2, 21/12/2026) - vias de escape encontradas e FECHADAS (cada uma com teste em
+`tests/isolation/test_isolation_escapes.py`): `shutil.copy2` no Windows (so emite `_winapi.CopyFile2`), `_winapi.CreateFile`,
+`_winapi.CreateJunction`, ctypes/Win32 nomeado (`CreateFileW`, `CopyFileW`, `ShellExecuteW`, `TerminateProcess`... via `ctypes.dlsym`),
+`os.kill`/`TerminateProcess` de processo que nao e descendente do teste, `sqlite ATTACH DATABASE`, loop `asyncio` Proactor
+(`ConnectEx` nao emite `socket.connect`), `sort /O`, `git diff --output`, `git -c core.fsmonitor=...`, `git config --file`,
+`git branch/worktree` mutantes fora do sandbox, python embutido com `._pth` (ignora PYTHONPATH e fugiria da guarda),
+leitura de caminho real proibido via junction/8.3 (agora tambem compara o `realpath`). Tambem corrigidos: `-C <dir>` era
+confundido com subcomando do git; `ARKLAND_TEST_KEEP_SANDBOX` era apagada pelo proprio scrub `^ARK`; auto-teste da guarda em
+sessao pytest aninhada; mensagens de violacao agora trazem o nodeid do teste.
+
+Limitacoes que PERSISTEM (protecao contra acidente, NAO sandbox de seguranca): codigo nativo que chama syscalls sem passar por
+`ctypes.dlsym` nomeado (ordinais, ponteiros previamente resolvidos, extensoes C como `psutil.Process.kill`); `os.listdir`/`stat`
+de diretorios reais nao sao bloqueados (so leitura de conteudo); `git` e `python` permitidos executam codigo arbitrario dentro
+do que a guarda deles permite; `pytest --noconftest -o addopts=` (ou `-p no:ark_test_isolation.plugin` junto de `--noconftest`)
+remove plugin E segunda barreira: a sessao roda SEM isolamento (reportar como risco; mitigacao: sempre usar o runner oficial e
+variaveis de ambiente redirecionadas); `_winapi.CreateProcess` direto so e aceito vindo de `subprocess`/`multiprocessing`;
+volumes sem nomes 8.3 nao exercitam a via 8.3.
 
 ## 2. Protecao de credenciais no versionamento
 
@@ -55,12 +69,25 @@ a guarda e protecao contra acidente, nao sandbox de seguranca contra codigo mali
 ## 3. Estado encontrado (somente leitura, sem valores)
 
 * Indice atual: configs rastreados de plugins (`plugin/*/bin/config.json`, `plugin/*/configs/config.json`) tem campos de segredo
-  (`WebApiKey`, `ApiKey`, `ServerKey`, `UiKey`, `CloudShareKey`) VAZIOS no conteudo rastreado; `--all` nao acusou segredo fora de
-  arquivos de teste. Achados remanescentes de `--all` sao fixtures de teste com formato de webhook/URL ficticios (revisar/
+  (`WebApiKey`, `ApiKey`, `ServerKey`, `UiKey`, `CloudShareKey`) VAZIOS no conteudo rastreado; `--all` (revalidado em 21/12) so acusa
+  arquivos de teste/fixtures e `docs/config.json:969` (ver 3b). Achados remanescentes de `--all` sao fixtures de teste com formato de webhook/URL ficticios (revisar/
   adicionar placeholder). `node_modules/` esta rastreado (3000+ arquivos) - fora do escopo.
 * Historico: `git log --all -S'nvapi-'` -> 9 commits mencionam o prefixo; `-G'nvapi-[A-Za-z0-9_-]{30,}'` -> 0 commits com token longo;
   chaves privadas OpenSSH -> 0 commits. Configs de plugin: 29 commits tiveram valor literal (>=8 chars) em campos
   `*Key/Password` (NAO classificado como segredo real; requer revisao do operador).
+
+## 3b. Protecao REAL x apenas documentacao (secao 10 do prompt)
+
+| Item | Natureza | Observacao |
+|---|---|---|
+| `.githooks/pre-commit` + `scripts/check_secrets.py --staged` | Protecao real LOCAL, mas so ativa com `git config core.hooksPath .githooks` (config local, nao versionada) e pode ser pulada com `--no-verify` | Provado em repo descartavel (cenario 9): credencial ficticia bloqueada (exit != 0), placeholder `FAKE-NOT-A-SECRET-0001` aceito, nvapi bloqueado. NAO protege contra clone sem hook configurado |
+| Qualquer `config.json` agora e "protegido" no scanner (antes so `*/bin|configs|config/config.json`) | Protecao real (no hook) | `docs/config.json` passou a ser acusado (`protected-nonplaceholder`, linha 969): campo `WebApiKey` tem 31 letras minusculas, nao placeholder reconhecido. NAO foi classificado como segredo real; requer revisao do operador |
+| `.gitignore` | Apenas prevencao de NOVOS `git add`; NAO protege rastreados | 12 arquivos fora de `node_modules` estao rastreados e casam o ignore (configs `ChatArkland/bin`, `CustomDinoDeliver/{bin,configs}`, `CustomShop/bin` e binarios/instaladores). `plugin/Moderation/bin/config.json` NAO e rastreado (apenas `plugin/Moderation/configs/config.json`) |
+| Alerta `tracked-but-ignored` do scanner | Informativo (exit 0) salvo `--fail-on-tracked-ignored` | Recomendado ligar essa flag no CI da Fase 2 |
+| Isolamento de testes (`ark_test_isolation`) | Protecao real (runtime) contra os testes tocarem `cloud_credentials.json` real (WEB-09) | Ver `docs/audits/phase01_evidence/isolation/` |
+| Separacao template x operacional | So proposta | Sem `*.example` criado: exigiria copiar/limpar configs de plugin (fora do meu escopo de arquivos). Proposta: `config.json.example` com campos sensiveis vazios por plugin + `git rm --cached` dos operacionais (requer autorizacao) |
+| Sanitizacao de logs | Ja existe `src/diagnostics/redact.py` (usada no coletor de diagnostico, com testes `test_diag_collector`); `check_secrets` nunca imprime valores | Nao auditado nesta etapa o conjunto de logs dos plugins C++ |
+| Segredos ja no historico / rotacao | NAO feito (proibido na Fase 1) | ver secao 4 |
 
 ## 4. Exige autorizacao do operador (nao feito)
 

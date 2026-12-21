@@ -47,7 +47,7 @@ ALLOWED_FINGERPRINTS: frozenset[str] = frozenset()
 # Caminhos PROTEGIDOS: configuracao operacional real / material de segredo. Conteudo staged
 # precisa ser TEMPLATE (todo valor sensivel vazio/placeholder).
 PROTECTED_GLOBS = (
-    "*/bin/config.json", "*/configs/config.json", "*/config/config.json",
+    "*/bin/config.json", "*/configs/config.json", "*/config/config.json", "config.json", "*/config.json",
     "cloud_credentials*.json", "*/cloud_credentials*.json", ".env", ".env.*", "*/.env", "*/.env.*",
     "*/secrets*.json", "secrets*.json", "*/credentials*.json", "credentials*.json", "*.pem", "*.pfx",
     "*.ppk", "*.p12", "*/id_rsa*", "id_rsa*", "*/id_ed25519*", "id_ed25519*", "*.keystore",

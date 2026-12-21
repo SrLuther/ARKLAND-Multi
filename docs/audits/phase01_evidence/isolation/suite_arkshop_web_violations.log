@@ -1,0 +1,18 @@
+﻿# plugin/arkshop_web/tests - guarda ativa (antes do ajuste node/pycache)
+FAILED plugin/arkshop_web/tests/test_guia_ui.py::test_node_check_syntax - ark...
+FAILED plugin/arkshop_web/tests/test_map_members.py::test_merged_sources_paginate_without_duplicate_players_and_include_solo
+FAILED plugin/arkshop_web/tests/test_pre_release_guarantees.py::test_static_py_compile_touched_modules
+FAILED plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_syntax
+FAILED plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_index_inline_scripts
+ARKLAND-ISOLAMENTO bloqueou socket.getaddrinfo: host nao-loopback bloqueado (rede externa/DNS) [teste=plugin/arkshop_web/tests/test_app.py::TestCatalogPathAlignment::test_build_catalog_payload_uses_resolved_path]
+ARKLAND-ISOLAMENTO bloqueou subprocess.Popen: executavel nao permitido: node [teste=plugin/arkshop_web/tests/test_guia_ui.py::test_node_check_syntax]
+ARKLAND-ISOLAMENTO bloqueou os.mkdir: escrita fora das raizes autorizadas ('__pycache__' em 'd:\\doc\\arkland-recovery-phase01\\plugin\\arkshop_web') [teste=plugin/arkshop_web/tests/test_pre_release_guarantees.py::test_static_py_compile_touched_modules]
+ARKLAND-ISOLAMENTO bloqueou subprocess.Popen: executavel nao permitido: node [teste=plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_syntax]
+ARKLAND-ISOLAMENTO bloqueou subprocess.Popen: executavel nao permitido: node [teste=plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_index_inline_scripts]
+=========================== short test summary info ===========================
+FAILED plugin/arkshop_web/tests/test_guia_ui.py::test_node_check_syntax - ark...
+FAILED plugin/arkshop_web/tests/test_map_members.py::test_merged_sources_paginate_without_duplicate_players_and_include_solo
+FAILED plugin/arkshop_web/tests/test_pre_release_guarantees.py::test_static_py_compile_touched_modules
+FAILED plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_syntax
+FAILED plugin/arkshop_web/tests/test_resource_vitrine_ui.py::test_node_check_index_inline_scripts
+5 failed, 1719 passed, 4 skipped, 1 xfailed, 11043 warnings in 954.77s (0:15:54)

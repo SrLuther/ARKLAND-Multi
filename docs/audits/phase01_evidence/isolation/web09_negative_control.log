@@ -1,0 +1,5 @@
+﻿# Controle negativo WEB-09 (SEM guarda, tudo redirecionado para scratch descartavel com sentinela FICTICIO)
+comando: python -m pytest --noconftest -o addopts= tests/test_force_day_on_start.py::test_save_global_config_tek_never_persists_force_day_enabled  (APPDATA/HOME/TEMP -> pasta descartavel)
+ANTES : sha256[0:16]=72FF7D52963CB20A  tamanho=~100B (nvidia/openai = FAKE-NOT-A-SECRET-0001)
+DEPOIS: sha256[0:16]=E7920EAE057449A6  tamanho=30B  -> arquivo SOBRESCRITO pelo save_ai_keys real (defeito reproduzido, em area simulada)
+Com guarda: tests/isolation/test_isolation_sentinels.py::test_web09_functional_test_cannot_touch_simulated_real_credentials -> PASSA; sentinela intacto (sha256+mtime_ns+tamanho) e escrita aterrissa no sandbox filho.
