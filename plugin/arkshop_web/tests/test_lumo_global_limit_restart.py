@@ -189,3 +189,21 @@ def test_automatic_betland_defaults_stay_disabled():
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     for key in ("lumo_auto_betland_enabled", "lumo_auto_polls_enabled", "lumo_game_auto_betland_enabled"):
         assert f'"{key}": False' in app, key
+
+
+def test_scheduler_save_keeps_an_admin_change_made_during_the_cycle():
+    """Lost-update: o ciclo grava só o que mudou; a edição do admin no meio do ciclo sobrevive."""
+    stored = {"lumo_assistant_enabled": True, "lumo_game_chat_max_chars": 250}
+    runner = gateway.LumoGatewayRunner(lambda: copy.deepcopy(stored), lambda value: stored.update(copy.deepcopy(value)),
+                                       _source, lambda *a, **k: None)
+    config = copy.deepcopy(stored)
+    runner._config_baseline = dict(config)  # início do ciclo
+    config["lumo_game_general_next_at"] = "2026-12-17T12:30:00Z"  # o ciclo altera o seu estado
+    stored["lumo_game_chat_max_chars"] = 120  # o administrador salva durante o ciclo
+    runner._persist_scheduler_state(config)
+    assert stored["lumo_game_general_next_at"] == "2026-12-17T12:30:00Z"
+    assert stored["lumo_game_chat_max_chars"] == 120
+    # sem mudanças, nada é gravado
+    stored["lumo_game_chat_max_chars"] = 99
+    runner._persist_scheduler_state(config)
+    assert stored["lumo_game_chat_max_chars"] == 99

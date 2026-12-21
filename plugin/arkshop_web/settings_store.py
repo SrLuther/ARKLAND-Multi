@@ -14,11 +14,21 @@ import os
 import shutil
 import threading
 import time
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger("arkshop.settings_store")
 _WRITE_LOCK = threading.RLock()
+
+
+def settings_transaction() -> AbstractContextManager[bool]:
+    """Lock (reentrante) para ler-modificar-gravar o settings sem perder alterações.
+
+    Uso: ``with settings_transaction(): s = load(); s[k] = v; save(s)``. É o mesmo lock da
+    gravação atômica; vale para threads do mesmo processo (o WebStore é um processo só).
+    """
+    return _WRITE_LOCK
 
 
 def _is_valid_json_object(path: Path) -> bool:
