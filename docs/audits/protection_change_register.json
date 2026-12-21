@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "entries": [
+  {
+   "id": "P11-001-fase-1-1-mecanismos",
+   "date": "2026-12-21",
+   "author": "claude-principal-e-subagentes-fase-1-1",
+   "reviewer": "PENDENTE-REVISOR-INDEPENDENTE-DO-OPERADOR",
+   "base_commit": "c2c66674",
+   "commit": "PENDING",
+   "files": [
+    "AGENTS.md",
+    "ark_test_isolation/__init__.py",
+    "ark_test_isolation/guard.py",
+    "ark_test_isolation/plugin.py",
+    "ark_test_isolation/selftest.py",
+    "docs/audits/static_baseline/baseline_v2.json",
+    "scripts/check_release_continuity.py",
+    "scripts/check_release_gates.py",
+    "scripts/check_secrets.py",
+    "scripts/check_test_integrity.py",
+    "scripts/run_tests_isolated.py",
+    "scripts/static_analysis_baseline.py",
+    "scripts/validator_integrity.py"
+   ],
+   "diff_sha256": "9d3cb558e43cdefea12dba86a5e0a4a7ba7c4886fc5dab26760e18737140ddab",
+   "justification": "Mecanismos de protecao criados/alterados na Fase 1.1: executor isolado, integridade de validadores (incl. correcao CRLF->LF no hash, achada na homologacao), deteccao de manipulacao de testes (incl. verificacao da revisao em tipos legados), baseline v2, governanca. Revisao independente REAL ainda nao ocorreu: a entrada PENDING bloqueia release --strict ate o operador designar revisor.",
+   "manifest_sha256_before": "32f7088f09280d62d764dc80463f6de1639d796f725a8e70ad264663cb411c62",
+   "manifest_sha256_after": "2f6826d1d93670d2a5e74609e1f451f5a0b67adc7d4d1e5c72ef91dfdd1e17f3",
+   "review_kind": "self-declared-local"
+  }
+ ]
+}

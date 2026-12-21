@@ -1,0 +1,177 @@
+{
+ "critical_patterns": [
+  "scripts/check_release_gates.py",
+  "scripts/check_release_continuity.py",
+  "scripts/check_secrets.py",
+  "scripts/check_test_integrity.py",
+  "scripts/check_changelog_evidence.py",
+  "scripts/static_analysis_baseline.py",
+  "scripts/release_manifest.py",
+  "scripts/agent_task_registry.py",
+  "scripts/validator_integrity.py",
+  "scripts/run_tests_isolated.py",
+  "scripts/run_plugin_build.ps1",
+  "scripts/install_git_hooks.ps1",
+  "scripts/check_plugin_release_gate.py",
+  "_release.ps1",
+  ".githooks/*",
+  "ark_test_isolation/*.py",
+  "ark_test_isolation/**/*.py",
+  "pytest.ini",
+  "docs/audits/static_baseline/config/*",
+  "docs/audits/static_baseline/baseline*.json",
+  "docs/audits/changelog_baseline.json",
+  "docs/audits/continuity_known_exceptions.json",
+  "docs/audits/test_change_justifications.json",
+  ".github/workflows/*",
+  ".vscode/tasks.json",
+  "AGENTS.md"
+ ],
+ "files": {
+  ".githooks/pre-commit": {
+   "sha256": "9a85b0030ed545f73c024db2efe8bb9824e784983242511533e4c0dd977c6b39",
+   "size": 570
+  },
+  ".githooks/pre-push": {
+   "sha256": "c6b1da32d99b47aeb1d9595acae6feb90554207ca72051d2cd01cb482a5b18e4",
+   "size": 1090
+  },
+  "AGENTS.md": {
+   "sha256": "1b7fb80076337c21a3f6b10743d3015e25eb2e4e0e7b64e52b39ff9d02f28e95",
+   "size": 20251
+  },
+  "_release.ps1": {
+   "sha256": "9e46e8f7d6fbe3e9acfb0666cba2598c6f470fa2cf177fe80c4f42c3412b7313",
+   "size": 35531
+  },
+  "ark_test_isolation/__init__.py": {
+   "sha256": "5be430ebcafbbfb8e72902609dbdd6780025b05ab8ee2fa5d67a6639fb9e558d",
+   "size": 1775
+  },
+  "ark_test_isolation/_sitecustomize.py": {
+   "sha256": "5b2fbc5700926f1e5ec85270d5795f1e787df0f74beabaa6c5f4823da61ee09e",
+   "size": 557
+  },
+  "ark_test_isolation/guard.py": {
+   "sha256": "e1fd6b891040a443b5642a8225ad4d2c6ee6e98a8310130e146cb86f0814a3d3",
+   "size": 31228
+  },
+  "ark_test_isolation/plugin.py": {
+   "sha256": "be0bcd9d45abc5216a9a34bdb51b7417982e14c91b0c3e434377f15ef1c8dcb8",
+   "size": 18098
+  },
+  "ark_test_isolation/selftest.py": {
+   "sha256": "973468bbd4b06318d03952f36fab8e9814ca236cf1940821a0ee97ef0ad17d25",
+   "size": 11705
+  },
+  "docs/audits/changelog_baseline.json": {
+   "sha256": "1a8f19b8895c6a5aabcc475d809d4c46f56dd114ff63531843332029f715add4",
+   "size": 58918
+  },
+  "docs/audits/continuity_known_exceptions.json": {
+   "sha256": "feeaaf615e3c8854ded7692b19211055ec5ff2c47976749e0c62b0c77de464a3",
+   "size": 3744
+  },
+  "docs/audits/static_baseline/baseline.json": {
+   "sha256": "a5a79d8e9bf13be1d4d0390da12d3b47316717786eb76149940bc268ce78055a",
+   "size": 65611
+  },
+  "docs/audits/static_baseline/baseline_v2.json": {
+   "sha256": "a4340ca1cb5b7ba84885302ee59cdb3dc680c84f37d4560b84e53c8063cdbbb6",
+   "size": 1635420
+  },
+  "docs/audits/static_baseline/config/mypy.ini": {
+   "sha256": "16b8773c9c088628d3464850060a17b2cd0333751a343333039b9ee8ae3aa0ef",
+   "size": 532
+  },
+  "docs/audits/static_baseline/config/pyrightconfig.json": {
+   "sha256": "049fd9811325ab45d904500674c98aa87a54fcf205e50b7bb0d8352fa19c857f",
+   "size": 214
+  },
+  "docs/audits/static_baseline/config/ruff.toml": {
+   "sha256": "bfb410cd7c7c77f7e8e0c6cc0a73c99244b978c6f69cfc2fecaa21c0bf309037",
+   "size": 526
+  },
+  "docs/audits/test_change_justifications.json": {
+   "sha256": "dfdbaf6876774b58f14a9353cc8713a8ea61ffa8d9257deb729592976b79be5c",
+   "size": 5745
+  },
+  "pytest.ini": {
+   "sha256": "1378bad535f686604aca0e8da6662a9222566406078f09496c5a93041133bec2",
+   "size": 1050
+  },
+  "scripts/agent_task_registry.py": {
+   "sha256": "7564fc65aa541a6b325bdaf091c3606073a907f4cda84e7d978f2091ffa1e19b",
+   "size": 16210
+  },
+  "scripts/check_changelog_evidence.py": {
+   "sha256": "0b0637ffa018ad4d3fda60d4d7dd8341590f1f5bfaae92b2fa78db43762e8e94",
+   "size": 14192
+  },
+  "scripts/check_plugin_release_gate.py": {
+   "sha256": "b7800e21c8b2418220d60c85af5341648a6998cc9c18dbab1acadbc25efceb40",
+   "size": 8821
+  },
+  "scripts/check_release_continuity.py": {
+   "sha256": "a57c684d86feaf5e43a5f5c90002266b53b01825f99d7dfd01f9a692f7c1d471",
+   "size": 35155
+  },
+  "scripts/check_release_gates.py": {
+   "sha256": "57fe534eea4301bd11e135e52ad9934d6dfe048e9e576389759ac51469c524ff",
+   "size": 16829
+  },
+  "scripts/check_secrets.py": {
+   "sha256": "9f71d186c138383ff7d895266c81b129546fea2ef348f24d843a8d0119b79ec2",
+   "size": 17632
+  },
+  "scripts/check_test_integrity.py": {
+   "sha256": "65844785bf6ec5647752182db4b7e175759f4d4bfa208cca8688b850004b04c2",
+   "size": 43651
+  },
+  "scripts/install_git_hooks.ps1": {
+   "sha256": "5a9ba9028a25c90bf5448d42cf275f55659d3e2251f1bc8e94a3353bc92afaf2",
+   "size": 3219
+  },
+  "scripts/release_manifest.py": {
+   "sha256": "3e2359052f89695d04565b1081fb0e955997761613b305580e45ed5865511bbc",
+   "size": 13434
+  },
+  "scripts/run_plugin_build.ps1": {
+   "sha256": "bef50daeeb642ef617372c3c4e6720bef03a6f80f25a1dfdb82942a264eadc8b",
+   "size": 3522
+  },
+  "scripts/run_tests_isolated.py": {
+   "sha256": "3678d845a17b64205df0df09c07ce7eaac48dde04c7933eae1430d14fc9996e5",
+   "size": 33260
+  },
+  "scripts/static_analysis_baseline.py": {
+   "sha256": "53ef5addc3eb99886462ddc054ddd696bd3dab65ad475aad8e0d2ada323e8206",
+   "size": 41738
+  },
+  "scripts/validator_integrity.py": {
+   "sha256": "bd7d2e5fb6ea426750342b60a421c0f4139f4269fb5a56c666cd418182de1af0",
+   "size": 43740
+  }
+ },
+ "generated_at": "2026-12-21T16:03:16+00:00",
+ "generated_from_commit": "d82cdf88b525fd0411e2fa05c8fb726002f44967",
+ "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
+ "prepare_nonblocking": [
+  "strict_zero",
+  "plugin_builds",
+  "manifest"
+ ],
+ "required_gates": [
+  "validators",
+  "continuity",
+  "secrets",
+  "test_integrity",
+  "changelog",
+  "static_baseline",
+  "strict_zero",
+  "full_suite",
+  "plugin_builds",
+  "manifest"
+ ],
+ "schema": 1
+}
