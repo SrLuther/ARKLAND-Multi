@@ -7,6 +7,7 @@ Usado para que apenas UM processo mantenha o Gateway Discord do Lumo.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import IO
 
@@ -33,7 +34,7 @@ class ExclusiveFileLock:
             return False
         try:
             stream.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
                 msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
             else:
@@ -58,7 +59,7 @@ class ExclusiveFileLock:
             return
         try:
             stream.seek(0)
-            if os.name == "nt":
+            if sys.platform == "win32":
                 import msvcrt
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
             else:
