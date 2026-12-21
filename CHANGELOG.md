@@ -5,6 +5,12 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [Unreleased]
+
+### Fix
+
+- Lumo: anúncios automáticos respeitam intervalo mínimo de 6 horas e só saem após conversa humana também quando o canal de interação é o canal do Chat do Jogo; anúncios do Chat do Jogo passam a espaçar 6 h; auditoria/gravação de espera só na mudança de estado (WEB-01/02). Captura do Chat Arkland segue independente da participação do Lumo; xfail substituído por testes do contrato atual (WEB-06/07). BetLand automático permanece desligado por padrão. Fase 2, não publicado.
+
 ## [1.12.58] - 2026-12-15
 
 ### Other
