@@ -130,3 +130,9 @@ ARKLAND-recovery-backups/
 .netrc
 *.kdbx
 *.htpasswd
+
+# Intermediarios de build C++ (PLG-17): nunca versionar; DLLs finais continuam rastreadas
+plugin/*/obj/
+plugin/*/bin/*.exp
+plugin/*/bin/*.pdb
+plugin/*/bin/*.ilk
