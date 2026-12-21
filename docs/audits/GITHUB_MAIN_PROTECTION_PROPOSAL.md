@@ -2,6 +2,8 @@
 
 Status: PROPOSTA. Nada aqui foi aplicado no GitHub. Nenhum comando `gh api` abaixo deve ser executado sem autorizacao explicita e especifica do responsavel pelo repositorio.
 
+**Declaracao de escopo (21/12/2026):** nenhuma configuracao do GitHub foi alterada, nenhum `gh`/`gh api` foi executado e nenhum push/fetch para o remoto real foi feito durante a Fase 1. Este documento so descreve o que um humano autorizado (admin do repositorio) precisaria aplicar. Itens marcados **[GITHUB]** so existem com configuracao no servidor; itens **[LOCAL]** sao rede de seguranca da maquina do operador e NAO substituem os primeiros.
+
 ## 1. Aviso central
 
 O hook local `.githooks/pre-push` (e `scripts/check_release_continuity.py`) NAO e protecao suficiente contra sobrescrita remota:
@@ -26,6 +28,20 @@ Ele e uma rede de seguranca contra acidentes do operador, nao um controle de ace
 | Aplicar tambem a administradores | Recomendado (sem bypass), ou bypass restrito e auditado |
 | Padrao `release/*` | Mesmo ruleset (sem force-push/delecao) |
 | Tags `v*` | Ruleset de tags: proibir atualizacao e delecao; criacao so por mantenedores |
+
+### 2.1 Cobertura dos requisitos da Fase 1 (secao 8)
+
+| Requisito | Mecanismo proposto | Onde vive |
+|---|---|---|
+| Proibir force-push | regra `non_fast_forward` em `main` e `release/**` | **[GITHUB]** (local: hook so detecta, contornavel) |
+| Proibir exclusao da branch | regra `deletion` | **[GITHUB]** |
+| Verificacoes obrigatorias | status checks `continuity`, `secrets`, `test-integrity`, `changelog-evidence`, `static-baseline`, `isolated-suite` (um job por gate de `docs/audits/RELEASE_GATES.md`), com `strict` | **[GITHUB]** (os scripts rodam tambem localmente) |
+| Revisao antes da integracao | `pull_request` com >= 1 aprovacao, descartar aprovacoes obsoletas, aprovacao do ultimo push por quem nao empurrou; CODEOWNERS (abaixo) | **[GITHUB]** |
+| Controle de permissoes | push direto proibido (so via PR); `bypass_actors: []`; tokens de automacao sem permissao de bypass; permissao de criar tags `v*` restrita a mantenedores | **[GITHUB]** |
+| Bloqueio quando gates falham | status checks obrigatorios: PR nao integra com check vermelho/ausente; tags `v*` criadas somente por workflow que reexecuta o gate `continuity --mode release` | **[GITHUB]** + workflow |
+| Nao reutilizar versao / tags imutaveis | ruleset de tags `v*` (`update`, `deletion`, `non_fast_forward`) | **[GITHUB]** |
+
+CODEOWNERS (proposta, nao criado): exigir revisao de um responsavel para `scripts/check_*`, `.githooks/**`, `docs/audits/**`, `ark_test_isolation/**`, `tests/**`, `pytest.ini`, `AGENTS.md`, `_release.ps1` e `.github/**`, de modo que ninguem enfraqueca os gates dentro do mesmo PR que os usa (requer `require_code_owner_review: true`). Excecoes de continuidade (`continuity_known_exceptions.json`) tambem ficam sob CODEOWNERS: elas so valem se datadas e justificadas, e uma entrada nova e uma mudanca revisavel.
 
 ## 3. Workflow CI minimo sugerido
 
@@ -52,7 +68,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verificar continuidade (somente leitura)
-        run: python -I scripts/check_release_continuity.py --mode ci --remote origin --max-ref-age-hours 1 --verify-remote
+        run: python -I scripts/check_release_continuity.py --mode ci --remote origin --max-ref-age-hours 1 --verify-remote   # em tags/releases: --mode release
       - name: Testes do verificador
         run: python -m pip install pytest && python -m pytest tests/continuity -q
 ```
@@ -123,4 +139,6 @@ gh api repos/OWNER/REPO/rulesets
 ## 7. Limitacoes
 
 - Esta proposta nao foi validada contra a API real (sem acesso/autorizacao); os JSONs devem ser conferidos na documentacao vigente do GitHub.
+- O verificador em `--mode release` exige `git ls-remote` (prova de frescor); sem rede/remoto ele BLOQUEIA (fail-closed). Em CI isso e esperado, pois o runner tem rede.
+- Hooks (`.githooks/*`) e `scripts/install_git_hooks.ps1` sao conveniencia local; qualquer pessoa/maquina/token sem o hook (ou com `--no-verify`) ignora tudo isto. Apenas o item **[GITHUB]** protege o remoto.
 - Plano gratuito/privado pode limitar rulesets/branch protection; confirmar o plano do repositorio.

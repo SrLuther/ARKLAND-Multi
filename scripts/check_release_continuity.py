@@ -10,6 +10,8 @@ Modos:
   release   todas as verificacoes (a)-(g) e arvore limpa.
   ci        ancestralidade + versao unica (sem exigir arvore limpa).
   pre-push  le stdin do hook git (local_ref local_sha remote_ref remote_sha).
+  audit     relatorio historico (duplicidades de versao, tags x version.json); NAO e gate (so avisos).
+  Em release o frescor da ref remota e provado por 'git ls-remote' (obrigatorio; falha => BLOQUEIO).
 
 Saida: 0 = liberado; 1 = BLOQUEADO; 2 = erro de uso/interno (tambem bloqueia).
 Qualquer excecao inesperada, ref ausente ou falta de evidencia => exit != 0.
@@ -172,6 +174,15 @@ def semver_key(tag: str) -> Optional[tuple[int, int, int]]:
     return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
 
 
+def _require_explicit(item: dict[str, Any], label: str, date_re: "re.Pattern[str]") -> None:
+    """Toda excecao precisa ser explicita: datada (YYYY-MM-DD) e justificada (note/justification)."""
+    if not date_re.fullmatch(str(item.get("date", ""))):
+        raise GitError(f"excecoes: {label} exige 'date' (YYYY-MM-DD)")
+    just = item.get("justification") or item.get("note")
+    if not (isinstance(just, str) and len(just.strip()) >= 10):
+        raise GitError(f"excecoes: {label} exige 'justification'/'note' (>= 10 caracteres)")
+
+
 def load_exceptions(path: Optional[Path], required: bool) -> dict[str, Any]:
     """Carrega excecoes documentadas. Ausente => vazio; malformado => GitError (fail-closed)."""
     empty: dict[str, Any] = {"tag_pins": [], "branch_exceptions": [], "known_gaps": []}
@@ -190,12 +201,20 @@ def load_exceptions(path: Optional[Path], required: bool) -> dict[str, Any]:
         if not isinstance(val, list):
             raise GitError(f"excecoes: '{key}' deve ser lista")
         data[key] = val
+    date_re = re.compile(r"\d{4}-\d{2}-\d{2}")
     for item in data["tag_pins"]:
         if not (isinstance(item, dict) and isinstance(item.get("tag"), str) and re.fullmatch(r"[0-9a-f]{40}", str(item.get("sha", "")))):
             raise GitError("excecoes: tag_pins exige {tag, sha(40 hex)}")
+        _require_explicit(item, f"tag_pins[{item.get('tag')}]", date_re)
+        if item.get("ancestry_exempt") not in (None, True, False):
+            raise GitError(f"excecoes: tag_pins[{item.get('tag')}].ancestry_exempt deve ser booleano")
     for item in data["branch_exceptions"]:
         if not (isinstance(item, dict) and isinstance(item.get("ref"), str) and re.fullmatch(r"[0-9a-f]{40}", str(item.get("sha", "")))):
             raise GitError("excecoes: branch_exceptions exige {ref, sha(40 hex)}")
+        _require_explicit(item, f"branch_exceptions[{item.get('ref')}]", date_re)
+    for item in data["known_gaps"]:
+        if not (isinstance(item, dict) and isinstance(item.get("id"), str) and isinstance(item.get("description"), str)):
+            raise GitError("excecoes: known_gaps exige {id, description} (somente documental; nunca relaxa verificacoes)")
     return data
 
 
@@ -280,6 +299,11 @@ def check_ancestry(git: Git, rep: Report, remote: str, branch: str, remote_sha: 
         rep.add(E["HEAD_NOT_DESCENDANT"], name,
                 f"HEAD {head[:8]} NAO descende de {remote}/{branch} {remote_sha[:8]}: a nova linha omitiria commits ja publicados.")
     pins = {p["tag"]: p for p in exc["tag_pins"]}
+    # Pin apenas FIXA o SHA (deteccao de tag movida). So isenta a checagem de ancestralidade se
+    # a entrada declarar 'ancestry_exempt': true (explicita, datada e justificada).
+    exempt = {t for t, p in pins.items() if p.get("ancestry_exempt") is True}
+    for t in sorted(exempt):
+        rep.add(E["TAG_NOT_ANCESTOR"], name, f"tag {t} isenta de ancestralidade por excecao explicita de {pins[t]['date']}.", "info")
     tags = [t for t in git.out("tag", "--list").splitlines() if semver_key(t)]
     for t, pin in pins.items():
         cur = git.rev(f"refs/tags/{t}")
@@ -292,14 +316,14 @@ def check_ancestry(git: Git, rep: Report, remote: str, branch: str, remote_sha: 
         last_sha = git.rev(f"refs/tags/{last}")
         if last_sha is None:
             rep.add(E["TAG_NOT_ANCESTOR"], name, f"tag {last} nao resolve para commit.")
-        elif not git.is_ancestor(last_sha, remote_sha) and last not in pins:
+        elif not git.is_ancestor(last_sha, remote_sha) and last not in exempt:
             rep.add(E["MAIN_BEHIND_LAST_TAG"], name, f"{remote}/{branch} nao contem a ultima tag de release {last} ({last_sha[:8]}).")
         merged = set(git.out("tag", "--list", "--merged", head).splitlines())
-        missing = sorted((t for t in tags if t not in merged and t not in pins), key=lambda t: semver_key(t) or (0, 0, 0))
+        missing = sorted((t for t in tags if t not in merged and t not in exempt), key=lambda t: semver_key(t) or (0, 0, 0))
         if missing:
             shown = ", ".join(missing[:15]) + (f" ... (+{len(missing) - 15})" if len(missing) > 15 else "")
             rep.add(E["TAG_NOT_ANCESTOR"], name, f"{len(missing)} tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: {shown}")
-    if len(rep.findings) == before:
+    if not any(f.severity == "block" for f in rep.findings[before:]):
         rep.passed_checks.append(name)
 
 
@@ -335,6 +359,8 @@ def check_divergence(git: Git, rep: Report, head: str, exc: dict[str, Any]) -> N
             continue
         if _has_code_changes(git, head, sha):
             rep.add(E["DIVERGENT_BRANCH"], name, f"{short_ref} ({sha[:8]}) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).")
+        else:
+            rep.add(E["DIVERGENT_BRANCH"], name, f"{short_ref} ({sha[:8]}) fora de HEAD, mas so com documentacao (.md/.txt/.rst): tolerado, registrado.", "info")
     if not any(f.severity == "block" for f in rep.findings[before:]):
         rep.passed_checks.append(name)
 
@@ -445,6 +471,44 @@ def check_agent_sessions(git: Git, rep: Report) -> None:
         rep.passed_checks.append(name)
 
 
+# --------------------------------------------------------------------------- audit
+RELEASE_SUBJECT = re.compile(r"^release: v(\d+\.\d+\.\d+)\s*$")
+
+
+def check_history_audit(git: Git, rep: Report) -> None:
+    """Auditoria historica (somente leitura, nao e gate): versoes cortadas por commits de linhas
+    distintas (ex.: duas 'release: v1.12.54') e tags cujo version.json nao confere com o nome."""
+    name = "audit:history"
+    by_ver: dict[str, list[str]] = {}
+    for line in git.out("log", "--all", "--format=%H%x09%s").splitlines():
+        sha, _, subj = line.partition("\t")
+        m = RELEASE_SUBJECT.match(subj)
+        if m:
+            by_ver.setdefault(m.group(1), []).append(sha)
+    for ver, shas in sorted(by_ver.items(), key=lambda kv: semver_key("v" + kv[0]) or (0, 0, 0)):
+        if len(shas) < 2:
+            continue
+        lines_: list[str] = []
+        for sha in shas:  # mantem um representante por linha (nao ancestral um do outro)
+            if any(git.is_ancestor(sha, o) or git.is_ancestor(o, sha) for o in lines_):
+                continue
+            lines_.append(sha)
+        if len(lines_) > 1:
+            rep.add(E["VERSION_TAG_OTHER_COMMIT"], name,
+                    f"versao {ver} cortada por {len(lines_)} commits de linhas distintas: {', '.join(c[:8] for c in lines_)}", "warn")
+    for t in sorted((t for t in git.out("tag", "--list").splitlines() if semver_key(t)), key=lambda t: semver_key(t) or (0, 0, 0)):
+        p = git.run("show", f"refs/tags/{t}^{{commit}}:version.json", check=False)
+        if p.returncode != 0:
+            rep.add(E["VERSION_UNREADABLE"], name, f"tag {t}: version.json ilegivel no commit apontado", "warn")
+            continue
+        try:
+            v = json.loads(p.stdout).get("version")
+        except (ValueError, AttributeError):
+            v = None
+        if v != t[1:]:
+            rep.add(E["VERSION_INCONSISTENT"], name, f"tag {t} aponta commit cujo version.json diz {v!r}", "warn")
+
+
 # --------------------------------------------------------------------------- pre-push
 def is_protected(remote_ref: str) -> bool:
     return remote_ref == "refs/heads/main" or remote_ref.startswith("refs/heads/release/")
@@ -508,12 +572,16 @@ def run(args: argparse.Namespace, stdin_lines: Optional[list[str]] = None) -> Re
         if args.mode == "pre-push":
             check_pre_push(git, rep, args.remote, stdin_lines or [])
             return rep
+        if args.mode == "audit":
+            check_history_audit(git, rep)
+            return rep
         head = git.rev("HEAD")
         if head is None:
             rep.add(E["HEAD_UNRESOLVED"], "b:ancestry", "HEAD nao resolve para um commit.")
             return rep
+        # release: a prova de frescor via ls-remote e OBRIGATORIA (remoto indisponivel => BLOQUEIO).
         remote_sha = check_remote_ref(git, rep, args.remote, args.branch, args.max_ref_age_hours,
-                                      args.allow_fetch, args.verify_remote)
+                                      args.allow_fetch, args.verify_remote or args.mode == "release")
         if remote_sha is not None:
             check_ancestry(git, rep, args.remote, args.branch, remote_sha, head, exc)
         check_version(git, rep, top, head, args.expected_commit)
@@ -534,7 +602,7 @@ def run(args: argparse.Namespace, stdin_lines: Optional[list[str]] = None) -> Re
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Verificador de continuidade de release (somente leitura, fail-closed).")
-    ap.add_argument("--mode", choices=("release", "ci", "pre-push"), default="release")
+    ap.add_argument("--mode", choices=("release", "ci", "pre-push", "audit"), default="release")
     ap.add_argument("--repo", default=".", help="raiz do repositorio/worktree")
     ap.add_argument("--remote", default="origin")
     ap.add_argument("--branch", default="main")
@@ -543,7 +611,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--expected-commit", default=None, help="commit que deve receber a tag da versao (padrao: HEAD)")
     ap.add_argument("--max-ref-age-hours", type=float, default=DEFAULT_MAX_REF_AGE_HOURS)
     ap.add_argument("--allow-fetch", action="store_true", help="permite APENAS 'git fetch <remote>' (padrao: desligado)")
-    ap.add_argument("--verify-remote", action="store_true", help="compara a ref local com 'git ls-remote' (leitura)")
+    ap.add_argument("--verify-remote", action="store_true", help="compara a ref local com 'git ls-remote' (leitura); sempre ativo em --mode release")
     ap.add_argument("hook_args", nargs="*", help="(pre-push) <remote-name> <url> repassados pelo git")
     return ap
 

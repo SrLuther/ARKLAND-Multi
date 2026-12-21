@@ -102,7 +102,7 @@ def test_divergent_release_branch_with_code_blocks_and_exception_allows(env: Env
     code, rep = run_check(env.work)
     assert code == 1 and "CONT-C01" in codes(rep)
     exc = tmp_path / "exc.json"
-    exc.write_text(json.dumps({"branch_exceptions": [{"ref": "release/9.9.9", "sha": sha, "note": "teste"}]}), encoding="utf-8")
+    exc.write_text(json.dumps({"branch_exceptions": [{"ref": "release/9.9.9", "sha": sha, "note": "excecao de teste documentada", "date": "2026-12-21"}]}), encoding="utf-8")
     code, rep = run_check(env.work, "--exceptions", str(exc))
     assert code == 0, rep
 
@@ -164,7 +164,7 @@ def test_scn4_pinned_tag_moved_blocks(env: Env, run_check, tmp_path: Path) -> No
     base = git(env.work, "rev-parse", "v1.0.0")
     other = env.release_commit("1.0.1")
     exc = tmp_path / "exc.json"
-    exc.write_text(json.dumps({"tag_pins": [{"tag": "v1.0.0", "sha": other, "note": "pin errado"}]}), encoding="utf-8")
+    exc.write_text(json.dumps({"tag_pins": [{"tag": "v1.0.0", "sha": other, "note": "pin errado de teste", "date": "2026-12-21"}]}), encoding="utf-8")
     assert base != other
     code, rep = run_check(env.work, "--exceptions", str(exc))
     assert code == 1 and "CONT-B04" in codes(rep)

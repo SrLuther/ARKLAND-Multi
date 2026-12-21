@@ -1,0 +1,170 @@
+# Veredito do verificador contra o historico REAL (clone descartavel, somente leitura do original). Gerado 2026-12-21.
+# Clone: git clone --no-hardlinks <repo real>/.git + fetch das refs/remotes/origin/* (origin/main=28c0db95). Sparse checkout (so arquivos de versao).
+# Comando: python -I scripts/check_release_continuity.py --mode release --repo <clone> --exceptions docs/audits/continuity_known_exceptions.json
+
+=== HEAD=28c0db95 (release: v1.12.58)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     d:version
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-B02 [b:ancestry] 24 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+RESULTADO: BLOQUEADO
+exit=1
+
+=== HEAD=c084be42 (chore: re-apply uncommitted work of 2026-12-17 on top of the reconciliation)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     b:ancestry
+  OK     c:divergence
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-D04 [d:version] versao 1.12.58 ja consta no CHANGELOG em commit(s) 28c0db95 diferente(s) de c084be42: versao ja publicada/usada.
+RESULTADO: BLOQUEADO
+exit=1
+
+=== HEAD=c00e1092 (release: v1.12.52)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     d:version
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-B01 [b:ancestry] HEAD c00e1092 NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+  BLOQ  CONT-B02 [b:ancestry] 3 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.53, v1.12.54, v1.12.55
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+RESULTADO: BLOQUEADO
+exit=1
+
+=== HEAD=efbc090c (release: v1.12.53)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     d:version
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-B01 [b:ancestry] HEAD efbc090c NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+  BLOQ  CONT-B02 [b:ancestry] 26 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+RESULTADO: BLOQUEADO
+exit=1
+
+=== HEAD=d58397e6 (release: v1.12.54)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     d:version
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-B01 [b:ancestry] HEAD d58397e6 NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+  BLOQ  CONT-B02 [b:ancestry] 25 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+RESULTADO: BLOQUEADO
+exit=1
+
+=== HEAD=c4c720ad (release: v1.12.54)
+[continuidade] modo=release repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     a:remote-ref
+  OK     e:clean-worktree
+  OK     f:operation
+  OK     g:agent-sessions
+  BLOQ  CONT-B01 [b:ancestry] HEAD c4c720ad NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+  BLOQ  CONT-B02 [b:ancestry] 26 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+
+  BLOQ  CONT-D03 [d:version] tag v1.12.53 existe e aponta efbc090c, diferente do commit esperado c4c720ad: versao ja usada.
+  BLOQ  CONT-D04 [d:version] versao 1.12.53 ja consta no CHANGELOG em commit(s) efbc090c diferente(s) de c4c720ad: versao ja publicada/usada.
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+RESULTADO: BLOQUEADO
+exit=1
+
+=== PRE-PUSH: push nao-FF (tentativa de sobrescrever origin/main 28c0db95 com efbc090c, a linha 1.12.53)
+[continuidade] modo=pre-push repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  BLOQ  CONT-P01 [pre-push] push NAO fast-forward bloqueado em refs/heads/main: remoto 28c0db95 nao e ancestral de efbc090c.
+RESULTADO: BLOQUEADO
+exit=1
+
+=== PRE-PUSH: push FF legitimo (c084be42 sobre origin/main 28c0db95)
+[continuidade] modo=pre-push repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  OK     pre-push
+RESULTADO: LIBERADO
+exit=0
+
+=== PRE-PUSH: mover tag v1.12.54 d58397e6 -> c4c720ad (duas v1.12.54)
+[continuidade] modo=pre-push repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  BLOQ  CONT-P04 [pre-push] sobrescrita de tag remota bloqueada: refs/tags/v1.12.54 (d58397e6 -> c4c720ad)
+RESULTADO: BLOQUEADO
+exit=1
+
+=== AUDIT (historico, nao e gate)
+[continuidade] modo=audit repo=C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_1\real\clone
+  AVISO CONT-D03 [audit:history] versao 1.11.5 cortada por 2 commits de linhas distintas: a23b9734, 3e013fa0
+  AVISO CONT-D03 [audit:history] versao 1.12.26 cortada por 2 commits de linhas distintas: b343fb78, 7c295cec
+  AVISO CONT-D03 [audit:history] versao 1.12.54 cortada por 2 commits de linhas distintas: c4c720ad, d58397e6
+  AVISO CONT-D02 [audit:history] tag v1.0.9 aponta commit cujo version.json diz '1.0.8'
+  AVISO CONT-D02 [audit:history] tag v1.1.2 aponta commit cujo version.json diz '1.1.0'
+  AVISO CONT-D02 [audit:history] tag v1.1.11 aponta commit cujo version.json diz '1.1.10'
+  AVISO CONT-D02 [audit:history] tag v1.1.12 aponta commit cujo version.json diz '1.1.10'
+  AVISO CONT-D02 [audit:history] tag v1.2.2 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.2.3 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.3.10 aponta commit cujo version.json diz '1.3.9'
+  AVISO CONT-D02 [audit:history] tag v1.4.2 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.3 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.4 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.5 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.6 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.7 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.4.8 aponta commit cujo version.json diz None
+  AVISO CONT-D02 [audit:history] tag v1.8.0 aponta commit cujo version.json diz '1.7.6'
+  AVISO CONT-D02 [audit:history] tag v1.9.125 aponta commit cujo version.json diz '1.9.126'
+  AVISO CONT-D02 [audit:history] tag v1.9.131 aponta commit cujo version.json diz '1.9.130'
+  AVISO CONT-D02 [audit:history] tag v1.9.151 aponta commit cujo version.json diz '1.9.152'
+  AVISO CONT-D02 [audit:history] tag v1.9.152 aponta commit cujo version.json diz '1.9.151'
+  AVISO CONT-D02 [audit:history] tag v1.9.158 aponta commit cujo version.json diz '1.9.159'
+  AVISO CONT-D02 [audit:history] tag v1.9.189 aponta commit cujo version.json diz '1.9.188'
+  AVISO CONT-D02 [audit:history] tag v1.9.195 aponta commit cujo version.json diz '1.9.196'
+  AVISO CONT-D02 [audit:history] tag v1.10.54 aponta commit cujo version.json diz '1.10.55'
+  AVISO CONT-D02 [audit:history] tag v1.10.57 aponta commit cujo version.json diz '1.10.58'
+  AVISO CONT-D02 [audit:history] tag v1.10.58 aponta commit cujo version.json diz '1.10.59'
+  AVISO CONT-D02 [audit:history] tag v1.10.59 aponta commit cujo version.json diz '1.10.58'
+  AVISO CONT-D02 [audit:history] tag v1.10.60 aponta commit cujo version.json diz '1.10.59'
+  AVISO CONT-D02 [audit:history] tag v1.10.103 aponta commit cujo version.json diz '1.10.101'
+  AVISO CONT-D02 [audit:history] tag v1.10.111 aponta commit cujo version.json diz '1.10.110'
+RESULTADO: LIBERADO
+exit=0

@@ -1,0 +1,38 @@
+﻿--- 1 instalar (sem hook proprio em .git/hooks: sem aviso)
+core.hooksPath=.githooks configurado (somente este repositorio).
+Lembrete: o hook local nao substitui protecao de branch no GitHub.
+ps_exit=0
+hooksPath=[.githooks]
+--- 2 instalar de novo (idempotente)
+core.hooksPath ja e .githooks; nada a fazer (idempotente).
+Lembrete: o hook local nao substitui protecao de branch no GitHub.
+ps_exit=0
+hooksPath=[.githooks]
+--- 3 existe .git/hooks/pre-push proprio: avisa, NAO apaga
+core.hooksPath ja e .githooks; nada a fazer (idempotente).
+AVISO: Existe 'C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_3\repo\.git\hooks/pre-push' 
+proprio; ele fica IGNORADO enquanto core.hooksPath=.githooks. Nada foi apagado.
+Lembrete: o hook local nao substitui protecao de branch no GitHub.
+ps_exit=0
+hook proprio ainda existe: True
+hooksPath=[.githooks]
+--- 4 desinstalar
+core.hooksPath removido (local).
+ps_exit=0
+hooksPath=[]
+--- 5 hooksPath alheio: nao sobrescreve (exit 2)
+ABORTADO: core.hooksPath ja esta definido como 'meus-hooks'. Nada foi alterado. Use -Force para substituir (guarde o valor para reverter).
+ps_exit=2
+hooksPath=[meus-hooks]
+--- 6 uninstall nao remove valor alheio
+core.hooksPath='meus-hooks' nao e '.githooks'; nada alterado.
+ps_exit=0
+hooksPath=[meus-hooks]
+--- 7 -Force substitui
+Substituindo core.hooksPath 'meus-hooks' (-Force). Para reverter: git config --local core.hooksPath 'meus-hooks'
+core.hooksPath=.githooks configurado (somente este repositorio).
+AVISO: Existe 'C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\cont_3\repo\.git\hooks/pre-push' 
+proprio; ele fica IGNORADO enquanto core.hooksPath=.githooks. Nada foi apagado.
+Lembrete: o hook local nao substitui protecao de branch no GitHub.
+ps_exit=0
+hooksPath=[.githooks]

@@ -1,0 +1,11 @@
+# Cenario 14 (CLI, repo descartavel; bundle somente lido). 2026-12-21
+sha256: 1520afc19e74b8f8fce702dde0bb6ba8059f726a70c5f2f375a90e755697ef29
+size: 1648660231
+--- git bundle verify
+7b47ac188b81a03c1d20a43e5c1ccf6da01b5eae worktrees/release-worktree-v1.11.15/HEAD
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+--- list-heads count: 1734
+c4c720ad83aa5b5cb7b2116ea8cbcd1a3f116d5b refs/preserve/phase01/named/v1.12.54-orphan
+28c0db956b983ef6b7475231bbaffc210033de56 refs/remotes/origin/main
+d58397e621793fcee5d6d6f19784e67d9018bd7d refs/tags/v1.12.54
