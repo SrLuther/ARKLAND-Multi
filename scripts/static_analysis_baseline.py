@@ -53,7 +53,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_DIR_REL = "docs/audits/static_baseline"
 CONFIG_DIR_REL = f"{BASELINE_DIR_REL}/config"
-PYRIGHT_SIBLING_PATHS = ("tests/continuity", "tests/isolation", "tests/gates", "tests/executor", "scripts")
+PYRIGHT_SIBLING_PATHS = ("tests/continuity", "tests/isolation", "tests/gates", "tests/executor", "scripts",
+                         "plugin/arkshop_web")  # modulos irmaos (chat_arkland_*, settings_store) resolvidos por sys.path em runtime
 BASELINE_REL = f"{BASELINE_DIR_REL}/baseline.json"
 SCHEMA = 1
 TOOLS = ("ruff", "mypy", "pyright")
