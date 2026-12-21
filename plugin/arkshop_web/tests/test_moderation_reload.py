@@ -68,3 +68,39 @@ def test_active_log_uses_latest_arkapi_log_without_static_path(tmp_path: Path) -
     older.write_text("first", encoding="utf-8")
     newer.write_text("second", encoding="utf-8")
     assert moderation_cooldown._active_log(tmp_path) == newer
+
+
+def test_reload_confirmation_survives_a_log_line_written_in_two_parts(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """A confirmation split across two reads must still be matched (no false 'sem confirmação')."""
+    game = tmp_path / "ShooterGame"
+    win64 = game / "Binaries" / "Win64"
+    plugin = win64 / "ArkApi" / "Plugins" / "Moderation"
+    plugin.mkdir(parents=True)
+    (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+    (plugin / "Moderation.dll").touch()
+    item = "/Game/Items/Item1.Item1_C"
+    (plugin / "item_attributes.json").write_text(json.dumps([{"class_path": item, "stack": 20}]), encoding="utf-8")
+    settings = game / "Saved" / "Config" / "WindowsServer" / "GameUserSettings.ini"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("ServerAdminPassword=test-only\nRCONPort=32330\n", encoding="utf-8")
+    log = tmp_path / "server-api.log"
+    log.write_text("old\n", encoding="utf-8")
+    (win64 / "config.json").write_text(json.dumps({"settings": {"StaticLogPath": str(log)}}), encoding="utf-8")
+    line = f"ItemAttributes: class defaults updated for {item} (effective stack 20)\n"
+    parts = [line[:25], line[25:]]
+    elapsed = 0.0
+
+    def sleep(seconds: float) -> None:
+        nonlocal elapsed
+        elapsed += seconds
+        if parts:
+            with log.open("a", encoding="utf-8") as stream:
+                stream.write(parts.pop(0))
+
+    monkeypatch.setattr(moderation_cooldown.time, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(moderation_cooldown.time, "sleep", sleep)
+    monkeypatch.setattr(moderation_cooldown, "rcon_command",
+                        lambda _h, _p, _pw, command: "Successfully unloaded" if "unload" in command else "Successfully loaded")
+
+    moderation_cooldown._reload({"root": str(tmp_path), "port": 32330})  # must not raise
+    assert not parts

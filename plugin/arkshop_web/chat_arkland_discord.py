@@ -15,6 +15,9 @@ _MIRROR_ERRORS = {"missing_view_or_send", "missing_manage_messages", "missing_hi
     "attachment_exceeds_bot_limit", "interactive_original_preserved", "invalid_copy_receipt", "bot_identity_changed", "source_scope_mismatch"}
 
 
+_RELAY_BLOCK = re.compile(r"```text\n.*\n```", re.S)
+
+
 def mirror_failure(failure):
     return str(failure) if str(failure) in _MIRROR_ERRORS else type(failure).__name__
 
@@ -124,8 +127,16 @@ class ChatDiscordTransport:
             and str(getattr(getattr(message, "channel", None), "id", "")) == str(settings.get("lumo_game_chat_channel_id") or ""))
 
     def is_relay_message(self, message):
+        """True para eco do relay do Chat Arkland publicado pelo próprio bot.
+
+        O nonce e os ids lembrados só existem no processo que enviou; depois de um
+        reinício o histórico REST não traz o nonce. A forma do conteúdo (bloco
+        ```text ... ```, só produzido por ``chat_code_block``) sobrevive ao reinício.
+        Chamadores só consultam isto para mensagens do próprio bot.
+        """
         return bool(re.fullmatch(r"ca:[0-9a-f]{1,20}", str(getattr(message, "nonce", "") or ""))
-                    or str(getattr(message, "id", "")) in self._relay_id_set)
+                    or str(getattr(message, "id", "")) in self._relay_id_set
+                    or _RELAY_BLOCK.fullmatch(str(getattr(message, "content", "") or "")))
 
     def _remember_source(self, message_id):
         value = str(message_id)

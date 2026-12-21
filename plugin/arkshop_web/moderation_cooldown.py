@@ -349,8 +349,11 @@ def _reload(server):
     deadline = time.monotonic() + 15 + 2 * len(pending)
     with log.open("rb") as stream:
         stream.seek(offset)
+        received = b""
         while time.monotonic() < deadline:
-            latest = stream.read().decode("utf-8", errors="replace")
+            # Acumula: uma linha de confirmação gravada em duas partes não pode se perder.
+            received += stream.read()
+            latest = received.decode("utf-8", errors="replace")
             if "ItemAttributes disabled:" in latest or re.search(r"ItemAttributes: /Game/[^\s]+:", latest):
                 raise ValueError("Plugin recarregado, mas rejeitou uma regra; confira o log do mapa")
             pending = {marker for marker in pending if marker not in latest}

@@ -55,7 +55,7 @@ from pix_payments import (
     verify_mp_webhook_signature,
 )
 from exchange_rates import estimate_foreign, get_exchange_rates
-from settings_store import read_json_object, write_text_atomic
+from settings_store import read_json_object, settings_transaction, write_text_atomic
 from flask import Flask, has_request_context, jsonify, make_response, redirect, request, session
 from flask_cors import CORS
 from flask_limiter import Limiter
@@ -10446,6 +10446,12 @@ def get_settings():
 @app.route("/api/settings", methods=["POST"])
 @admin_required
 def save_settings():
+    # Ler-modificar-gravar sob lock: o agendador do Lumo grava no mesmo arquivo.
+    with settings_transaction():
+        return _save_settings_route()
+
+
+def _save_settings_route():
     body = request.get_json(force=True)
     s = _load_settings()
     for key in (
@@ -20385,6 +20391,15 @@ if __name__ == "__main__":
     if not _acquire_webstore_instance_lock():
         raise SystemExit(1)
     atexit.register(_release_webstore_instance_lock)
+    # WEB-05: lock do SO (não por PID) para o Gateway do Lumo; falha fechada.
+    try:
+        from instance_lock import ExclusiveFileLock
+        from lumo_gateway import set_exclusive_lock
+        _lumo_lock = ExclusiveFileLock(_DATA_DIR / "lumo_gateway.lock")
+        set_exclusive_lock(_lumo_lock)
+        atexit.register(_lumo_lock.release)
+    except Exception as _lock_exc:
+        log.warning("Lock exclusivo do Gateway Lumo indisponível (%s)", type(_lock_exc).__name__)
     # O Gateway só inicia quando a administração o habilitou e configurou.
     # O lock de instância já foi obtido, evitando dois processos publicarem anúncios.
     try:

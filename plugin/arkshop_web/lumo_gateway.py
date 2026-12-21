@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from settings_store import settings_transaction
 from lumo_assistant import (
     COMMUNITY_ANNOUNCEMENTS,
     GAME_CHAT_REPLIES,
@@ -28,11 +29,21 @@ log = logging.getLogger("arkshop_web.lumo.gateway")
 _UTC = timezone.utc
 _AUTO_TYPES = ("betland", "polls")
 _MAIN_ANNOUNCEMENT_INTERVAL = timedelta(hours=6)
-# Carimbos do último envio automático. O canal de interação usa os do canal
-# principal; quando ele é também o canal do Chat do Jogo, os do jogo contam igual.
+# Carimbos do último envio automático. O limite de 6 h é GLOBAL: os carimbos do
+# canal principal e do canal do Chat do Jogo contam juntos, também com canais
+# separados (alternar de canal não contorna o intervalo).
 _MAIN_STAMP_KEYS = ('lumo_last_auto_announcement_at', 'lumo_auto_betland_last_at', 'lumo_auto_polls_last_at')
 _GAME_STAMP_KEYS = ('lumo_game_last_auto_announcement_at', 'lumo_game_auto_betland_last_at', 'lumo_game_auto_polls_last_at')
 _WAIT_CONVERSATION_RETRY = timedelta(minutes=5)
+# Lock exclusivo entre processos do Gateway (WEB-05). Registrado pelo processo
+# principal do WebStore; sem lock registrado (testes, ferramentas) nada muda.
+_EXCLUSIVE_LOCK: Any = None
+
+
+def set_exclusive_lock(lock: Any) -> None:
+    """Registra o lock (objeto com ``acquire()``/``release()``) exigido para iniciar o Gateway."""
+    global _EXCLUSIVE_LOCK
+    _EXCLUSIVE_LOCK = lock
 
 
 class _GameAudienceDeferred(Exception):
@@ -88,6 +99,11 @@ class LumoGatewayRunner:
         self._user_last: dict[str, float] = {}
         self._trigger_last: dict[str, float] = {}
         self._global_last = 0.0
+        # Último envio automático confirmado neste processo (WEB-04): mantém o limite
+        # de 6 h mesmo se a gravação do carimbo em settings falhar após o envio.
+        self._last_auto_mem: datetime | None = None
+        # Cópia do config lido no início do ciclo do agendador (base para gravar só o que mudou).
+        self._config_baseline: dict[str, Any] = {}
         self._global_hour: deque[float] = deque()
         self._seen_messages: deque[str] = deque(maxlen=5000)
         self._seen_message_ids: set[str] = set()
@@ -154,6 +170,13 @@ class LumoGatewayRunner:
             old_thread.join(10.0)
             if old_thread.is_alive():
                 return False, "O Gateway atual ainda está encerrando; tente aplicar a configuração novamente em alguns segundos."
+        lock = _EXCLUSIVE_LOCK
+        if lock is not None and not lock.acquire():
+            # Falha fechada: dois Gateways com o mesmo token duplicariam anúncios.
+            with self._lock:
+                self._state = "error"
+                self._last_error = "Outra instância do WebStore já detém o Gateway do Lumo."
+            return False, "Outra instância do WebStore já detém o Gateway do Lumo; este processo não o iniciará."
         with self._lock:
             self._last_error = ""
             self._state = "starting"
@@ -195,11 +218,12 @@ class LumoGatewayRunner:
                         self._started_at = self._started_at or time.time()
                     log.info("Lumo Gateway conectado (bot_id=%s)", getattr(inner_self.user, "id", ""))
                     try:
-                        settings = self._load_settings()
                         bot_id = str(getattr(inner_self.user, "id", "") or "")
-                        if bot_id and settings.get("lumo_bot_user_id") != bot_id:
-                            settings["lumo_bot_user_id"] = bot_id
-                            self._save_settings(settings)
+                        with settings_transaction():
+                            settings = self._load_settings()
+                            if bot_id and settings.get("lumo_bot_user_id") != bot_id:
+                                settings["lumo_bot_user_id"] = bot_id
+                                self._save_settings(settings)
                     except Exception:
                         log.debug("Não foi possível persistir o ID do usuário Lumo", exc_info=True)
                     if self._scheduler_task is None or self._scheduler_task.done():
@@ -649,6 +673,7 @@ class LumoGatewayRunner:
 
     async def _scheduler_tick(self, client: Any) -> None:
         config = self._load_settings()
+        self._config_baseline = dict(config)
         if not (config.get("lumo_assistant_enabled") or config.get("lumo_game_chat_enabled")):
             return
         await self._game_scheduler_tick(client, config)
@@ -661,17 +686,21 @@ class LumoGatewayRunner:
         # no canal próprio e no canal compartilhado com o Chat do Jogo.
         await self._main_scheduler_tick(client, channel, config, now, shared=shared)
 
+    def _note_automatic_send(self, when: datetime) -> None:
+        """Memoriza o envio automático confirmado, antes de qualquer gravação."""
+        if self._last_auto_mem is None or when > self._last_auto_mem:
+            self._last_auto_mem = when
+
     @staticmethod
     def _is_shared_channel(config: dict[str, Any], channel: Any) -> bool:
         """True quando o canal de interação é o mesmo canal do Chat do Jogo."""
         game_id = str(config.get('lumo_game_chat_channel_id') or '')
         return bool(game_id) and str(getattr(channel, 'id', '')) == game_id
 
-    @staticmethod
-    def _last_automatic_at(config: dict[str, Any], *, shared: bool) -> datetime | None:
-        """Último anúncio automático conhecido que ocupa o canal de interação."""
-        keys = _MAIN_STAMP_KEYS + (_GAME_STAMP_KEYS if shared else ())
-        values = [_parse_utc(config.get(key)) for key in keys]
+    def _last_automatic_at(self, config: dict[str, Any]) -> datetime | None:
+        """Último anúncio automático em QUALQUER canal (persistido ou deste processo)."""
+        values = [_parse_utc(config.get(key)) for key in _MAIN_STAMP_KEYS + _GAME_STAMP_KEYS]
+        values.append(self._last_auto_mem)
         return max((value for value in values if value), default=None)
 
     async def _channel_activity_state(self, own_id: str, channel: Any, *, shared: bool) -> str:
@@ -705,17 +734,35 @@ class LumoGatewayRunner:
 
     def _save_main_schedule(self, config: dict[str, Any], updates: dict[str, Any]) -> None:
         # Merge only scheduler state; do not overwrite concurrent admin changes.
-        latest = self._load_settings()
-        latest.update(updates)
-        self._save_settings(latest)
+        with settings_transaction():
+            latest = self._load_settings()
+            latest.update(updates)
+            self._save_settings(latest)
         config.update(updates)
+        self._config_baseline.update(updates)
+
+    def _persist_scheduler_state(self, config: dict[str, Any]) -> None:
+        """Grava só as chaves que o agendador alterou em ``config`` sobre a versão mais recente.
+
+        Antes, ``_save_settings(config)`` regravava o dicionário lido no início do ciclo e
+        podia desfazer uma alteração feita pelo administrador nesse intervalo.
+        """
+        baseline = self._config_baseline
+        updates = {key: value for key, value in config.items() if key not in baseline or baseline[key] != value}
+        if not updates:
+            return
+        with settings_transaction():
+            latest = self._load_settings()
+            latest.update(updates)
+            self._save_settings(latest)
+        baseline.update(updates)
 
     async def _main_scheduler_tick(self, client: Any, channel: Any, config: dict[str, Any], now: datetime,
                                    *, shared: bool = False) -> None:
         """Canal de interação: seis horas globais, uma pauta pendente, só após conversa humana."""
         if not (config.get('lumo_assistant_enabled') or (shared and config.get('lumo_game_chat_enabled'))):
             return
-        last_auto = self._last_automatic_at(config, shared=shared)
+        last_auto = self._last_automatic_at(config)
         if last_auto and now < last_auto + _MAIN_ANNOUNCEMENT_INTERVAL:
             self._main_announcement_gate = {'state': 'cooldown', 'checked_at': ''}
             return
@@ -775,8 +822,19 @@ class LumoGatewayRunner:
             return
         try:
             sent = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-            published_at = datetime.now(_UTC)
-            published = _utc_iso(published_at)
+        except Exception as exc:
+            self._save_main_schedule(config, {
+                f'lumo_auto_{category}_last_result': 'failed',
+                f'lumo_auto_{category}_last_error': type(exc).__name__,
+                'lumo_main_announcements_not_before': _utc_iso(now + timedelta(minutes=15)),
+            })
+            self._audit('lumo_automatic_announcement', status='failed', trigger=category,
+                        channel_id=str(channel.id), reason=type(exc).__name__)
+            return
+        published_at = datetime.now(_UTC)
+        self._note_automatic_send(published_at)  # antes de gravar: falha de disco não reabre a janela
+        published = _utc_iso(published_at)
+        try:
             self._save_main_schedule(config, {
                 f'lumo_auto_{category}_last_at': published,
                 f'lumo_auto_{category}_last_result': 'success',
@@ -793,12 +851,12 @@ class LumoGatewayRunner:
             self._audit('lumo_automatic_announcement', status='success', trigger=category,
                         channel_id=str(channel.id), discord_message_id=str(getattr(sent, 'id', '')))
         except Exception as exc:
-            self._save_main_schedule(config, {
-                f'lumo_auto_{category}_last_result': 'failed',
-                f'lumo_auto_{category}_last_error': type(exc).__name__,
-                'lumo_main_announcements_not_before': _utc_iso(now + timedelta(minutes=15)),
-            })
-            self._audit('lumo_automatic_announcement', status='failed', trigger=category,
+            # O envio JÁ ocorreu: não registrar 'failed' nem agendar novo envio em 15 min.
+            # O limite de 6 h segue valendo pela memória do processo (WEB-04).
+            self._last_announcement = published
+            self._announcements += 1
+            log.warning("Anúncio do Lumo enviado, mas o estado não foi gravado (%s)", type(exc).__name__)
+            self._audit('lumo_automatic_announcement', status='sent_state_not_saved', trigger=category,
                         channel_id=str(channel.id), reason=type(exc).__name__)
 
     async def _game_scheduler_tick(self, client: Any, config: dict[str, Any]) -> None:
@@ -816,7 +874,7 @@ class LumoGatewayRunner:
         # One persistent retry gate prevents polling empty maps every 15 s.
         now = datetime.now(_UTC)
         if deferred.state == 'cooldown':
-            last = self._last_automatic_at(config, shared=True)
+            last = self._last_automatic_at(config)
             retry = max(timedelta(seconds=60), (last + _MAIN_ANNOUNCEMENT_INTERVAL - now) if last else timedelta(0))
         elif deferred.state == 'waiting_for_conversation':
             retry = _WAIT_CONVERSATION_RETRY
@@ -825,9 +883,11 @@ class LumoGatewayRunner:
         if not self._note_deferral('game', deferred.state, now, retry):
             return  # Mesmo estado de antes: espera só em memória, sem gravar nem auditar (WEB-02).
         config['lumo_game_announcements_not_before'] = _utc_iso(now + retry)
-        latest = self._load_settings()
-        latest['lumo_game_announcements_not_before'] = config['lumo_game_announcements_not_before']
-        self._save_settings(latest)
+        with settings_transaction():
+            latest = self._load_settings()
+            latest['lumo_game_announcements_not_before'] = config['lumo_game_announcements_not_before']
+            self._save_settings(latest)
+        self._config_baseline['lumo_game_announcements_not_before'] = config['lumo_game_announcements_not_before']
         self._audit('lumo_game_announcement', status='deferred_' + deferred.state,
                     trigger=deferred.topic, channel_id=str(config.get('lumo_game_chat_channel_id') or ''))
 
@@ -841,12 +901,12 @@ class LumoGatewayRunner:
         if channel is None:
             return
         now = datetime.now(_UTC)
-        last_auto = _parse_utc(config.get("lumo_game_last_auto_announcement_at"))
+        last_auto = self._last_automatic_at(config)  # global: canal principal + jogo
         not_before = _parse_utc(config.get("lumo_game_announcements_not_before"))
         if last_auto and (not_before is None or not_before < last_auto + _MAIN_ANNOUNCEMENT_INTERVAL):
             not_before = last_auto + _MAIN_ANNOUNCEMENT_INTERVAL
             config["lumo_game_announcements_not_before"] = _utc_iso(not_before)
-            self._save_settings(config)
+            self._persist_scheduler_state(config)
         if not_before and not_before > now:
             return
         pending = []
@@ -863,14 +923,14 @@ class LumoGatewayRunner:
             due = _parse_utc(config.get(state_key))
             if due is None:
                 config[state_key] = _utc_iso(now + timedelta(minutes=random.randint(30, 60)))
-                self._save_settings(config)
+                self._persist_scheduler_state(config)
             elif due <= now and oldest == "general":
                 available_topics = ("SITE", "LINK", "CATALOG", "STARTER", "SUPPORT", "STATUS", "SEASON", "LIMIT")
                 enabled_topics = config.get("lumo_game_chat_topic_enabled") or {}
                 topics = tuple(topic for topic in available_topics if enabled_topics.get(topic, True))
                 if not topics:
                     config[state_key] = ""
-                    self._save_settings(config)
+                    self._persist_scheduler_state(config)
                     return
                 previous = str(config.get("lumo_game_general_last_topic") or "")
                 choices = [topic for topic in topics if topic != previous]
@@ -880,7 +940,7 @@ class LumoGatewayRunner:
                     season = season_data.get("season") or {}
                     if not season_data.get("ok") or str(season.get("status") or "").lower() != "active":
                         config[state_key] = _utc_iso(now + timedelta(minutes=random.randint(30, 60)))
-                        self._save_settings(config)
+                        self._persist_scheduler_state(config)
                         return
                     remaining = season.get("days_remaining")
                     text = f"A {season.get('name') or 'SeasonLand'} está ativa" + (f" por mais {int(remaining)} dia(s)" if remaining is not None else "") + ". Confira em arkland.com.br."
@@ -893,7 +953,7 @@ class LumoGatewayRunner:
                     self._mark_game_announcement(config, now)
                 else:
                     config["lumo_game_announcements_not_before"] = _utc_iso(now + timedelta(minutes=15))
-                self._save_settings(config)
+                self._persist_scheduler_state(config)
                 return
         # BetLand e votações mantêm relógios independentes e só anunciam dados atuais.
         for category, source in (("betland", "betland"), ("polls", "polls")):
@@ -903,7 +963,7 @@ class LumoGatewayRunner:
             due = _parse_utc(config.get(state_key))
             if due is None:
                 config[state_key] = _utc_iso(now + timedelta(minutes=random.randint(180, 240)))
-                self._save_settings(config)
+                self._persist_scheduler_state(config)
                 continue
             if due > now:
                 continue
@@ -913,7 +973,7 @@ class LumoGatewayRunner:
             if not data.get("ok"):
                 config[state_key] = _utc_iso(now + timedelta(minutes=15))
                 config[f"lumo_game_auto_{category}_last_result"] = "source_unavailable"
-                self._save_settings(config)
+                self._persist_scheduler_state(config)
                 self._audit("lumo_game_announcement", status="source_unavailable", trigger=category, channel_id=channel_id)
                 continue
             if category == "betland":
@@ -921,12 +981,12 @@ class LumoGatewayRunner:
                 if not data.get("enabled") or str(campaign.get("status") or "").upper() != "ACTIVE":
                     config[state_key] = ""
                     config[f"lumo_game_auto_{category}_last_result"] = "no_active_campaign"
-                    self._save_settings(config)
+                    self._persist_scheduler_state(config)
                     continue
                 prize, remaining = campaign.get("prize_amber_total"), campaign.get("seconds_remaining")
                 if prize is None or remaining is None:
                     config[state_key] = _utc_iso(now + timedelta(minutes=15))
-                    self._save_settings(config)
+                    self._persist_scheduler_state(config)
                     continue
                 hours, minutes = divmod(max(0, int(remaining)) // 60, 60)
                 message = f"BetLand: prêmio atual de {int(prize):,} Âmbares; faltam {hours}h{minutes:02d} para o sorteio. arkland.com.br".replace(",", ".")
@@ -935,7 +995,7 @@ class LumoGatewayRunner:
                 if not polls:
                     config[state_key] = ""
                     config[f"lumo_game_auto_{category}_last_result"] = "no_open_polls"
-                    self._save_settings(config)
+                    self._persist_scheduler_state(config)
                     continue
                 message = f"Há {len(polls)} votação(ões) aberta(s) no site. Participe em arkland.com.br."
             sent = await self._send_game_text(channel, message, category.upper(), config)
@@ -946,7 +1006,7 @@ class LumoGatewayRunner:
                 self._mark_game_announcement(config, now)
             else:
                 config["lumo_game_announcements_not_before"] = _utc_iso(now + timedelta(minutes=15))
-            self._save_settings(config)
+            self._persist_scheduler_state(config)
             return  # Uma tentativa por ciclo; resultado ambíguo também reserva pausa.
 
     @staticmethod
@@ -967,6 +1027,7 @@ class LumoGatewayRunner:
         await self._require_shared_channel_gate(channel, config, topic)
         try:
             sent = await channel.send(message, allowed_mentions=__import__("discord").AllowedMentions.none())
+            self._note_automatic_send(datetime.now(_UTC))
             self._last_announcement = _utc_iso()
             self._announcements += 1
             self._defer_state.pop('game', None)
@@ -980,12 +1041,12 @@ class LumoGatewayRunner:
 
     async def _require_shared_channel_gate(self, channel: Any, config: dict[str, Any], topic: str) -> None:
         """Canal compartilhado: o anúncio do jogo segue as regras do canal de interação (6 h + conversa)."""
+        now = datetime.now(_UTC)
+        last = self._last_automatic_at(config)
+        if last and now < last + _MAIN_ANNOUNCEMENT_INTERVAL:
+            raise _GameAudienceDeferred('cooldown', topic)  # 6 h globais, com qualquer canal
         if not self._is_shared_channel(config, channel) or str(config.get('lumo_interaction_channel_id') or '') != str(channel.id):
             return
-        now = datetime.now(_UTC)
-        last = self._last_automatic_at(config, shared=True)
-        if last and now < last + _MAIN_ANNOUNCEMENT_INTERVAL:
-            raise _GameAudienceDeferred('cooldown', topic)
         state = await self._channel_activity_state(self._own_id, channel, shared=True)
         if state != 'ready':
             raise _GameAudienceDeferred(state, topic)
