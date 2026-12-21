@@ -1,0 +1,4 @@
+-- SEM REVERSÃO AUTOMÁTICA (intencional). A migração 002 converteu game_players e
+-- game_player_sessions de latin1 para utf8mb4; converter de volta para latin1 destruiria
+-- caracteres fora do latin1 já gravados. Para reverter, restaure o backup consistente feito
+-- antes da migração 002. Este arquivo não contém comandos executáveis de propósito.

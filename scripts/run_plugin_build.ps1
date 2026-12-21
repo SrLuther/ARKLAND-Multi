@@ -18,6 +18,8 @@ $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $logPath = Join-Path $logDirectory "$PluginName-$timestamp.log"
 $resultPath = Join-Path $logDirectory "$PluginName-$timestamp.result.json"
 $lockPath = Join-Path $lockDirectory "$PluginName.lock"
+$globalLockPath = Join-Path $lockDirectory '_global-cpp-build.lock'
+$globalLockStream = $null
 
 $lockStream = $null
 $process = $null
@@ -34,6 +36,19 @@ try {
     }
     catch [System.IO.IOException] {
         throw "Já existe uma compilação ativa para $PluginName; nenhum segundo processo foi iniciado."
+    }
+
+    # Trava global (PLG-15): builds C++ do ARKLAND são seriais, mesmo entre plugins distintos.
+    try {
+        $globalLockStream = [System.IO.File]::Open(
+            $globalLockPath,
+            [System.IO.FileMode]::OpenOrCreate,
+            [System.IO.FileAccess]::ReadWrite,
+            [System.IO.FileShare]::None
+        )
+    }
+    catch [System.IO.IOException] {
+        throw "Já existe outra compilação C++ ativa (trava global); $PluginName não foi iniciado."
     }
 
     $lockStream.SetLength(0)
@@ -88,6 +103,9 @@ finally {
         ($result | ConvertTo-Json -Depth 4),
         [System.Text.UTF8Encoding]::new($false)
     )
+    if ($globalLockStream) {
+        $globalLockStream.Dispose()
+    }
     if ($lockStream) {
         $lockStream.Dispose()
     }

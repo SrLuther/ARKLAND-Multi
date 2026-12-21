@@ -5,10 +5,16 @@
 - Versão própria para o binário rastreado: `0.9.20-dev` identificava pelo menos
   três binários distintos (changelog citava SHA `23B84642...`, a DLL rastreada
   tinha `a9cf897e...`). Sem mudança de código ou de regras de negócio; apenas
-  recompilação serial (`build_plugin_probe.bat` via `run_plugin_build.ps1`, exit 0)
-  e nova identificação. DLL: 1.311.744 bytes, SHA-256
-  `3795af2a0ba88aeabced2c5a25c145019a37105315edc2c79ef9ec2f8104f8c0`.
-  O indexador (`ARKLAND-OwnerIndexer.exe`) não foi regenerado.
+  recompilação serial completa (`build_cl.bat` via `run_plugin_build.ps1`, exit 0,
+  indexador regenerado com PyInstaller 6.20.0 em venv isolada via
+  `OWNER_INDEXER_PYTHON`) e nova identificação. Binários rastreados (fase 2b):
+  `StructureLimits.dll` 1.311.744 bytes, SHA-256
+  `e4d3839a789993179b16c02b805454f4c6f5d1472bc2568eeb3515910f957eda`;
+  `ARKLAND-OwnerIndexer.exe` 8.637.751 bytes, SHA-256
+  `e50e02aac98efec8253f1d74388157772d1a86c7ac49f1593d67227c4f9d29e4`.
+  A DLL não é reproduzível bit a bit (timestamp do PE): qualquer recompilação
+  muda o hash e exige novo registro. Testes: `build_core_tests.bat` exit 0 e
+  `plugin/StructureLimits/tests` 45 passed (executor oficial, isolamento válido).
 - `build_core_tests.bat` corrigido (executável de teste não era encontrado com
   `NoDefaultCurrentDirectoryInExePath`); testes de núcleo reexecutados: exit 0.
 - Pendente: recertificação do inventário do mapa 05 (exige janela autorizada e

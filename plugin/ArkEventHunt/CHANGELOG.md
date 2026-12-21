@@ -5,6 +5,8 @@ Versões sincronizadas via `plugin_version.txt` +
 
 ## [0.5.7] - 2026-12-21
 
+- Build serial da fase 2b (`build_cl.bat` via `scripts/run_plugin_build.ps1`, exit 0, log/resultado `.local/build-logs/ArkEventHunt-20261221-181252-955`): `ArkEventHunt.dll` 880.128 bytes, SHA-256 `4f1418df2c6c6fc2df186d7fe3379d4eff0a71e58de868f1ef74d22af4825c76`. Código sem mudança desde 5ef4b735; a DLL não é reproduzível bit a bit (timestamp do PE). Teste em jogo pendente.
+
 - PLG-03: leitura de exports de módulos (`ScanExports`) protegida por SEH (access violation) e com validação de `e_lfanew`/limites da tabela de nomes; `Plugin_Init` não varre mais todos os módulos do processo (só nomes conhecidos; a varredura completa fica para a resolução tardia). A causa do `c0000005 @ 0x59CB9` é hipótese forte (RVA dentro de `ScanExports`), não confirmada sem dump/PDB.
 
 ## [0.5.6] - 2026-11-10
