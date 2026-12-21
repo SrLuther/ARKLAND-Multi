@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -22,6 +24,12 @@ ALL_SECRETS = (SECRET_ADMIN, SECRET_API_KEY, SECRET_PLUGIN_TOKEN, SECRET_SERVER_
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
+    # O doctor consulta a Web Store por HTTP (``urlopen``): sem rede real nos testes, o resultado e sempre
+    # "indisponivel" (mesmo desfecho do ambiente bloqueado, mas sem tentar resolver DNS externo).
+    def _offline(*_a, **_k):
+        raise urllib.error.URLError("rede desativada nos testes")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _offline)
     appdata = tmp_path / "appdata"
     monkeypatch.setenv("APPDATA", str(appdata))
     cdir = appdata / "ARKLAND-ServerManager"

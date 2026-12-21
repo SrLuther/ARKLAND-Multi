@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
@@ -128,7 +129,21 @@ def test_host_key_store_separates_nonstandard_ports(tmp_path):
     assert store.get("example.test", 22) is None
 
 
-def test_register_codex_alias_preserves_existing_config_and_creates_backup(tmp_path):
+def test_register_codex_alias_preserves_existing_config_and_creates_backup(tmp_path, monkeypatch):
+    # icacls (ACL do arquivo gerenciado) e simulado: o executor de testes nao permite subprocessos do sistema.
+    acl_calls: list[list[str]] = []
+    monkeypatch.setattr("src.ssh_access.openssh_config.shutil.which", lambda name: f"C:/Windows/System32/{name}.exe")
+    monkeypatch.setenv("USERNAME", "usuario-teste")
+
+    def _fake_run(argv, **_kwargs):
+        if "-G" in argv:  # validacao do alias (``ssh -G``): devolve o destino efetivo do perfil
+            p = profile()
+            out = f"hostname {p.host}\nuser {p.username}\nport {int(p.port)}\n"
+            return SimpleNamespace(returncode=0, stdout=out, stderr="")
+        acl_calls.append(list(argv))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("src.ssh_access.openssh_config.subprocess.run", _fake_run)
     config = tmp_path / ".ssh" / "config"
     config.parent.mkdir()
     original = b"Host git.example\n    User git\n\nHost *\n    ServerAliveInterval 20\n"
@@ -140,6 +155,10 @@ def test_register_codex_alias_preserves_existing_config_and_creates_backup(tmp_p
     assert profile_config.exists()
     assert "StrictHostKeyChecking yes" in profile_config.read_text(encoding="utf-8")
     assert "UserKnownHostsFile" in profile_config.read_text(encoding="utf-8")
+    # No Windows, so o arquivo gerenciado recebe ACL restrita; o ~/.ssh/config original nunca.
+    if os.name == "nt":
+        assert acl_calls and all(call[1] != str(config) for call in acl_calls)
+        assert any(call[1] == str(profile_config) and "/inheritance:r" in call for call in acl_calls)
 
 
 def _has_one_backup(config: Path, original: bytes) -> bool:
