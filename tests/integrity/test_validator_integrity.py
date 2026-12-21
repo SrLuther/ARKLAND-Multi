@@ -439,3 +439,36 @@ def test_manifest_hash_is_independent_of_line_endings(repo: Path) -> None:
     assert mod.sha256_norm(p) == lf
     p.write_bytes(base + b"# alterado\n")  # conteudo diferente continua detectado
     assert mod.sha256_norm(p) != lf
+
+
+def test_register_add_rejects_empty_diff_for_untracked_or_unchanged_files(repo: Path) -> None:
+    """R-05: nunca gravar o hash do diff vazio (e3b0c442...) para arquivo nao rastreado ou sem alteracao."""
+    base = git(repo, "rev-parse", "HEAD")
+    anchor = json.loads(git(repo, "cat-file", "blob", ANCHOR_REF))
+    reg = repo / "docs/audits/protection_change_register.json"
+    before = reg.read_bytes() if reg.is_file() else b""
+    (repo / "scripts/novo_validador.py").write_text("X = 1\n", encoding="utf-8")  # nao rastreado
+    common = ("--id", "PC-E", "--author", "a", "--reviewer", "b", "--base-commit", base, "--justification", "j",
+              "--manifest-before", anchor["manifest_sha256"])
+    r1 = vi(repo, "register-add", *common, "--commit", "PENDING", "--files", "scripts/novo_validador.py")
+    assert r1.returncode == 1 and "nao rastreado" in out(r1)
+    r2 = vi(repo, "register-add", *common, "--commit", "HEAD", "--files", "scripts/check_secrets.py")  # sem alteracao
+    assert r2.returncode == 1 and "vazio" in out(r2)
+    assert (reg.read_bytes() if reg.is_file() else b"") == before
+    assert "e3b0c442" not in (reg.read_text(encoding="utf-8") if reg.is_file() else "")
+
+
+def test_register_add_accepts_head_after_commit(repo: Path) -> None:
+    """Caminho simples pos-commit: --base-commit <pai> --commit HEAD (resolvido para o SHA completo)."""
+    base = git(repo, "rev-parse", "HEAD")
+    p = repo / "scripts/check_secrets.py"
+    p.write_text(p.read_text(encoding="utf-8") + "\n# via HEAD\n", encoding="utf-8")
+    commit(repo, "fix(secrets): via HEAD")
+    vi(repo, "generate", "--update")
+    anchor = json.loads(git(repo, "cat-file", "blob", ANCHOR_REF))
+    r = vi(repo, "register-add", "--id", "PC-H", "--author", "a", "--reviewer", "b", "--base-commit", base,
+           "--commit", "HEAD", "--files", "scripts/check_secrets.py", "--justification", "j",
+           "--manifest-before", anchor["manifest_sha256"])
+    assert r.returncode == 0, out(r)
+    entries = json.loads((repo / "docs/audits/protection_change_register.json").read_text(encoding="utf-8"))["entries"]
+    assert entries[-1]["commit"] == git(repo, "rev-parse", "HEAD") and "e3b0c442" not in entries[-1]["diff_sha256"]

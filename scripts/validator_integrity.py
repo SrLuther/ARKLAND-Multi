@@ -259,6 +259,9 @@ REQUIRED_ENTRY_KEYS = ("id", "date", "author", "reviewer", "base_commit", "commi
                        "justification", "manifest_sha256_before", "manifest_sha256_after", "review_kind")
 
 
+EMPTY_DIFF_SHA256 = hashlib.sha256(b"").hexdigest()
+
+
 def diff_hash(root: Path, base_commit: str, commit: str, files: list[str]) -> str:
     """Hash do diff dos arquivos revisados entre base_commit e commit (ou a arvore de trabalho se PENDING)."""
     args = ["-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "diff", "--binary", "--no-ext-diff",
@@ -763,10 +766,28 @@ def cmd_register_add(args: argparse.Namespace, root: Path) -> int:
         print("BLOQUEIO: informe --manifest-before (primeira entrada)", file=sys.stderr)
         return 1
     files = sorted(args.files)
+    commit = args.commit
+    if commit != "PENDING":
+        rp = git(root, "rev-parse", "--verify", "-q", f"{commit}^{{commit}}", check=False)
+        if rp.returncode != 0:
+            print(f"BLOQUEIO: --commit '{commit}' nao resolve para um commit (use PENDING, HEAD ou um SHA)", file=sys.stderr)
+            return 1
+        commit = rp.stdout.decode().strip()
+    untracked = [f for f in files if git(root, "ls-files", "--error-unmatch", "--", f, check=False).returncode != 0]
+    if untracked:
+        print(f"BLOQUEIO: arquivo(s) nao rastreado(s)/inexistente(s) no git: {untracked}. Um diff vazio (e3b0c442...) nao "
+              "descreve alteracao alguma. Faca `git add` + commit e registre com --commit HEAD (--base-commit = pai).",
+              file=sys.stderr)
+        return 1
+    dh = diff_hash(root, args.base_commit, commit, files)
+    if dh == EMPTY_DIFF_SHA256:
+        print("BLOQUEIO: o diff de --files entre --base-commit e --commit esta vazio (nada foi alterado). Para registrar "
+              "uma alteracao ja commitada use --base-commit <pai> --commit HEAD.", file=sys.stderr)
+        return 1
     entry = {
         "id": args.id, "date": datetime.now(timezone.utc).date().isoformat(), "author": args.author,
-        "reviewer": args.reviewer, "base_commit": args.base_commit, "commit": args.commit, "files": files,
-        "diff_sha256": diff_hash(root, args.base_commit, args.commit, files),
+        "reviewer": args.reviewer, "base_commit": args.base_commit, "commit": commit, "files": files,
+        "diff_sha256": dh,
         "justification": args.justification, "manifest_sha256_before": before, "manifest_sha256_after": after,
         "review_kind": "self-declared-local",
     }
@@ -822,7 +843,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     a.add_argument("--ref")
     a.add_argument("--file")
     a.add_argument("--update", action="store_true")
-    r = sub.add_parser("register-add")
+    r = sub.add_parser("register-add", description=(
+        "Acrescenta entrada ao registro. --reviewer e um NOME DECLARADO: nao e prova de revisao independente "
+        "(review_kind=self-declared-local); a aprovacao real e do operador. Para alteracao ja commitada use "
+        "--base-commit <pai> --commit HEAD; PENDING so serve a arquivos ja rastreados e modificados."))
     for name in ("id", "author", "reviewer", "base-commit", "commit", "justification"):
         r.add_argument(f"--{name}", required=True)
     r.add_argument("--files", nargs="+", required=True)
