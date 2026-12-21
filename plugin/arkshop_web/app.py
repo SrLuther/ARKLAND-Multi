@@ -55,6 +55,7 @@ from pix_payments import (
     verify_mp_webhook_signature,
 )
 from exchange_rates import estimate_foreign, get_exchange_rates
+from settings_store import read_json_object, write_text_atomic
 from flask import Flask, has_request_context, jsonify, make_response, redirect, request, session
 from flask_cors import CORS
 from flask_limiter import Limiter
@@ -3130,9 +3131,7 @@ def _load_settings() -> dict[str, Any]:
     }
     if _STATE_FILE.exists():
         try:
-            data = json.loads(_STATE_FILE.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                return dict(defaults)
+            data = read_json_object(_STATE_FILE)
             for key in _SENSITIVE_SETTINGS_KEYS:
                 if key in data and isinstance(data[key], str):
                     data[key] = _decrypt_value(data[key])
@@ -3170,15 +3169,13 @@ def _load_settings() -> dict[str, Any]:
                         stub = dict(data)
                         stub["catalog_path"] = canonical
                         stub["config_path"] = canonical
-                        _STATE_FILE.write_text(
-                            json.dumps(stub, indent=2, ensure_ascii=False),
-                            encoding="utf-8",
-                        )
+                        write_text_atomic(_STATE_FILE, json.dumps(stub, indent=2, ensure_ascii=False))
                 except OSError:
                     pass
             return merged
         except Exception:
-            pass
+            # Não esconder: o arquivo ilegível é preservado na próxima gravação.
+            log.exception("Falha ao ler settings.json; usando defaults em memória")
     return dict(defaults)
 
 
@@ -3192,7 +3189,7 @@ def _save_settings(data: dict[str, Any]) -> None:
     for key in _SENSITIVE_SETTINGS_KEYS:
         if key in safe_data:
             safe_data[key] = _encrypt_value(str(safe_data[key]))
-    _STATE_FILE.write_text(json.dumps(safe_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_text_atomic(_STATE_FILE, json.dumps(safe_data, indent=2, ensure_ascii=False))
     # Fase 4 — configs sistema / status servidores (join_host, public_ip, …)
     _ttl_cache.system_config.invalidate()
     _ttl_cache.servers_status.invalidate()
