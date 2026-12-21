@@ -1,5 +1,9 @@
 # Changelog — Moderation
 
+## [0.1.3] - 2026-12-21
+
+- PLG-13: coleta de estrutura valida `RootComponentField()` nulo antes de chamar `IsValidLowLevelFast` (evita desreferência de ponteiro nulo). Scripts de teste `build_tests.bat` corrigidos (PLG-12).
+
 ## [0.1.2] - 2026-12-17
 
 - `/item` não tem mais intervalo de 60 segundos entre relatórios; o jogador pode

@@ -3,6 +3,10 @@
 Versões sincronizadas via `plugin_version.txt` +
 `python scripts/sync_plugin_versions.py --plugin ArkEventHunt`.
 
+## [0.5.7] - 2026-12-21
+
+- PLG-03: leitura de exports de módulos (`ScanExports`) protegida por SEH (access violation) e com validação de `e_lfanew`/limites da tabela de nomes; `Plugin_Init` não varre mais todos os módulos do processo (só nomes conhecidos; a varredura completa fica para a resolução tardia). A causa do `c0000005 @ 0x59CB9` é hipótese forte (RVA dentro de `ScanExports`), não confirmada sem dump/PDB.
+
 ## [0.5.6] - 2026-11-10
 
 - Adds complete ArkApi logger capture for event commands, validation, spawn/kill lifecycle, API calls, and failures; uploads asynchronously with local spool retry.

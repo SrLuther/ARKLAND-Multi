@@ -50,7 +50,7 @@ Json Collect(AShooterPlayerController* player) {
     // RelativeLocation is local to the attachment parent (for example, a
     // platform saddle or raft). Moderation reports need map/world coordinates.
     auto* root = structure->RootComponentField();
-    if (!root->IsValidLowLevelFast(false))
+    if (!root || !root->IsValidLowLevelFast(false))
         throw std::runtime_error("Componente raiz da estrutura indisponivel.");
     const FVector location = WorldPosition(root->ComponentToWorldField());
     const auto coords = api.FVectorToCoords(location);

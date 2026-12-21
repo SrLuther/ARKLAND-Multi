@@ -79,11 +79,14 @@ struct ExportHit {
 // Percorre a tabela de exports do módulo. Preenche `hit` se achar
 // IsPlayerInGroup; `related` recebe (até 24) exports com "Group"/"Player"
 // para diagnóstico quando nada compatível é achado.
-void ScanExports(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
+void ScanExportsUnsafe(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
     if (!h) return;
     const auto* base = reinterpret_cast<const BYTE*>(h);
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    // e_lfanew fora de uma faixa plausível = cabeçalho corrompido/módulo em
+    // descarga; não seguir o ponteiro.
+    if (dos->e_lfanew <= 0 || dos->e_lfanew > 0x10000) return;
     const auto* nt =
         reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return;
@@ -97,6 +100,10 @@ void ScanExports(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
     const auto* exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(
         base + dir.VirtualAddress);
     if (!exp->NumberOfNames || exp->AddressOfNames >= img_size) return;
+    if (exp->NumberOfNames > 0x100000 ||
+        static_cast<unsigned long long>(exp->AddressOfNames) +
+                4ull * exp->NumberOfNames > img_size)
+        return;
     const auto* names =
         reinterpret_cast<const DWORD*>(base + exp->AddressOfNames);
 
@@ -132,9 +139,36 @@ void ScanExports(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
     }
 }
 
+// PLG-03: a varredura lê cabeçalhos PE de módulos arbitrários do processo. Um
+// módulo sendo descarregado/remapeado durante o Plugin_Init gera access
+// violation; hipótese forte (sem dump) para o c0000005 em ScanExports. O
+// wrapper SEH abandona o módulo problemático em vez de derrubar o servidor.
+// Em função separada porque __try não pode conviver com objetos com destrutor.
+bool ScanExportsGuarded(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
+    __try {
+        ScanExportsUnsafe(h, hit, related);
+        return true;
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                        GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR
+                    ? EXCEPTION_EXECUTE_HANDLER
+                    : EXCEPTION_CONTINUE_SEARCH) {
+        return false;
+    }
+}
+
+void ScanExports(HMODULE h, ExportHit& hit, std::vector<std::string>* related) {
+    if (!h) return;
+    if (!ScanExportsGuarded(h, hit, related)) {
+        hit = ExportHit{};  // descarta resultado parcial
+        Log::GetLog()->warn(
+            "ArkEventHunt: leitura de exports de um módulo falhou (access violation "
+            "evitada); módulo ignorado.");
+    }
+}
+
 // Tenta achar a Permissions. Retorna true se ligou.
 // Chamar com g_mu detido.
-bool TryBindLocked(bool log_failure) {
+bool TryBindLocked(bool log_failure, bool allow_full_scan = true) {
     if (g_fn) return true;
 
     ExportHit hit;
@@ -162,7 +196,7 @@ bool TryBindLocked(bool log_failure) {
     }
 
     // 2) Varredura de todos os módulos (nome do DLL diferente do esperado).
-    if (!hit.fn) {
+    if (!hit.fn && allow_full_scan) {
         HANDLE snap = CreateToolhelp32Snapshot(
             TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
         if (snap != INVALID_HANDLE_VALUE) {
@@ -236,7 +270,7 @@ void Init() {
     // Plugin_Init: a Permissions normalmente ainda não carregou — tentativa
     // silenciosa (sem warning falso). A ligação definitiva é lazy.
     std::lock_guard<std::mutex> lock(g_mu);
-    if (TryBindLocked(/*log_failure=*/false)) return;
+    if (TryBindLocked(/*log_failure=*/false, /*allow_full_scan=*/false)) return;
     Log::GetLog()->info(
         "ArkEventHunt: Permissions ainda não carregada (ordem de carga do "
         "ArkApi) — ligação tardia ao primeiro uso / após o arranque.");

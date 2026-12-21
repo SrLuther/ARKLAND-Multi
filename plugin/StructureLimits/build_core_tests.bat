@@ -39,7 +39,7 @@ cl /nologo /std:c++20 /EHsc /W4 /I"%PLUGIN_DIR%src" ^
   /Fe:StructureLimitsCoreTests.exe /link ole32.lib bcrypt.lib
 if errorlevel 1 goto :error
 
-StructureLimitsCoreTests.exe
+".\StructureLimitsCoreTests.exe"
 if not "%errorlevel%"=="0" goto :error
 popd
 exit /b 0

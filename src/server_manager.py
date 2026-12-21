@@ -82,8 +82,7 @@ class RecoveryAuditLogger:
     """Registro de auditoria obrigatório antes de ações destrutivas."""
     
     def __init__(self, audit_dir: Path):
-        self.audit_dir = audit_dir
-        self.audit_dir.mkdir(parents=True, exist_ok=True)
+        self.audit_dir = audit_dir  # criada no primeiro uso, não na construção
     
     def log_pre_action(self, server_id: str, action: str, server_name: str, 
                        pid: Optional[int], process_start: Optional[float],
@@ -91,6 +90,7 @@ class RecoveryAuditLogger:
                        indicators: dict, config_snapshot: dict,
                        evidence: dict) -> Path:
         """Registra auditoria ANTES da ação destrutiva."""
+        self.audit_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         path = self.audit_dir / f"{stamp}-{server_id}-{action}.json"
         
@@ -171,6 +171,12 @@ class _PsutilProcessWrapper:
             self._proc.kill()
         except Exception:
             pass
+
+
+def _a2s_probe_host(cfg: "ServerConfig") -> str:
+    """Host da sonda A2S local: o endereço MultiHome, quando configurado."""
+    host = (getattr(cfg, "server_ip", "") or "").strip()
+    return host if host and host not in {"0.0.0.0", "::"} else "127.0.0.1"
 
 
 def _find_server_process(
@@ -776,11 +782,8 @@ class ServerManager:
         self._bm_poller = BattleMetricsPoller(on_update=self._on_bm_update)
         self._external_bm_mapping: Dict[str, str] = {}
 
-        # Circuit Breaker e Audit Logger para proteção de recuperação
-        self._recovery_circuit_breaker = RecoveryCircuitBreaker()
-        self._recovery_audit_logger = RecoveryAuditLogger(
-            Path(os.environ.get("APPDATA", Path.home())) / "ARKLAND-ServerManager" / "recovery_audit"
-        )
+        # RecoveryCircuitBreaker/RecoveryAuditLogger (acima) ainda não têm chamadores:
+        # não há recuperação automática; não instanciar nem criar pastas no AppData.
 
         # Scheduler de tarefas agendadas
         self._sched_fired: Dict[str, date] = {}   # chave: "{srv_id}::{task_idx}::{hhmm}"
@@ -1130,7 +1133,7 @@ class ServerManager:
         from .world_save_guard import plan_world_launch
         plan = plan_world_launch(
             cfg.install_dir, cfg.alt_save_directory_name, cfg.map,
-            cfg.use_old_save_format, server_id,
+            cfg.use_old_save_format, server_id, cfg.use_new_save_format,
         )
         self._emit_log(server_id, plan.reason, "warning" if plan.migration_pending else "info")
         if not plan.allowed:
@@ -1227,16 +1230,17 @@ class ServerManager:
 
         # Monta linha de comando
         from dataclasses import replace
-        from .world_save_guard import without_save_format_flags
+        from .world_save_guard import launch_flag_for_mode, without_save_format_flags
+        # O guard decide o formato; as preferências do perfil não emitem flag própria.
         launch_cfg = replace(
-            cfg, use_old_save_format=launch_mode == "old",
+            cfg, use_old_save_format=False, use_new_save_format=False,
             extra_args=without_save_format_flags(cfg.extra_args),
         )
         launch_str = launch_cfg.build_launch_args(
             cluster_profile=cluster_profile, dynamic_config_url=dynamic_url,
         )
-        if launch_mode == "new":
-            launch_str += " -newsaveformat"
+        if launch_flag_for_mode(launch_mode):
+            launch_str += " " + launch_flag_for_mode(launch_mode)
         # Substitui o placeholder do executável pelo caminho real
         full_cmd = launch_str.replace(f'"{cfg.server_exe}"', f'"{exe_path}"', 1)
 
@@ -1555,6 +1559,7 @@ class ServerManager:
         # Só usamos RCON como fallback se nenhum marcador de log for encontrado.
         _RCON_FIRST_CHECK  = 10 * 60   # aguarda 10 min antes da 1ª sonda RCON
         _RCON_CHECK_EVERY  = 60        # sonda RCON a cada 60s
+        _RCON_FIRST_CHECK_NO_LOG = 60  # sem log: A2S periódico após 60 s
 
         # Caminho do log: dois níveis acima do Win64/ → ShooterGame/Saved/Logs/
         # exe_path = .../ShooterGame/Binaries/Win64/ShooterGameServer.exe
@@ -1581,6 +1586,8 @@ class ServerManager:
         found_ready = False
         saw_world_marker = False
         last_rcon_check = start
+        last_a2s_check = start
+        timeout_logged = False
 
         # Começa lendo só as linhas novas (ignora o conteúdo pré-existente do log)
         if log_file and log_file.exists():
@@ -1656,7 +1663,7 @@ class ServerManager:
             # ── Fallback RCON: sonda a cada 30s após 60s de espera ────────────
             if saw_world_marker and not found_ready:
                 from .server_visibility import probe_a2s_info
-                if probe_a2s_info("127.0.0.1", inst.config.query_port, timeout=1.0):
+                if probe_a2s_info(_a2s_probe_host(inst.config), inst.config.query_port, timeout=1.0):
                     found_ready = True
                     self._set_status(server_id, SERVER_STATUS_RUNNING)
                     self._emit_log(server_id, "Mundo carregado e consulta A2S respondendo.", "info")
@@ -1679,8 +1686,8 @@ class ServerManager:
                         _rcon.connect()
                         _rcon.disconnect()
                         from .server_visibility import probe_a2s_info
-                        if not probe_a2s_info("127.0.0.1", cfg.query_port, timeout=1.0):
-                            continue
+                        if not probe_a2s_info(_a2s_probe_host(cfg), cfg.query_port, timeout=1.0):
+                            raise RuntimeError("A2S ainda não responde")  # cai no except: segue para o sleep
                         found_ready = True
                         self._set_status(server_id, SERVER_STATUS_RUNNING)
                         elapsed_min = int((time.monotonic() - start) / 60)
@@ -1696,18 +1703,30 @@ class ServerManager:
                     except Exception:
                         pass  # RCON ainda não disponível — continua aguardando
 
-            # ── Fallback por timeout ─────────────────────────────────────────
+            # ── Sem log desta execução ou timeout: A2S periódico promove ────────
             elapsed = time.monotonic() - start
-            if not found_ready and elapsed >= _STARTING_TIMEOUT:
-                inst2 = self._instances.get(server_id)
-                if inst2 and inst2.status == SERVER_STATUS_STARTING and proc.poll() is None:
-                    self._emit_log(
-                        server_id,
-                        f"Timeout de {_STARTING_TIMEOUT // 60} min: mundo/A2S não confirmado; "
-                        "processo não marcado ONLINE.",
-                        "error",
-                    )
-                break
+            if (not found_ready and inst.status == SERVER_STATUS_STARTING
+                    and (log_file is None or elapsed >= _STARTING_TIMEOUT)
+                    and elapsed >= _RCON_FIRST_CHECK_NO_LOG
+                    and time.monotonic() - last_a2s_check >= 30):
+                last_a2s_check = time.monotonic()
+                from .server_visibility import probe_a2s_info
+                if probe_a2s_info(_a2s_probe_host(inst.config), inst.config.query_port, timeout=1.0):
+                    found_ready = True
+                    self._set_status(server_id, SERVER_STATUS_RUNNING)
+                    self._emit_log(server_id, "Consulta A2S válida confirmou o servidor (sem marcador de log).", "info")
+                    _init_mode = "LAN" if self._is_lan_only(inst.config) else "WAN"
+                    inst.online_mode = _init_mode
+                    self._on_visibility_change(server_id, _init_mode)
+            if not found_ready and elapsed >= _STARTING_TIMEOUT and not timeout_logged:
+                timeout_logged = True
+                self._emit_log(
+                    server_id,
+                    f"Timeout de {_STARTING_TIMEOUT // 60} min: mundo/A2S não confirmado; "
+                    "processo não marcado ONLINE (a verificação A2S continua a cada 30 s "
+                    "enquanto o processo estiver vivo).",
+                    "error",
+                )
 
             time.sleep(_POLL_INTERVAL)
 

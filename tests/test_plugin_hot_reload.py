@@ -151,3 +151,37 @@ def test_blocked_and_dependency_plugins_are_refused(server: dict) -> None:
     assert "ArkPlayer" in (hot_reload_block_reason(str(server["install"]), "Moderation") or "")
     with pytest.raises(HotReloadError, match="ArkPlayer"):
         _run(server, FakeRcon(server["log"]))
+
+
+def test_customshop_and_timer_plugins_are_blocked(server: dict) -> None:
+    for name in ("CustomShop", "ArkPlayer", "CustomDinoDeliver"):
+        assert name in HOT_RELOAD_BLOCKED
+        assert hot_reload_block_reason(str(server["install"]), name)
+
+
+def test_critical_log_after_load_triggers_rollback(server: dict) -> None:
+    rcon = FakeRcon(server["log"], load_log="12/17/26 10:01 [Moderation][critical] Moderation init failed\n")
+    result = _run(server, rcon)
+
+    assert not result.ok and result.rolled_back
+    assert (server["plugin"] / "Moderation.dll").read_bytes() == b"old-dll"
+    assert rcon.commands.count("plugins.unload Moderation") == 2
+    assert result.log_errors
+
+
+def test_copy_hash_mismatch_triggers_rollback(server: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    import src.plugin_hot_reload as mod
+
+    real = mod.shutil.copy2
+
+    def corrupt(src, dst, *a, **k):  # copia corrompida do DLL novo
+        out = real(src, dst, *a, **k)
+        if str(src).endswith("bundle\\Moderation.dll") or "bundle" in str(src):
+            Path(dst).write_bytes(b"corrupt")
+        return out
+
+    monkeypatch.setattr(mod.shutil, "copy2", corrupt)
+    rcon = FakeRcon(server["log"], load_ok=[True])
+    result = _run(server, rcon)
+    assert not result.ok and result.rolled_back
+    assert (server["plugin"] / "Moderation.dll").read_bytes() == b"old-dll"

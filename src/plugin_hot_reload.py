@@ -30,6 +30,12 @@ HOT_RELOAD_BLOCKED: dict[str, str] = {
     "EngramLevel": "deve ser instalado somente com o mapa parado",
     "StructureLimits": "trocar a DLL descarta a certificação do inventário e suspende a fiscalização",
     "ArkEventHunt": "tem falha conhecida na inicialização que já derrubou mapas ao carregar",
+    # PLG-01/02: timers recorrentes (API::Timer) sem cancelamento e lambdas pendentes; o
+    # ArkApi não remove timers ao descarregar, então o Timer chamaria código liberado.
+    "CustomShop": "registra timers recorrentes sem cancelamento e exporta funções usadas pelo ArkPlayer; "
+                  "descarregar com o servidor ligado pode derrubar o mapa",
+    "ArkPlayer": "guarda ponteiros de função exportados pelo CustomShop e tem timers pendentes",
+    "CustomDinoDeliver": "tem timers pendentes (DelayExecute) que não podem ser cancelados na descarga",
 }
 """Plugins que nunca devem ser recarregados com o servidor em execução."""
 
@@ -110,6 +116,16 @@ def _backup(plugin_dir: Path, names: list[str], backup_root: Path, plugin_name: 
     return target
 
 
+def _verify_copies(plugin_dir: Path, payload: Mapping[str, Path], plugin_info: Path | None) -> None:
+    """Confere o SHA-256 de cada arquivo copiado contra o pacote (PLG-14)."""
+    expected: dict[str, Path] = {name: Path(src) for name, src in payload.items()}
+    if plugin_info is not None:
+        expected["PluginInfo.json"] = Path(plugin_info)
+    for name, source in expected.items():
+        if _sha256(plugin_dir / name) != _sha256(source):
+            raise HotReloadError(f"Cópia de {name} difere do pacote (SHA-256); versão nova descartada.")
+
+
 def _latest_log(install_dir: str) -> Path | None:
     logs = list((Path(install_dir) / _WIN64 / "logs").glob("ArkApi_*.log"))
     return max(logs, key=lambda entry: entry.stat().st_mtime_ns) if logs else None
@@ -131,6 +147,32 @@ def _copy_payload(plugin_dir: Path, payload: Mapping[str, Path], dll_name: str,
         shutil.copy2(source, plugin_dir / name)
     if plugin_info is not None:
         shutil.copy2(plugin_info, plugin_dir / "PluginInfo.json")
+
+
+def _rollback(rcon: RconCommand, plugin_name: str, plugin_dir: Path, names: list[str],
+              backup: Path, failure: str, *, unload_first: bool,
+              log_errors: list[str] | None = None) -> HotReloadResult:
+    """Restaura os arquivos do backup (conferindo SHA-256) e recarrega o plugin anterior."""
+    restored = ""
+    try:
+        if unload_first:
+            rcon(f"plugins.unload {plugin_name}")
+        for name in names:
+            saved = backup / name
+            if saved.is_file():
+                shutil.copy2(saved, plugin_dir / name)
+                if _sha256(saved) != _sha256(plugin_dir / name):
+                    raise HotReloadError(f"restauração de {name} inconsistente")
+        restored = rcon(f"plugins.load {plugin_name}")
+    except Exception as exc:
+        restored = f"falhou: {exc}"
+    ok_restore = "Successfully loaded" in restored
+    return HotReloadResult(
+        ok=False, rolled_back=True, backup_dir=str(backup), log_errors=list(log_errors or []),
+        message=(f"{failure}. Arquivos anteriores restaurados; "
+                 + ("plugin anterior carregado novamente." if ok_restore
+                    else f"ATENÇÃO: o plugin anterior também não carregou ({restored.strip()}).")),
+    )
 
 
 def hot_reload_plugin(
@@ -180,6 +222,7 @@ def hot_reload_plugin(
 
     try:
         _copy_payload(plugin_dir, payload, dll_name, plugin_info)
+        _verify_copies(plugin_dir, payload, plugin_info)
         load = rcon(f"plugins.load {plugin_name}")
         loaded = "Successfully loaded" in load
         failure = "" if loaded else load.strip()
@@ -187,22 +230,8 @@ def hot_reload_plugin(
         loaded, failure = False, str(exc)
 
     if not loaded:
-        restored = ""
-        try:
-            for name in names:
-                saved = backup / name
-                if saved.is_file():
-                    shutil.copy2(saved, plugin_dir / name)
-            restored = rcon(f"plugins.load {plugin_name}")
-        except Exception as exc:
-            restored = f"falhou: {exc}"
-        ok_restore = "Successfully loaded" in restored
-        return HotReloadResult(
-            ok=False, rolled_back=True, backup_dir=str(backup),
-            message=(f"A versão nova não carregou ({failure}). Arquivos anteriores restaurados; "
-                     + ("plugin anterior carregado novamente." if ok_restore
-                        else f"ATENÇÃO: o plugin anterior também não carregou ({restored.strip()}).")),
-        )
+        return _rollback(rcon, plugin_name, plugin_dir, names, backup,
+                         f"A versão nova não carregou ({failure})", unload_first=False)
 
     sleep(settle_seconds)
     marker = f"[{plugin_name}]"
@@ -210,5 +239,12 @@ def hot_reload_plugin(
         line.strip() for line in _read_from(log, offset).splitlines()
         if marker in line and ("][error]" in line or "][critical]" in line)
     ]
+    critical = [line for line in errors if "][critical]" in line]
+    if critical:
+        # Plugins como ArkEventHunt/Moderation capturam falha de Plugin_Init e seguem
+        # "carregados" mas inoperantes: tratar `critical` do próprio plugin como falha (PLG-14).
+        return _rollback(rcon, plugin_name, plugin_dir, names, backup,
+                         f"O plugin registrou erro crítico ao iniciar ({critical[0]})",
+                         unload_first=True, log_errors=errors)
     return HotReloadResult(ok=True, backup_dir=str(backup), log_errors=errors,
                            message=f"{plugin_name} atualizado sem reiniciar.")

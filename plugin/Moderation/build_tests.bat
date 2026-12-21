@@ -23,7 +23,7 @@ if errorlevel 1 exit /b 1
 pushd "%BUILD_DIR%"
 cl /nologo /std:c++20 /EHsc /DUNICODE /D_UNICODE /DARK_GAME /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR /I"%SDK_ROOT%\version\Core\Public" /I"%SDK_ROOT%" "%PLUGIN_DIR%tests\world_transform_tests.cpp" /Fe:ModerationWorldTransformTests.exe
 if errorlevel 1 goto :error
-ModerationWorldTransformTests.exe
+".\ModerationWorldTransformTests.exe"
 if errorlevel 1 goto :error
 popd
 echo Moderation world transform and transport policy tests passed.

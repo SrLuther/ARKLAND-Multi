@@ -1,5 +1,9 @@
 # FazendaRecursos - changelog
 
+## [0.1.36] - 2026-12-21
+
+- Leitura de exports de módulos (`FarmPerms::Scan`) protegida por SEH e com validação de `e_lfanew`, mesmo padrão aplicado ao ArkEventHunt (PLG-03).
+
 ## [0.1.35] - 2026-11-13
 
 - Reutiliza, na retirada, a classe gerada registrada no depósito quando ela corresponde ao blueprint configurado; evita depender de recarregar por alias um item que o próprio servidor já reconheceu.
