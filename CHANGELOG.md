@@ -5,6 +5,12 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [Unreleased]
+
+### Fix
+
+- Hot reload ("Sem reiniciar"): CustomShop, ArkPlayer e CustomDinoDeliver passam a ser bloqueados (timers recorrentes do ArkApi sem cancelamento e ponteiros de função do CustomShop retidos pelo ArkPlayer; a dependência do ArkPlayer em CustomShop é opcional, por isso não foi declarada em `Dependencies`). Além disso, a cópia é verificada por SHA-256 contra o pacote e um erro `critical` do próprio plugin após carregar aciona rollback automático (PLG-01/02/14; fase 2, não publicado).
+
 ## [1.12.58] - 2026-12-15
 
 ### Other
