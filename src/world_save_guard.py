@@ -32,6 +32,11 @@ def without_save_format_flags(extra_args: str) -> str:
     ).strip()
 
 
+def launch_flag_for_mode(launch_mode: str) -> str:
+    """Single save-format flag for the verified mode (empty for the default mode)."""
+    return {"old": "-oldsaveformat", "new": "-newsaveformat"}.get(launch_mode, "")
+
+
 def _audit_decision(
     saved: Path, server_id: str, world: Path, version: int,
     desired: str, effective: str,
@@ -65,14 +70,18 @@ def _audit_decision(
 def plan_world_launch(
     install_dir: str, save_directory: str, map_name: str,
     use_old_save_format: bool, server_id: str,
+    use_new_save_format: bool = False,
 ) -> WorldLaunchPlan:
     """Choose a loader compatible with the on-disk world, keeping migration pending.
 
     Versions 8, 9 and 11 are the ASE versions recognized here. A version 11
     world uses `-newsaveformat`; version 8 uses `-oldsaveformat`. Version 9 uses
     the default mode. This function never converts or replaces a world.
+    `use_new_save_format` wins over `use_old_save_format`, as in the flag builders;
+    callers must then emit only the flag of `launch_mode` (see `launch_flag_for_mode`).
     """
-    desired = "legacy" if use_old_save_format else "modern"
+    prefer_old = use_old_save_format and not use_new_save_format
+    desired = "legacy" if prefer_old else "modern"
     saved = Path(install_dir) / "ShooterGame" / "Saved"
     directory = (save_directory or "").strip() or "savegame"
     if Path(directory).name != directory or directory in {".", ".."}:
@@ -96,7 +105,7 @@ def plan_world_launch(
                     f"Mundo {world.name} ausente, mas há dados ARK em {saved}; "
                     "inicialização bloqueada para evitar mundo vazio.",
                 )
-            mode = "old" if use_old_save_format else "new"
+            mode = "old" if prefer_old else "new"
             return WorldLaunchPlan(True, mode, None, False, "Mundo novo; usando preferência administrativa.")
         with world.open("rb") as stream:
             header = stream.read(2)
@@ -110,12 +119,19 @@ def plan_world_launch(
             )
         mode = {8: "old", 9: "default", 11: "new"}[version]
         effective = "legacy" if mode == "old" else "modern"
-        _audit_decision(saved, server_id, world, version, desired, effective)
+        audit_note = ""
+        try:
+            _audit_decision(saved, server_id, world, version, desired, effective)
+        except OSError as exc:
+            # The decision rests on the header alone; a full disk or denied write in
+            # Saved/Config must not keep a healthy world from starting (PLG-07).
+            audit_note = f" Auditoria não gravada ({exc})."
         pending = desired != effective
         reason = (
             f"Mundo {world.name} versão {version}; carregamento com {mode}. "
             + ("Mudança de formato pendente de conversão validada; save atual preservado."
                if pending else "Preferência aplicada à inicialização.")
+            + audit_note
         )
         return WorldLaunchPlan(True, mode, version, pending, reason)
     except OSError as exc:

@@ -1,8 +1,12 @@
 """
 Unified Health Monitor for ARKLAND Servers
 
-Provides a unified health monitoring system that replaces the fragmented
-watchdog systems (A2S, log watcher, RCON) with a unified health state machine.
+Passive observer: classifies a server's health from the existing A2S, log and
+RCON signals into a single state machine and recommends an action. It does NOT
+replace the watchdogs and never stops, restarts or recovers a server by itself.
+
+`RestartCircuitBreaker` and `RecoveryAuditLogger` below are building blocks that
+are not wired to any caller yet (no automatic recovery exists).
 """
 
 from __future__ import annotations
@@ -220,8 +224,7 @@ class RecoveryAuditLogger:
     """Persistent audit logger for recovery actions."""
     
     def __init__(self, audit_dir: Path):
-        self.audit_dir = audit_dir
-        self.audit_dir.mkdir(parents=True, exist_ok=True)
+        self.audit_dir = audit_dir  # created on first use, not at construction
     
     def log_pre_action(self, server_id: str, action: str, server_name: str, 
                        pid: Optional[int], process_start: Optional[float],
@@ -229,6 +232,7 @@ class RecoveryAuditLogger:
                        indicators: dict, config_snapshot: dict,
                        evidence: dict) -> Path:
         """Log audit entry BEFORE action."""
+        self.audit_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         path = self.audit_dir / f"{stamp}-{server_id}-{action}.json"
         

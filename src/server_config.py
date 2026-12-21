@@ -569,6 +569,8 @@ class ServerConfig:
 
     # Watchdog A2S - Configurações de tolerância
     a2s_grace_period_seconds: int = 30 * 60    # Grace period após startup (30 min)
+    # a2s_failure_threshold, a2s_check_interval_seconds e require_multi_source_confirmation:
+    # reservados (ainda sem uso; não há recuperação automática). Persistidos só por compatibilidade.
     a2s_failure_threshold: int = 5              # Falhas consecutivas A2S antes de recovery
     a2s_check_interval_seconds: int = 10       # Intervalo entre checks A2S (segundos)
     require_multi_source_confirmation: bool = True  # Exigir RCON + log check antes de recovery
