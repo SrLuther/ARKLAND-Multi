@@ -20,7 +20,14 @@ Subcomandos:
   update        reescreve a baseline; só permite REDUZIR. Aumentar exige
                 ``--allow-increase --justification "<texto>"`` (registrado).
   strict-zero   falha se existir qualquer diagnóstico.
-  bootstrap     cria venv de ferramentas em %TEMP% (nunca no .python-full).
+  bootstrap     cria venv de ferramentas em %TEMP% (nunca no .python-full). Usa o índice público de pacotes:
+                exige ``--allow-network`` (autorização expressa); sem ele recusa (offline por padrão).
+  measure       mede (offline, com as ferramentas locais) e grava a baseline v2 com IDENTIDADE por diagnóstico
+                (ferramenta, regra, arquivo, símbolo, mensagem normalizada, hash da linha) + metadados de
+                reprodutibilidade (Python, ferramentas, configs+hash, ambiente, comandos, commit/árvore).
+                NUNCA sobrescreve um arquivo existente (preserva baselines históricas).
+  compare       compara a medição atual com a baseline v2 diagnóstico a diagnóstico: preexistente / resolvido /
+                novo / alterado / indeterminado. Qualquer novo/indeterminado BLOQUEIA, mesmo que o total caia.
 
 Ferramentas: ARKLAND_STATIC_TOOL_<RUFF|MYPY|PYRIGHT> (lista JSON de argv) substitui o
 executável (testes com fakes); STATICBL_TOOLS_DIR aponta a pasta Scripts da venv.
@@ -46,7 +53,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_DIR_REL = "docs/audits/static_baseline"
 CONFIG_DIR_REL = f"{BASELINE_DIR_REL}/config"
-PYRIGHT_SIBLING_PATHS = ("tests/continuity", "tests/isolation", "tests/gates", "scripts")
+PYRIGHT_SIBLING_PATHS = ("tests/continuity", "tests/isolation", "tests/gates", "tests/executor", "scripts")
 BASELINE_REL = f"{BASELINE_DIR_REL}/baseline.json"
 SCHEMA = 1
 TOOLS = ("ruff", "mypy", "pyright")
@@ -225,7 +232,10 @@ def tool_version(tool: str) -> str:
     return text[0] if text else "?"
 
 
-def bootstrap() -> int:
+def bootstrap(allow_network: bool = False) -> int:
+    if not allow_network:
+        raise BaselineError("bootstrap instala pacotes do índice público: recusado sem --allow-network "
+                            "(autorização expressa do operador; a Fase 1.1 é OFFLINE)")
     target = Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "arkland_static_tools"
     if str(target).lower().startswith(str(ROOT / ".python-full").lower()):
         raise BaselineError("recusado: venv dentro de .python-full")
@@ -452,6 +462,236 @@ def build_baseline(results: dict[str, list[Diag]], files: list[str], root: Path,
     }
 
 
+# --------------------------------------------------------------------------- identidade individual (v2)
+SCHEMA_V2 = 2
+BASELINE_V2_REL = f"{BASELINE_DIR_REL}/baseline_v2.json"
+RELEVANT_ENV = ("PYTHONPATH", "MYPYPATH", "VIRTUAL_ENV", "PYTHONUTF8", "PYTHONIOENCODING", "STATICBL_TOOLS_DIR",
+                "STATICBL_PROJECT_PYTHON", "ARKLAND_STATIC_TOOL_RUFF", "ARKLAND_STATIC_TOOL_MYPY",
+                "ARKLAND_STATIC_TOOL_PYRIGHT", "PYRIGHT_PYTHON_FORCE_VERSION", "NODE_OPTIONS")
+_RE_PATH = re.compile(r"(?:[A-Za-z]:)?[\\/](?:[\w .~@+-]+[\\/])+[\w .~@+-]+\.\w+")
+_RE_POS = re.compile(r"(?:\bline\s+\d+\b|:\d+(?::\d+)?\b)")
+_RE_HEX = re.compile(r"0x[0-9a-fA-F]+")
+
+
+def normalize_message(msg: str) -> str:
+    """Mensagem sem posição/caminho/endereço (tolerante a deslocamento de linhas e à máquina)."""
+    msg = _RE_PATH.sub("<path>", msg)
+    msg = _RE_POS.sub("", msg)
+    msg = _RE_HEX.sub("0x?", msg)
+    return " ".join(msg.split())
+
+
+def _symbol_table(path: Path) -> tuple[list[tuple[int, int, str]], list[str]]:
+    """(intervalos (início, fim, nome qualificado), linhas do arquivo). Arquivo ilegível => ([], [])."""
+    import ast
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        tree = ast.parse(text)
+    except (OSError, SyntaxError, ValueError):
+        try:
+            return [], path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        except OSError:
+            return [], []
+    spans: list[tuple[int, int, str]] = []
+
+    def walk(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                name = f"{prefix}{child.name}"
+                spans.append((child.lineno, getattr(child, "end_lineno", child.lineno) or child.lineno, name))
+                walk(child, name + ".")
+            else:
+                walk(child, prefix)
+    walk(tree, "")
+    return spans, text.splitlines()
+
+
+TOOL_COMMAND_TEMPLATES: dict[str, list[str]] = {
+    "ruff": ["ruff", "check", "--config", "<ruff.toml>", "--no-cache", "--output-format", "json", "--exit-zero", "<arquivos>"],
+    "mypy": ["mypy", "--config-file", "<mypy.ini>", "--explicit-package-bases", "@<lista de arquivos por componente>"],
+    "pyright": ["pyright", "-p", "<pyrightconfig.json>", "--outputjson", "<arquivos em lotes>"],
+}
+
+
+def enrich(results: dict[str, list[Diag]], root: Path) -> list[dict[str, Any]]:
+    """Diagnósticos com identidade: tool, rule, file, symbol, message (normalizada), ctx (hash da linha), ordinal."""
+    cache: dict[str, tuple[list[tuple[int, int, str]], list[str]]] = {}
+    out: list[dict[str, Any]] = []
+    counters: Counter[tuple[str, ...]] = Counter()
+    for tool in sorted(results):
+        for rel, rule, msg, loc in sorted(results[tool], key=lambda d: (d[0], int(str(d[3]).split(":")[0] or 0), d[1], d[2])):
+            if rel not in cache:
+                cache[rel] = _symbol_table(root / rel)
+            spans, lines = cache[rel]
+            try:
+                line_no = int(str(loc).split(":")[0])
+            except ValueError:
+                line_no = 0
+            if not lines:
+                symbol, ctx = "<unreadable>", "-"
+            else:
+                inside = [s for s in spans if s[0] <= line_no <= s[1]]
+                symbol = max(inside, key=lambda s: s[0])[2] if inside else ("<module>" if spans or lines else "<unparsed>")
+                if not spans and any(ln.lstrip().startswith(("def ", "class ")) for ln in lines):
+                    symbol = "<unparsed>"  # sintaxe inválida: símbolo não determinável
+                ctx = hashlib.sha256(lines[line_no - 1].strip().encode("utf-8", "replace")).hexdigest()[:12] \
+                    if 1 <= line_no <= len(lines) else "-"
+            nmsg = normalize_message(msg)
+            key = (tool, rule, rel, symbol, nmsg, ctx)
+            counters[key] += 1
+            ident = hashlib.sha256("|".join((*key, str(counters[key]))).encode()).hexdigest()[:16]
+            out.append({"id": ident, "tool": tool, "rule": rule, "file": rel, "symbol": symbol, "message": nmsg,
+                        "ctx": ctx, "line": line_no})
+    return out
+
+
+def classify(base: list[dict[str, Any]], cur: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Classifica diagnóstico a diagnóstico. Redução do total NÃO compensa novo diagnóstico."""
+    res: dict[str, list[dict[str, Any]]] = {"preexistente": [], "resolvido": [], "novo": [], "alterado": [],
+                                           "indeterminado": []}
+    rem_b, rem_c = list(base), list(cur)
+
+    def match(keyfn: Any, label: str, into: str) -> None:
+        nonlocal rem_b, rem_c
+        pool: dict[Any, list[dict[str, Any]]] = {}
+        for b in rem_b:
+            pool.setdefault(keyfn(b), []).append(b)
+        keep_c: list[dict[str, Any]] = []
+        for c in rem_c:
+            bucket = pool.get(keyfn(c))
+            if bucket:
+                b = bucket.pop(0)
+                res[into].append({**c, "baseline_id": b["id"], "match": label,
+                                  **({"was_message": b["message"]} if into == "alterado" else {})})
+            else:
+                keep_c.append(c)
+        rem_c = keep_c
+        rem_b = [b for bs in pool.values() for b in bs]
+
+    match(lambda d: (d["tool"], d["rule"], d["file"], d["symbol"], d["message"], d["ctx"]), "exata", "preexistente")
+    match(lambda d: (d["tool"], d["rule"], d["file"], d["symbol"], d["message"]), "linha movida/editada", "preexistente")
+    # arquivo ilegível/sintaxe inválida: o símbolo não é confiável => só casa sem símbolo e fica INDETERMINADO
+    match(lambda d: (d["tool"], d["rule"], d["file"], d["message"]) if "<" in d["symbol"] and d["symbol"] != "<module>" else id(d),
+          "sem símbolo", "indeterminado")
+    match(lambda d: (d["tool"], d["rule"], d["file"], d["symbol"]), "mensagem mudou", "alterado")
+    res["novo"] = [c for c in rem_c if "<" not in c["symbol"] or c["symbol"] == "<module>"]
+    res["indeterminado"] += [c for c in rem_c if c not in res["novo"]]
+    res["resolvido"] = rem_b
+    return res
+
+
+def git_state(root: Path) -> dict[str, Any]:
+    def g(*a: str) -> str:
+        p = subprocess.run(["git", *a], cwd=root, capture_output=True, text=True, check=False)
+        return p.stdout.strip() if p.returncode == 0 else "indeterminado"
+    return {"commit": g("rev-parse", "HEAD"), "tree": g("rev-parse", "HEAD^{tree}"),
+            "dirty_entries": len([ln for ln in g("status", "--porcelain").splitlines() if ln])}
+
+
+def build_baseline_v2(results: dict[str, list[Diag]], files: list[str], root: Path, cfg_hashes: dict[str, str],
+                      tools: tuple[str, ...]) -> dict[str, Any]:
+    import platform
+    summary = summarize(results)
+    diags = enrich(results, root)
+    cfg_dir = config_dir(root)
+    in_scope_untracked = len(files)
+    return {
+        "schema": SCHEMA_V2,
+        "note": DOC_NOTE + " (v2: identidade por diagnóstico; a baseline v1 permanece preservada ao lado.)",
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "git": git_state(root),
+        "tool_versions": {t: tool_version(t) for t in tools},
+        "tool_commands": {t: TOOL_COMMAND_TEMPLATES[t] for t in tools},
+        "config_sha256": cfg_hashes,
+        "config_files": sorted(f.name for f in cfg_dir.iterdir() if f.is_file()),
+        "environment": {
+            **environment_fingerprint(),
+            "python_implementation": platform.python_implementation(),
+            "platform": platform.platform(),
+            "relevant_env": {k: ("<definida>" if os.environ.get(k) else "<ausente>") for k in RELEVANT_ENV},
+            "network_policy": "offline: nenhuma ferramenta foi autorizada a acessar a rede",
+        },
+        "scope": {"dirs": ["src", "plugin/arkshop_web", "scripts", "tests", "plugin/*/**/*.py"],
+                  "included_file_count": in_scope_untracked,
+                  "files_sha256": hashlib.sha256("\n".join(files).encode()).hexdigest(),
+                  "files": files,
+                  "excluded": "tudo fora de SCOPE_DIRS e arquivos ignorados pelo .gitignore; nenhuma exclusão por configuração "
+                              "(validate_configs rejeita exclude/ignore)",
+                  "components": list(COMPONENTS)},
+        "totals": summary["totals"],
+        "legacy_v1": {"file": BASELINE_REL, "totals": {"ruff": 166, "mypy": 492, "pyright": 3508},
+                      "note": "números da baseline histórica v1 (preservada, não sobrescrita)"},
+        "diagnostics": diags,
+    }
+
+
+def load_baseline_v2(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BaselineError(f"baseline v2 ausente/ilegível: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA_V2 or not isinstance(data.get("diagnostics"), list):
+        raise BaselineError("baseline v2 com formato inválido")
+    return data
+
+
+def cmd_measure(args: argparse.Namespace, root: Path) -> int:
+    out = Path(args.out) if Path(args.out).is_absolute() else root / args.out
+    if out.exists():
+        print(f"BLOQUEIO: {out} já existe; baselines históricas nunca são sobrescritas (use outro nome/versão)", file=sys.stderr)
+        return 1
+    cfg_hashes = validate_configs(root)
+    tools = selected(args)
+    files = list_scope_files(root)
+    results = collect(files, root, tools)
+    data = build_baseline_v2(results, files, root, cfg_hashes, tools)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("baseline v2 gravada:", json.dumps(data["totals"]), "->", out)
+    return 0
+
+
+def print_classification(res: dict[str, list[dict[str, Any]]], limit: int = 40) -> None:
+    print("Comparação individual:", {k: len(v) for k, v in res.items()})
+    for key in ("novo", "indeterminado", "alterado"):
+        for d in res[key][:limit]:
+            extra = f" (antes: {d['was_message']})" if key == "alterado" else ""
+            print(f"  [{key}] {d['tool']} {d['rule']} {d['file']}:{d['line']} {d['symbol']}: {d['message']}{extra}")
+
+
+def cmd_compare(args: argparse.Namespace, root: Path) -> int:
+    base_path = Path(args.baseline) if Path(args.baseline).is_absolute() else root / args.baseline
+    base = load_baseline_v2(base_path)
+    cfg_hashes = validate_configs(root)
+    if base.get("config_sha256") != cfg_hashes:
+        raise BaselineError("configuração de análise diverge da baseline v2 (registre/aprove a mudança de configuração)")
+    tools = selected(args)
+    files = list_scope_files(root)
+    missing_scope = sorted(set(base["scope"].get("files", [])) - set(files))
+    results = collect(files, root, tools)
+    cur = enrich(results, root)
+    base_diags = [d for d in base["diagnostics"] if d["tool"] in tools]
+    res = classify(base_diags, cur)
+    versions = {t: tool_version(t) for t in tools}
+    for t, v in versions.items():
+        if base.get("tool_versions", {}).get(t) != v:
+            print(f"AVISO: versão de {t} difere da baseline ({base.get('tool_versions', {}).get(t)} -> {v}); "
+                  "diferenças de diagnóstico podem ser da ferramenta")
+    if missing_scope:
+        print(f"AVISO: {len(missing_scope)} arquivo(s) da baseline fora da medição atual (removidos/movidos); diagnósticos viram 'resolvido' sem prova")
+    if args.json_out:
+        Path(args.json_out).write_text(json.dumps({k: len(v) for k, v in res.items()} | {"new": res["novo"]}, indent=1,
+                                                  ensure_ascii=False) + "\n", encoding="utf-8")
+    print("Totais atuais:", json.dumps({t: sum(1 for d in cur if d["tool"] == t) for t in tools}),
+          "| baseline v2:", json.dumps({t: sum(1 for d in base_diags if d["tool"] == t) for t in tools}))
+    print_classification(res)
+    if res["novo"] or res["indeterminado"]:
+        print("BLOQUEIO: diagnóstico(s) novo(s)/indeterminado(s); a redução do total não compensa novos diagnósticos.")
+        return 1
+    print("OK: nenhum diagnóstico novo (isto NÃO aprova o código; resolvidos e preexistentes acima).")
+    return 0
+
+
 # --------------------------------------------------------------------------- comandos
 def selected(args: argparse.Namespace) -> tuple[str, ...]:
     chosen = tuple(t for t in (args.tools or "").split(",") if t) or TOOLS
@@ -561,13 +801,20 @@ def main(argv: list[str] | None = None) -> int:
     p_update.add_argument("--allow-increase", action="store_true")
     p_update.add_argument("--justification")
     sub.add_parser("strict-zero")
-    sub.add_parser("bootstrap")
+    p_boot = sub.add_parser("bootstrap")
+    p_boot.add_argument("--allow-network", action="store_true", help="autoriza instalar do índice público (proibido offline)")
+    p_meas = sub.add_parser("measure")
+    p_meas.add_argument("--out", default=BASELINE_V2_REL)
+    p_cmp = sub.add_parser("compare")
+    p_cmp.add_argument("--baseline", default=BASELINE_V2_REL)
+    p_cmp.add_argument("--json-out")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     try:
         if args.cmd == "bootstrap":
-            return bootstrap()
-        return {"check": cmd_check, "update": cmd_update, "strict-zero": cmd_strict_zero}[args.cmd](args, root)
+            return bootstrap(args.allow_network)
+        return {"check": cmd_check, "update": cmd_update, "strict-zero": cmd_strict_zero,
+                "measure": cmd_measure, "compare": cmd_compare}[args.cmd](args, root)
     except BaselineError as exc:
         print(f"BLOQUEIO (fail-closed): {exc}", file=sys.stderr)
         return 2

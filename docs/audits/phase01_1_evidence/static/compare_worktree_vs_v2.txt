@@ -1,0 +1,9 @@
+Totais atuais: {"ruff": 166, "mypy": 494, "pyright": 3511} | baseline v2: {"ruff": 166, "mypy": 492, "pyright": 3508}
+Comparação individual: {'preexistente': 4166, 'resolvido': 0, 'novo': 5, 'alterado': 0, 'indeterminado': 0}
+  [novo] mypy name-defined scripts/run_tests_isolated.py:309 ProcessJob.active_processes.ACC: Name "ctypes.Structure" is not defined
+  [novo] mypy arg-type tests/isolation/test_isolation_escapes.py:313 test_guard_module_has_no_third_party_imports: Argument 1 to "Path" has incompatible type "str | None"; expected "str | PathLike[str]"
+  [novo] pyright reportMissingImports tests/executor/test_run_tests_isolated.py:15 <module>: Não foi possível resolver a importação "_exec_helpers"
+  [novo] pyright reportArgumentType tests/isolation/test_isolation_escapes.py:313 test_guard_module_has_no_third_party_imports: O argumento do tipo "str | None" não pode ser atribuído ao parâmetro "args" do tipo "StrPath" na função "__init__" "str | None" não pode ser atribuído ao tipo"StrPath" "None" não pode ser atribuído ao tipo"StrPath" "None" não pode ser atribuído a "str" "None" é incompatível com o protocolo "PathLike[str]" "__fspath__" não está presente
+  [novo] pyright reportArgumentType tests/isolation/test_isolation_escapes.py:313 test_guard_module_has_no_third_party_imports: O argumento do tipo "str | None" não pode ser atribuído ao parâmetro "args" do tipo "StrPath" na função "__new__" "str | None" não pode ser atribuído ao tipo"StrPath" "None" não pode ser atribuído ao tipo"StrPath" "None" não pode ser atribuído a "str" "None" é incompatível com o protocolo "PathLike[str]" "__fspath__" não está presente
+BLOQUEIO: diagnóstico(s) novo(s)/indeterminado(s); a redução do total não compensa novos diagnósticos.
+exit=1

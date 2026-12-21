@@ -1,0 +1,150 @@
+# Replay offline dos vereditos de continuidade (clone descartavel; remoto simulado = espelho local)
+# origin/main simulado = 28c0db95
+# comando: python -I scripts/check_release_continuity.py --mode release --repo <clone> (ls-remote contra pasta local)
+
+=== HEAD=28c0db95 (release: v1.12.58) exit=1
+codigos obtidos : ['CONT-B02', 'CONT-C01']
+codigos registrados (Fase 1): ['CONT-B02', 'CONT-C01']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     d:version
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-B02 [b:ancestry] 24 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+9)
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  RESULTADO: BLOQUEADO
+
+=== HEAD=c084be42 (chore: re-apply uncommitted work of 2026-12-17 on top of the reconcili) exit=1
+codigos obtidos : ['CONT-D04']
+codigos registrados (Fase 1): ['CONT-D04']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     b:ancestry
+    OK     c:divergence
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-D04 [d:version] versao 1.12.58 ja consta no CHANGELOG em commit(s) 28c0db95 diferente(s) de c084be42: versao ja publicada/usada.
+  RESULTADO: BLOQUEADO
+
+=== HEAD=c00e1092 (release: v1.12.52) exit=1
+codigos obtidos : ['CONT-B01', 'CONT-B02', 'CONT-C01']
+codigos registrados (Fase 1): ['CONT-B01', 'CONT-B02', 'CONT-C01']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     d:version
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-B01 [b:ancestry] HEAD c00e1092 NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+    BLOQ  CONT-B02 [b:ancestry] 3 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.53, v1.12.54, v1.12.55
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  RESULTADO: BLOQUEADO
+
+=== HEAD=efbc090c (release: v1.12.53) exit=1
+codigos obtidos : ['CONT-B01', 'CONT-B02', 'CONT-C01']
+codigos registrados (Fase 1): ['CONT-B01', 'CONT-B02', 'CONT-C01']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     d:version
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-B01 [b:ancestry] HEAD efbc090c NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+    BLOQ  CONT-B02 [b:ancestry] 26 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+11)
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  RESULTADO: BLOQUEADO
+
+=== HEAD=d58397e6 (release: v1.12.54) exit=1
+codigos obtidos : ['CONT-B01', 'CONT-B02', 'CONT-C01']
+codigos registrados (Fase 1): ['CONT-B01', 'CONT-B02', 'CONT-C01']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     d:version
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-B01 [b:ancestry] HEAD d58397e6 NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+    BLOQ  CONT-B02 [b:ancestry] 25 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+10)
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  RESULTADO: BLOQUEADO
+
+=== HEAD=c4c720ad (release: v1.12.54) exit=1
+codigos obtidos : ['CONT-B01', 'CONT-B02', 'CONT-C01', 'CONT-D03', 'CONT-D04']
+codigos registrados (Fase 1): ['CONT-B01', 'CONT-B02', 'CONT-C01', 'CONT-D03', 'CONT-D04']
+comparacao: IGUAL
+  [continuidade] modo=release repo=<DESCARTAVEL>\work
+    OK     a:remote-ref
+    OK     e:clean-worktree
+    OK     f:operation
+    OK     g:agent-sessions
+    BLOQ  CONT-B01 [b:ancestry] HEAD c4c720ad NAO descende de origin/main 28c0db95: a nova linha omitiria commits ja publicados.
+    BLOQ  CONT-B02 [b:ancestry] 26 tag(s) semver NAO sao ancestrais de HEAD e nao tem excecao documentada: v1.12.26, v1.12.27, v1.12.28, v1.12.29, v1.12.30, v1.12.31, v1.12.32, v1.12.33, v1.12.34, v1.12.35, v1.12.36, v1.12.37, v1.12.38, v1.12.39, v1.12.40 ... (+11)
+    BLOQ  CONT-D03 [d:version] tag v1.12.53 existe e aponta efbc090c, diferente do commit esperado c4c720ad: versao ja usada.
+    BLOQ  CONT-D04 [d:version] versao 1.12.53 ja consta no CHANGELOG em commit(s) efbc090c diferente(s) de c4c720ad: versao ja publicada/usada.
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.28 (085ef6ca) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.29 (4a2e0459) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.30 (13cde554) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.31 (d8b1f325) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/1.12.32 (ac816875) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.26 (8fbbe973) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.27 (62261435) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.51 (88598b62) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.52-urgent (c00e1092) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+    BLOQ  CONT-C01 [c:divergence] origin/release/v1.12.56 (75036a28) tem commits com codigo que NAO estao em HEAD (sem excecao documentada).
+  RESULTADO: BLOQUEADO
+
+=== PRE-PUSH non-FF (efbc090c sobre origin/main): exit=1 esperado bloqueado: OK
+  [continuidade] modo=pre-push repo=<DESCARTAVEL>\work
+    BLOQ  CONT-P01 [pre-push] push NAO fast-forward bloqueado em refs/heads/main: remoto 28c0db95 nao e ancestral de efbc090c.
+  RESULTADO: BLOQUEADO
+
+=== PRE-PUSH FF legitimo (c084be42 sobre origin/main): exit=0 esperado liberado: OK
+  [continuidade] modo=pre-push repo=<DESCARTAVEL>\work
+    OK     pre-push
+  RESULTADO: LIBERADO
+
+# refs/preserve/phase01/named/* presentes no espelho: 9 (lidas do espelho; o clone de trabalho recebe os objetos via checkout --detach <sha> do espelho)
+base-v1.12.25                            7f2ab271 ci/offline exit=1 ['CONT-B01', 'CONT-B02', 'CONT-C01']
+main-v1.12.58                            28c0db95 ci/offline exit=1 ['CONT-B02', 'CONT-C01']
+reconcile-merge                          131f1018 ci/offline exit=1 ['CONT-D04']
+reconcile-reapply                        c084be42 ci/offline exit=1 ['CONT-D04']
+recovery-prev-session-head               c1f9c391 ci/offline exit=1 ['CONT-D04']
+stash-pre-release-1.12.56                3e8e9629 ci/offline exit=1 ['CONT-B01', 'CONT-B02', 'CONT-C01', 'CONT-D03', 'CONT-D04']
+tag-v1.12.52                             c00e1092 ci/offline exit=1 ['CONT-B01', 'CONT-B02', 'CONT-C01']
+v1.12.54-orphan                          c4c720ad ci/offline exit=1 ['CONT-B01', 'CONT-B02', 'CONT-C01', 'CONT-D03', 'CONT-D04']
+wip-2026-12-17                           06110082 ci/offline exit=1 ['CONT-B02', 'CONT-C01', 'CONT-D04']
+
+RESUMO: divergencias em relacao ao registrado = 0

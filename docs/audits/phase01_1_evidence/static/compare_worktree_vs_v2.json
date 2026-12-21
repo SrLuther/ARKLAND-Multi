@@ -1,0 +1,59 @@
+{
+ "preexistente": 4166,
+ "resolvido": 0,
+ "novo": 5,
+ "alterado": 0,
+ "indeterminado": 0,
+ "new": [
+  {
+   "id": "9caaf84e4993b03d",
+   "tool": "mypy",
+   "rule": "name-defined",
+   "file": "scripts/run_tests_isolated.py",
+   "symbol": "ProcessJob.active_processes.ACC",
+   "message": "Name \"ctypes.Structure\" is not defined",
+   "ctx": "edeac571367e",
+   "line": 309
+  },
+  {
+   "id": "7ec6208a9c5e4ffc",
+   "tool": "mypy",
+   "rule": "arg-type",
+   "file": "tests/isolation/test_isolation_escapes.py",
+   "symbol": "test_guard_module_has_no_third_party_imports",
+   "message": "Argument 1 to \"Path\" has incompatible type \"str | None\"; expected \"str | PathLike[str]\"",
+   "ctx": "3bbfaac5d994",
+   "line": 313
+  },
+  {
+   "id": "871837de6fb2166f",
+   "tool": "pyright",
+   "rule": "reportMissingImports",
+   "file": "tests/executor/test_run_tests_isolated.py",
+   "symbol": "<module>",
+   "message": "Não foi possível resolver a importação \"_exec_helpers\"",
+   "ctx": "99e340d429f9",
+   "line": 15
+  },
+  {
+   "id": "dd9f81b1064f4764",
+   "tool": "pyright",
+   "rule": "reportArgumentType",
+   "file": "tests/isolation/test_isolation_escapes.py",
+   "symbol": "test_guard_module_has_no_third_party_imports",
+   "message": "O argumento do tipo \"str | None\" não pode ser atribuído ao parâmetro \"args\" do tipo \"StrPath\" na função \"__init__\" \"str | None\" não pode ser atribuído ao tipo\"StrPath\" \"None\" não pode ser atribuído ao tipo\"StrPath\" \"None\" não pode ser atribuído a \"str\" \"None\" é incompatível com o protocolo \"PathLike[str]\" \"__fspath__\" não está presente",
+   "ctx": "3bbfaac5d994",
+   "line": 313
+  },
+  {
+   "id": "c04ac84d085ce65b",
+   "tool": "pyright",
+   "rule": "reportArgumentType",
+   "file": "tests/isolation/test_isolation_escapes.py",
+   "symbol": "test_guard_module_has_no_third_party_imports",
+   "message": "O argumento do tipo \"str | None\" não pode ser atribuído ao parâmetro \"args\" do tipo \"StrPath\" na função \"__new__\" \"str | None\" não pode ser atribuído ao tipo\"StrPath\" \"None\" não pode ser atribuído ao tipo\"StrPath\" \"None\" não pode ser atribuído a \"str\" \"None\" é incompatível com o protocolo \"PathLike[str]\" \"__fspath__\" não está presente",
+   "ctx": "3bbfaac5d994",
+   "line": 313
+  }
+ ]
+}
