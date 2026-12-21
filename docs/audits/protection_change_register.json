@@ -28,6 +28,29 @@
    "manifest_sha256_before": "32f7088f09280d62d764dc80463f6de1639d796f725a8e70ad264663cb411c62",
    "manifest_sha256_after": "2f6826d1d93670d2a5e74609e1f451f5a0b67adc7d4d1e5c72ef91dfdd1e17f3",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2-SEC-001",
+   "date": "2026-12-21",
+   "author": "claude-sec-subagent",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "361d6e87",
+   "commit": "9e0df972a1e91040bb0b614d5fb62aa7b2e1a8b4",
+   "files": [
+    "ark_test_isolation/guard.py",
+    "ark_test_isolation/plugin.py",
+    "ark_test_isolation/userdirs.py",
+    "scripts/check_release_gates.py",
+    "scripts/check_secrets.py",
+    "scripts/run_tests_isolated.py",
+    "scripts/static_analysis_baseline.py",
+    "scripts/validator_integrity.py"
+   ],
+   "diff_sha256": "385a2d3ecff8f47eb722fecfa7cbc6b79f87c30736f58dc871f0e6fd13d40bd3",
+   "justification": "Fase 2 SEC: H08 especifico/Known Folders/violacoes de filhos, userdirs (WEB-09), register-add sem diff vazio, gate full_suite recalculado, compare com ambiente, check_secrets endurecido. Revisao independente PENDENTE (reviewer e apenas nome declarado; operador decide).",
+   "manifest_sha256_before": "2f6826d1d93670d2a5e74609e1f451f5a0b67adc7d4d1e5c72ef91dfdd1e17f3",
+   "manifest_sha256_after": "f6c81d15704cfadf103b4a52c04c1ba9019b5e22331e515905a44462209e9270",
+   "review_kind": "self-declared-local"
   }
  ]
 }

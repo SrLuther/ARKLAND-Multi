@@ -122,3 +122,7 @@ Branch `recovery/phase-02-sec` (base `361d6e87`). Sem alteração da versão ofi
 
 ### SEC-06 Backups
 - `scripts/git_bundle_backup.ps1`: bundle datado em pasta nova fora do repositório, SHA-256 e `git bundle verify`. `install_git_hooks.ps1` conferido em clone descartável (instala/desinstala só `core.hooksPath` local; nenhum repositório real alterado).
+
+### SEC-07 Manifesto e registro de alterações
+- Manifesto regenerado (32 arquivos críticos: `ark_test_isolation/userdirs.py` é novo) e entrada `P2-SEC-001` acrescentada via `register-add` (commit `HEAD` resolvido; revisor **declarado como pendente**). A âncora **não** foi recriada e `P11-001` **não** foi fechado: `validator_integrity.py verify` continua BLOQUEADO apenas por `VI-R04` (P11-001 em PENDING deixou de ser a última entrada). Cabe ao operador fechar P11-001, revisar e renovar a âncora.
+- Sem simplificação de mecanismos nesta fase: nenhum redundante com justificativa técnica clara foi encontrado.
