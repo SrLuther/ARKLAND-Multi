@@ -659,6 +659,17 @@ def print_classification(res: dict[str, list[dict[str, Any]]], limit: int = 40) 
             print(f"  [{key}] {d['tool']} {d['rule']} {d['file']}:{d['line']} {d['symbol']}: {d['message']}{extra}")
 
 
+def environment_drift(base_env: dict[str, Any], cur_env: dict[str, Any]) -> list[str]:
+    """Diferenças de ambiente (versão do Python, hash dos pacotes) entre a baseline e a medição atual (R-15)."""
+    out: list[str] = []
+    for key in ("python", "packages_sha256"):
+        a, b = base_env.get(key), cur_env.get(key)
+        if a != b:
+            shown = (lambda v: str(v)[:12]) if key == "packages_sha256" else str
+            out.append(f"{key}: {shown(a)} -> {shown(b)}")
+    return out
+
+
 def cmd_compare(args: argparse.Namespace, root: Path) -> int:
     base_path = Path(args.baseline) if Path(args.baseline).is_absolute() else root / args.baseline
     base = load_baseline_v2(base_path)
@@ -677,6 +688,14 @@ def cmd_compare(args: argparse.Namespace, root: Path) -> int:
         if base.get("tool_versions", {}).get(t) != v:
             print(f"AVISO: versão de {t} difere da baseline ({base.get('tool_versions', {}).get(t)} -> {v}); "
                   "diferenças de diagnóstico podem ser da ferramenta")
+    drift = environment_drift(base.get("environment", {}), environment_fingerprint())
+    if drift:
+        tag = "AVISO" if getattr(args, "allow_env_drift", False) else "BLOQUEIO"
+        print(f"{tag}: ambiente de análise difere da baseline ({'; '.join(drift)}); totais/diagnósticos de imports "
+              "e tipos de bibliotecas não são comparáveis. Use o ambiente da baseline ou --allow-env-drift (registrado).",
+              file=sys.stderr)
+        if not getattr(args, "allow_env_drift", False):
+            return 1
     if missing_scope:
         print(f"AVISO: {len(missing_scope)} arquivo(s) da baseline fora da medição atual (removidos/movidos); diagnósticos viram 'resolvido' sem prova")
     if args.json_out:
@@ -808,6 +827,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp = sub.add_parser("compare")
     p_cmp.add_argument("--baseline", default=BASELINE_V2_REL)
     p_cmp.add_argument("--json-out")
+    p_cmp.add_argument("--allow-env-drift", action="store_true", help="aceita (com aviso) Python/pacotes diferentes da baseline")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     try:

@@ -5,7 +5,6 @@ forte ausente/invalido bloqueia (fail-closed).
 """
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import sys
@@ -14,7 +13,7 @@ from types import ModuleType
 
 import pytest
 
-from .gates_helpers import SCRIPTS, commit, git, init_repo, write
+from .gates_helpers import SCRIPTS, commit, init_repo, make_executor_evidence, write
 
 
 def _load_gates() -> ModuleType:
@@ -33,19 +32,7 @@ def _evidence(tmp_path: Path, **over: object) -> tuple[Path, Path]:
     repo = init_repo(tmp_path / "repo")
     write(repo, "README.md", "x\n")
     commit(repo, "base")
-    out = tmp_path / "ev"
-    out.mkdir()
-    junit = b"<testsuite tests='3'/>"
-    (out / "run.junit.xml").write_bytes(junit)
-    data: dict[str, object] = {
-        "tool": "run_tests_isolated", "exit_code": 0, "passed": 3, "failed": 0, "errors": 0, "skipped": 0,
-        "isolated": True, "isolation_valid": True, "nested": False, "dirty": False, "selection_narrowed": False,
-        "commit": git(repo, "rev-parse", "HEAD"), "log": "run.junit.xml",
-        "log_sha256": hashlib.sha256(junit).hexdigest()}
-    data.update(over)
-    path = out / "run.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
-    return repo, path
+    return repo, make_executor_evidence(repo, tmp_path / "ev", "run.junit.xml", **over)
 
 
 def test_executor_evidence_valid_passes(tmp_path: Path) -> None:
@@ -77,3 +64,43 @@ def test_executor_evidence_with_tampered_log_blocks(tmp_path: Path) -> None:
     gate = GATES.gate_full_suite(repo, path)
     assert gate.status == GATES.FAIL
     assert "hash do log" in gate.detail
+
+
+def test_legacy_or_handwritten_evidence_without_tool_is_refused(tmp_path: Path) -> None:
+    """R-02: evidencia manuscrita/legada (sem tool == run_tests_isolated) nao passa, mesmo com contagens perfeitas."""
+    repo, path = _evidence(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["tool"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    gate = GATES.gate_full_suite(repo, path)
+    assert gate.status == GATES.FAIL and "legada/manuscrita" in gate.detail
+
+
+@pytest.mark.parametrize("override, fragment", [
+    ({"suite": "tests"}, "suíte"),
+    ({"pytest_exit_code": 1}, "pytest_exit_code"),
+    ({"handshake_end": {"violations": 2, "guard_blocks_at_end": True}}, "violações"),
+    ({"selftest": {"passed": False}}, "autoteste"),
+    ({"passed": 9999}, "contagens divergem"),
+    ({"provenance_complete": False}, "proveniência"),
+])
+def test_executor_strong_fields_are_recomputed(tmp_path: Path, override: dict[str, object], fragment: str) -> None:
+    repo, path = _evidence(tmp_path, **override)
+    gate = GATES.gate_full_suite(repo, path)
+    assert gate.status == GATES.FAIL and fragment in gate.detail, gate.detail
+
+
+def test_handedited_evidence_digest_mismatch_blocks(tmp_path: Path) -> None:
+    repo, path = _evidence(tmp_path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["skipped"] = 0  # edicao manual sem recalcular o digest
+    path.write_text(json.dumps(data), encoding="utf-8")
+    gate = GATES.gate_full_suite(repo, path)
+    assert gate.status == GATES.FAIL and "digest" in gate.detail
+
+
+def test_guard_file_changed_after_run_invalidates_evidence(tmp_path: Path) -> None:
+    repo, path = _evidence(tmp_path)
+    write(repo, "ark_test_isolation/guard.py", "# alterado depois da execucao\n")
+    gate = GATES.gate_full_suite(repo, path)
+    assert gate.status == GATES.FAIL and "guarda mudou" in gate.detail
