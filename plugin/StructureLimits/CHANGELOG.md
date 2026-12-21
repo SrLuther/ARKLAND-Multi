@@ -1,5 +1,19 @@
 # Changelog — ARKLAND Structure Limits
 
+## [0.9.21-dev] — 2026-12-21
+
+- Versão própria para o binário rastreado: `0.9.20-dev` identificava pelo menos
+  três binários distintos (changelog citava SHA `23B84642...`, a DLL rastreada
+  tinha `a9cf897e...`). Sem mudança de código ou de regras de negócio; apenas
+  recompilação serial (`build_plugin_probe.bat` via `run_plugin_build.ps1`, exit 0)
+  e nova identificação. DLL: 1.311.744 bytes, SHA-256
+  `3795af2a0ba88aeabced2c5a25c145019a37105315edc2c79ef9ec2f8104f8c0`.
+  O indexador (`ARKLAND-OwnerIndexer.exe`) não foi regenerado.
+- `build_core_tests.bat` corrigido (executável de teste não era encontrado com
+  `NoDefaultCurrentDirectoryInExePath`); testes de núcleo reexecutados: exit 0.
+- Pendente: recertificação do inventário do mapa 05 (exige janela autorizada e
+  jogo, PLG-18); teste em runtime da 0.9.21-dev.
+
 ## Alterações locais — 2026-12-14
 
 - Base 0.9.20-dev integrada ao checkout principal para registrar `/limites`
