@@ -1,0 +1,11 @@
+# Configuracao EXPLICITA e versionada do Ruff para a baseline de acompanhamento.
+# Nao reduz o escopo: sem `exclude`, sem `extend-exclude`, sem `per-file-ignores`, sem `ignore`.
+# O escopo (arquivos) e definido por scripts/static_analysis_baseline.py (nao por esta config).
+# Conjunto de regras = o da auditoria (E4, E7, E9, F). Alterar exige atualizar a baseline com justificativa.
+line-length = 300
+target-version = "py312"
+respect-gitignore = false
+force-exclude = false
+
+[lint]
+select = ["E4", "E7", "E9", "F"]

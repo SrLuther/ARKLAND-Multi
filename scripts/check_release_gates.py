@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Orquestrador fail-closed dos gates de release.
+
+"Na ausência de evidência suficiente, bloquear": qualquer gate ausente, não
+executado, com saída inesperada ou com falha => exit != 0.
+
+Ordem (cada gate é reportado):
+  1. continuity    scripts/check_release_continuity.py --mode release (em --mode prepare: --mode ci, pois o
+                   _release.ps1 ainda tem a árvore suja pela própria versão; árvore limpa é exigida no release)
+  2. secrets       scripts/check_secrets.py (--all em release: árvore rastreada inteira, pois no pós-commit o stage é vazio)
+  3. test_integrity scripts/check_test_integrity.py --base <ref> --worktree (inclui alterações não commitadas)
+  4. changelog     scripts/check_changelog_evidence.py --release
+  5. static_baseline scripts/static_analysis_baseline.py check (sem aumento)
+  6. strict_zero   scripts/static_analysis_baseline.py strict-zero
+                   (FALHANDO enquanto houver diagnósticos: release oficial bloqueada)
+  7. full_suite    evidência da suíte integral ISOLADA (.json: exit_code, contagens,
+                   isolamento, commit == HEAD, hash do log)
+  8. plugin_builds result.json (run_plugin_build.ps1) com exit_code == 0, DLL
+                   produzida depois do início do build e hash == manifesto,
+                   para cada plugin cuja DLL mudou desde --base
+  9. manifest      scripts/release_manifest.py verify
+
+Modos: ``release`` (padrão; todos bloqueiam) e ``prepare`` (usado antes do build:
+strict_zero, plugin_builds e manifest são reportados como PENDENTE e não
+bloqueiam; NUNCA autoriza commit/push/tag).
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+PASS, FAIL, PENDING = "PASS", "FAIL", "PENDENTE"
+PREPARE_NONBLOCKING = {"strict_zero", "plugin_builds", "manifest"}
+TIMEOUT = 3600
+
+
+@dataclass
+class Gate:
+    name: str
+    status: str
+    detail: str
+    blocking: bool = True
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run_script(name: str, scripts_dir: Path, script: str, args: list[str], root: Path) -> Gate:
+    path = scripts_dir / script
+    if not path.is_file():
+        return Gate(name, FAIL, f"script ausente (fail-closed): {script}")
+    try:
+        proc = subprocess.run([sys.executable, str(path), *args], cwd=root, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=TIMEOUT, check=False,
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return Gate(name, FAIL, f"não executou: {exc}")
+    tail = " | ".join((proc.stdout + proc.stderr).strip().splitlines()[-3:])[:300]
+    if proc.returncode == 0:
+        return Gate(name, PASS, tail or "exit 0")
+    return Gate(name, FAIL, f"exit {proc.returncode}: {tail}")
+
+
+# Arquivos que o próprio commit de release altera (metadados de versão); a suíte é executada ANTES dele.
+RELEASE_METADATA = ("src/version.py", "version.json", "setup.iss", "CHANGELOG.md",
+                    "plugin/*/configs/PluginInfo.json", "plugin/*/bin/PluginInfo.json")
+
+
+def _evidence_commit_problems(root: Path, commit: object) -> list[str]:
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
+    if head.returncode != 0 or not isinstance(commit, str) or not commit:
+        return ["commit da evidência ausente/HEAD indeterminado"]
+    if commit == head.stdout.strip():
+        return []
+    anc = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=root, check=False,
+                         capture_output=True)
+    if anc.returncode != 0:
+        return ["commit da evidência != HEAD e não é ancestral"]
+    diff = subprocess.run(["git", "diff", "--name-only", commit, "HEAD"], cwd=root, capture_output=True,
+                          text=True, check=False)
+    extra = [f for f in diff.stdout.split() if not any(fnmatch.fnmatchcase(f, pat) for pat in RELEASE_METADATA)]
+    if diff.returncode != 0 or extra:
+        return [f"commit da evidência != HEAD e HEAD alterou arquivos além dos metadados de release: {extra[:3]}"]
+    return []
+
+
+def gate_full_suite(root: Path, evidence: Path) -> Gate:
+    name = "full_suite"
+    if not evidence.is_file():
+        return Gate(name, FAIL, "evidência da suíte integral isolada ausente (fail-closed)")
+    try:
+        data = json.loads(evidence.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return Gate(name, FAIL, f"evidência ilegível: {exc}")
+    problems: list[str] = []
+    if data.get("exit_code") != 0:
+        problems.append(f"exit_code={data.get('exit_code')!r}")
+    for key in ("passed", "failed", "errors", "skipped"):
+        if not isinstance(data.get(key), int):
+            problems.append(f"contagem '{key}' ausente")
+    if isinstance(data.get("passed"), int) and data["passed"] <= 0:
+        problems.append("nenhum teste passou")
+    for key in ("failed", "errors"):
+        if isinstance(data.get(key), int) and data[key] > 0:
+            problems.append(f"{key}={data[key]}")
+    if data.get("isolated") is not True:
+        problems.append("execução não declara isolamento ativo")
+    problems.extend(_evidence_commit_problems(root, data.get("commit")))
+    log_ref = data.get("log")
+    log_path = (evidence.parent / log_ref) if isinstance(log_ref, str) else None
+    if log_path is None or not log_path.is_file():
+        problems.append("log referenciado ausente")
+    elif _sha256(log_path) != data.get("log_sha256"):
+        problems.append("hash do log diverge")
+    if problems:
+        return Gate(name, FAIL, "; ".join(problems))
+    return Gate(name, PASS, f"passed={data['passed']} skipped={data['skipped']} (isolada, commit == HEAD)")
+
+
+def _changed_dlls(root: Path, base: str | None) -> list[str] | None:
+    """DLLs de plugin alteradas desde a base; None se a base não resolver."""
+    if not base:
+        return None
+    ok = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"], cwd=root,
+                        capture_output=True, text=True, check=False)
+    if ok.returncode != 0:
+        return None
+    proc = subprocess.run(["git", "diff", "--name-only", base, "HEAD", "--", "plugin/*/bin/*.dll"], cwd=root,
+                          capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return None
+    return [p for p in proc.stdout.splitlines() if p.strip()]
+
+
+def gate_plugin_builds(root: Path, build_dir: Path, manifest: Path, base: str | None) -> Gate:
+    name = "plugin_builds"
+    dlls = _changed_dlls(root, base)
+    if dlls is None:
+        from scripts.sync_plugin_versions import ALL_PLUGINS
+        dlls = [f"plugin/{p.name}/bin/{p.name}.dll" for p in ALL_PLUGINS]
+        scope = "base não resolve: exige todos os plugins"
+    else:
+        scope = f"{len(dlls)} DLL(s) alterada(s) desde {base}"
+    if not dlls:
+        return Gate(name, PASS, scope)
+    try:
+        manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+        entries: dict[str, Any] = manifest_data["artifacts"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        return Gate(name, FAIL, "manifesto ausente/ilegível: não há hash para comparar a DLL")
+    results: dict[str, tuple[float, dict[str, Any]]] = {}
+    for rp in build_dir.glob("*.result.json") if build_dir.is_dir() else []:
+        try:
+            data = json.loads(rp.read_text(encoding="utf-8-sig"))
+            results.setdefault(data["plugin"], (0.0, {}))
+            if rp.stat().st_mtime >= results[data["plugin"]][0]:
+                results[data["plugin"]] = (rp.stat().st_mtime, data)
+        except (OSError, json.JSONDecodeError, KeyError):
+            continue
+    problems: list[str] = []
+    for rel in dlls:
+        plugin = rel.split("/")[1]
+        found = results.get(plugin)
+        dll = root / rel
+        if found is None:
+            problems.append(f"{plugin}: sem result.json de build")
+            continue
+        data = found[1]
+        if data.get("exit_code") != 0:
+            problems.append(f"{plugin}: exit_code={data.get('exit_code')!r}")
+        if not dll.is_file():
+            problems.append(f"{plugin}: DLL ausente")
+            continue
+        try:
+            started = datetime.fromisoformat(str(data["started_at"])).timestamp()
+        except (KeyError, ValueError):
+            problems.append(f"{plugin}: started_at ausente/inválido")
+            continue
+        if dll.stat().st_mtime + 2 < started:
+            problems.append(f"{plugin}: DLL anterior ao build (DLL pré-existente não é evidência)")
+        entry = entries.get(rel)
+        if entry is None or entry.get("sha256") != _sha256(dll):
+            problems.append(f"{plugin}: hash da DLL diverge do manifesto")
+    if problems:
+        return Gate(name, FAIL, "; ".join(problems))
+    return Gate(name, PASS, scope)
+
+
+def gate_manifest(root: Path, manifest: Path, scripts_dir: Path) -> Gate:
+    if not manifest.is_file():
+        return Gate("manifest", FAIL, "manifesto de release ausente (fail-closed)")
+    return run_script("manifest", scripts_dir, "release_manifest.py",
+                      ["--root", str(root), "verify", "--manifest", str(manifest)], root)
+
+
+def run_gates(root: Path, scripts_dir: Path, mode: str, base: str, suite_evidence: Path,
+              build_dir: Path, manifest: Path) -> list[Gate]:
+    r = str(root)  # TODOS os gates avaliam o MESMO repositório (--root), nunca o repositório do próprio script
+    gates: list[Gate] = [
+        run_script("continuity", scripts_dir, "check_release_continuity.py", ["--mode", "release" if mode == "release" else "ci", "--repo", r], root),
+        run_script("secrets", scripts_dir, "check_secrets.py", (["--all"] if mode == "release" else []) + ["--repo", r], root),
+        run_script("test_integrity", scripts_dir, "check_test_integrity.py",
+                   ["--root", r, "--base", base, "--worktree"], root),
+        run_script("changelog", scripts_dir, "check_changelog_evidence.py", ["--root", r, "--release"], root),
+        run_script("static_baseline", scripts_dir, "static_analysis_baseline.py", ["--root", r, "check"], root),
+        run_script("strict_zero", scripts_dir, "static_analysis_baseline.py", ["--root", r, "strict-zero"], root),
+        gate_full_suite(root, suite_evidence),
+        gate_plugin_builds(root, build_dir, manifest, base),
+        gate_manifest(root, manifest, scripts_dir),
+    ]
+    if mode == "prepare":
+        for g in gates:
+            if g.name in PREPARE_NONBLOCKING and g.status != PASS:
+                g.blocking = False
+                g.status = PENDING
+    return gates
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument("--scripts-dir", default=str(SCRIPT_DIR))
+    parser.add_argument("--mode", choices=("release", "prepare"), default="release")
+    parser.add_argument("--base", default="origin/main")
+    parser.add_argument("--suite-evidence", default=".local/evidence/full_suite_result.json")
+    parser.add_argument("--build-dir", default=".local/build-logs")
+    parser.add_argument("--manifest", default=".local/release/release_manifest.json")
+    parser.add_argument("--state-out", help="grava o estado dos gates (JSON) para o manifesto")
+    args = parser.parse_args(argv)
+    root = Path(args.root).resolve()
+
+    def rel(p: str) -> Path:
+        path = Path(p)
+        return path if path.is_absolute() else root / path
+
+    gates = run_gates(root, Path(args.scripts_dir).resolve(), args.mode, args.base, rel(args.suite_evidence),
+                      rel(args.build_dir), rel(args.manifest))
+    print(f"Gates de release (modo {args.mode}):")
+    for g in gates:
+        print(f"  [{g.status:8}] {g.name}: {g.detail}")
+    blocked = [g for g in gates if g.blocking and g.status != PASS]
+    if args.state_out:
+        Path(args.state_out).write_text(json.dumps(
+            {"mode": args.mode, "gates": [g.__dict__ for g in gates]}, indent=1, ensure_ascii=False) + "\n",
+            encoding="utf-8")
+    if blocked:
+        print(f"BLOQUEIO: {len(blocked)} gate(s) sem evidência suficiente: "
+              + ", ".join(g.name for g in blocked), file=sys.stderr)
+        return 1
+    if args.mode == "prepare":
+        print("OK (prepare): gates anteriores ao build passaram; commit/push/tag exigem --mode release.")
+    else:
+        print("OK: todos os gates passaram")
+    return 0
+
+
+if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        _reconf = getattr(_stream, "reconfigure", None)
+        if callable(_reconf):
+            _reconf(encoding="utf-8", errors="replace")
+    sys.exit(main())

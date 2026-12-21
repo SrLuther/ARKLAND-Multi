@@ -1,0 +1,25 @@
+Totais atuais: {"ruff": 168, "mypy": 492, "pyright": 3520} | baseline: {"ruff": 166, "mypy": 492, "pyright": 3508}
+BLOQUEIO: aumento de diagnósticos em relação à baseline:
+  - ruff: total 166 -> 168
+  - ruff/tests: 8 -> 10
+  - ruff/tests/F401: 0 -> 2
+  - pyright: total 3508 -> 3520
+  - pyright/tests: 576 -> 588
+  - pyright/tests/reportMissingImports: 7 -> 19
+Novos diagnósticos:
+  [ruff] tests/continuity/test_continuity_hardening.py:10:8 F401: `os` imported but unused
+  [ruff] tests/continuity/test_continuity_hardening.py:11:8 F401: `shutil` imported but unused
+  [pyright] tests/continuity/conftest.py:10 reportMissingImports: Não foi possível resolver a importação "helpers_git"
+  [pyright] tests/continuity/conftest.py:11 reportMissingImports: Não foi possível resolver a importação "check_release_continuity"
+  [pyright] tests/continuity/conftest.py:12 reportMissingImports: Não foi possível resolver a importação "helpers_git"
+  [pyright] tests/continuity/test_bundle_recovery.py:6 reportMissingImports: Não foi possível resolver a importação "helpers_git"
+  [pyright] tests/continuity/test_check_release_continuity.py:18 reportMissingImports: Não foi possível resolver a importação "check_release_continuity"
+  [pyright] tests/continuity/test_check_release_continuity.py:19 reportMissingImports: Não foi possível resolver a importação "helpers_git"
+  [pyright] tests/continuity/test_continuity_hardening.py:18 reportMissingImports: Não foi possível resolver a importação "check_release_continuity"
+  [pyright] tests/continuity/test_continuity_hardening.py:19 reportMissingImports: Não foi possível resolver a importação "helpers_git"
+  [pyright] tests/isolation/conftest.py:10 reportMissingImports: Não foi possível resolver a importação "_iso_helpers"
+  [pyright] tests/isolation/test_check_secrets.py:13 reportMissingImports: Não foi possível resolver a importação "_iso_helpers"
+  [pyright] tests/isolation/test_isolation_core.py:14 reportMissingImports: Não foi possível resolver a importação "_iso_helpers"
+  [pyright] tests/isolation/test_isolation_session.py:10 reportMissingImports: Não foi possível resolver a importação "_iso_helpers"
+
+[... saida truncada; lista completa omitida; contagens por arquivo abaixo no README ...]

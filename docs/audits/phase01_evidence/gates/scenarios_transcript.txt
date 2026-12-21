@@ -1,0 +1,187 @@
+
+## Cenario 5: Changelog sem evidencia correspondente
+Condicao simulada: entrada nova no changelog sem 'Evidencia:'; depois com commit inexistente; depois com evidencia valida
+Esperado: 1o e 2o bloqueiam (exit 1); 3o passa (exit 0)
+$ check_changelog_evidence.py freeze
+  -> exit 0
+     baseline gravada: 2 entradas, 1 exceções
+$ check_changelog_evidence.py 
+  -> exit 1
+     BLOQUEIO: changelog sem evidência suficiente:
+       - 1.0.1: 1 item(ns) novo(s) sem 'Evidência:' (commit; arquivos; requisito; teste)
+$ check_changelog_evidence.py 
+  -> exit 1
+     BLOQUEIO: changelog sem evidência suficiente:
+       - 1.0.1: evidência inválida: commit inexistente: deadbeef
+$ check_changelog_evidence.py 
+  -> exit 0
+     OK: changelog consistente com a baseline congelada e as evidências
+Obtido: exit sem evidencia=1, commit inexistente=1, evidencia valida=0
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 6: Binario incompativel com o manifesto
+Condicao simulada: manifesto gerado; DLL rastreada e instalador externo trocados depois
+Esperado: verify bloqueia (exit 1) apontando hash divergente; sem alterar os binarios
+$ release_manifest.py generate --out <DESCARTAVEL>\m6.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 0
+     manifesto gravado: <DESCARTAVEL>\m6.json
+$ release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 0
+     OK: manifesto confere com a árvore e os artefatos
+$ release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - artefato setup: hash diverge do manifesto (binário incompatível)
+$ release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - árvore suja (alterações não commitadas)
+       - artefato plugin/CustomShop/bin/CustomShop.dll: hash diverge do manifesto (binário incompatível)
+       - artefato setup: hash diverge do manifesto (binário incompatível)
+Obtido: generate=0, verify integro=0, instalador trocado=1 ('hash diverge': True), DLL trocada=1 ('hash diverge': True)
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 7: Arvore de trabalho inadequada para publicacao
+Condicao simulada: arquivo nao rastreado + alteracao nao commitada
+Esperado: generate recusa (exit 1) e verify bloqueia (exit 1) por arvore suja/commit divergente
+$ release_manifest.py generate --out <DESCARTAVEL>\m7.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json
+  -> exit 0
+     manifesto gravado: <DESCARTAVEL>\m7.json
+$ release_manifest.py generate --out <DESCARTAVEL>\m7b.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json
+  -> exit 1
+     BLOQUEIO: árvore suja: não é possível gerar manifesto (commit/tree não representam o conteúdo)
+$ release_manifest.py verify --manifest <DESCARTAVEL>\m7.json
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - árvore suja (alterações não commitadas)
+Obtido: generate limpo=0; generate sujo=1 ('arvore suja': True); verify sujo=1 ('arvore suja': True)
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 10: Teste desabilitado sem justificativa
+Condicao simulada: @pytest.mark.skip + assert removido + tolerancia maior; depois justificativa registrada
+Esperado: sem justificativa exit 1; com justificativa (id+reason+evidence) exit 0
+$ check_test_integrity.py --base base
+  -> exit 1
+     BLOQUEIO: alterações de teste sem justificativa:
+       - asserts_reduced:tests/test_a.py::test_a: 2 -> 1
+       - tolerance_increased:tests/test_a.py::test_t:approx.rel: approx.rel: 1e-06 -> 0.1
+       - skip_added:tests/test_a.py::test_a:skip: skip 0 -> 1
+     Registre em docs/audits/test_change_justifications.json ou use trailer 'Test-Change: <motivo>; Evidence: <ref>'.
+$ check_test_integrity.py --base base
+  -> exit 0
+     JUSTIFICADO: asserts_reduced:tests/test_a.py::test_a (2 -> 1) -> simulacao descartavel [evidência: revisao simulada R-1]
+     JUSTIFICADO: tolerance_increased:tests/test_a.py::test_t:approx.rel (approx.rel: 1e-06 -> 0.1) -> simulacao descartavel [evidência: revisao simulada R-1]
+     JUSTIFICADO: skip_added:tests/test_a.py::test_a:skip (skip 0 -> 1) -> simulacao descartavel [evidência: revisao simulada R-1]
+     OK: 3 alteração(ões) justificada(s), nenhuma sem justificativa
+Obtido: sem justificativa=1 (skip/asserts/tolerancia detectados: True); com justificativa=0
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 11: Introducao de novo erro de analise estatica
+Condicao simulada: baseline criada com ruff real; depois um import nao usado novo
+Esperado: check bloqueia (exit 1) apontando F401 novo; strict-zero falha enquanto houver diagnostico
+$ static_analysis_baseline.py --tools ruff update --initial
+  -> exit 0
+     baseline gravada: {"ruff": 1}
+$ static_analysis_baseline.py --tools ruff check
+  -> exit 0
+     Totais atuais: {"ruff": 1} | baseline: {"ruff": 1}
+     OK: nenhum aumento em relação à baseline (isto NÃO aprova o código).
+$ static_analysis_baseline.py --tools ruff check
+  -> exit 1
+     Totais atuais: {"ruff": 3} | baseline: {"ruff": 1}
+     BLOQUEIO: aumento de diagnósticos em relação à baseline:
+       - ruff: total 1 -> 3
+       - ruff/src: 1 -> 3
+       - ruff/src/F401: 1 -> 3
+     Novos diagnósticos:
+       [ruff] src/b.py:1:8 F401: `sys` imported but unused
+       [ruff] src/b.py:2:8 F401: `json` imported but unused
+$ static_analysis_baseline.py --tools ruff strict-zero
+  -> exit 1
+     Totais: {"ruff": 3}
+     BLOQUEIO (strict-zero): ainda há diagnósticos; release oficial permanece bloqueada.
+Obtido: update=0, check sem mudanca=0, check com import novo=1 ('F401' em saida: True), strict-zero=1
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 12: Falha de validacao antes de um release
+Condicao simulada: orquestrador REAL num repo descartavel sem evidencias (suite integral, builds, manifesto) e com arvore suja
+Esperado: exit 1 em modo release; nenhum commit/tag/push criado
+$ check_release_gates.py --base base
+  -> exit 1
+     Gates de release (modo release):
+       [FAIL    ] continuity: exit 1:   BLOQ  CONT-D01 [d:version] leitura de versao falhou: [Errno 2] No such file or directory: '<DESCARTAVEL>\\s12\\src\\version.py' |   BLOQ  CONT-E02 [e:clean-worktree] 1 arquivo(s) nao rastreado(s) releva
+       [PASS    ] secrets: check_secrets[all]: 0 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+       [PASS    ] test_integrity: OK: 0 alteração(ões) justificada(s), nenhuma sem justificativa
+       [FAIL    ] changelog: exit 2: BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+       [FAIL    ] static_baseline: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] strict_zero: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde base
+       [FAIL    ] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 6 gate(s) sem evidência suficiente: continuity, changelog, static_baseline, strict_zero, full_suite, manifest
+$ check_release_gates.py --base base --mode prepare
+  -> exit 1
+     Gates de release (modo prepare):
+       [FAIL    ] continuity: exit 1:   BLOQ  CONT-A01 [a:remote-ref] remoto 'origin' nao configurado; nao ha evidencia de linha de referencia. |   BLOQ  CONT-D01 [d:version] leitura de versao falhou: [Errno 2] No such file or directory: '<CAMINHO-DO-HOST>
+       [PASS    ] secrets: check_secrets[staged]: 0 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+       [PASS    ] test_integrity: OK: 0 alteração(ões) justificada(s), nenhuma sem justificativa
+       [FAIL    ] changelog: exit 2: BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+       [FAIL    ] static_baseline: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [PENDENTE] strict_zero: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde base
+       [PENDENTE] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 4 gate(s) sem evidência suficiente: continuity, changelog, static_baseline, full_suite
+Obtido: modo release=1; modo prepare=1 (prepare tambem bloqueia gates anteriores); tags criadas=''; HEAD inalterado=True; BLOQUEIO em saida: True
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 13: Interrupcao de sessao com alteracoes pendentes
+Condicao simulada: sessao reivindica escopo, edita arquivos, para de dar heartbeat (relogio simulado +2h)
+Esperado: marcada abandonada; arquivos pendentes PRESERVADOS; novo claim sobreposto bloqueado ate revisao humana; nada apagado
+$ agent_task_registry.py claim --id s-a --agent agente-A --worktree <DESCARTAVEL>\wt13 --branch b-a --scope a.txt novo_pendente.txt
+  -> exit 0
+     OK: escopo reivindicado por s-a
+$ agent_task_registry.py detect-stale
+  -> exit 1
+     s-a: abandonada; 2 alteração(ões) pendente(s) PRESERVADA(S); escopo ['a.txt', 'novo_pendente.txt']; REVISÃO HUMANA NECESSÁRIA (nada foi apagado/revertido)
+     BLOQUEIO: sessões abandonadas sem revisão humana
+$ agent_task_registry.py claim --id s-b --agent agente-B --worktree <DESCARTAVEL>\wt13 --branch b-b --scope a.txt
+  -> exit 1
+     BLOQUEIO: escopo sobreposto com a sessão s-a (abandonada e SEM revisão humana): a.txt x a.txt
+$ agent_task_registry.py review --id s-a --reviewer revisor-humano-simulado --decision preservar
+  -> exit 0
+     OK: revisão de s-a registrada
+$ agent_task_registry.py claim --id s-b --agent agente-B --worktree <DESCARTAVEL>\wt13 --branch b-b --scope a.txt
+  -> exit 0
+     OK: escopo reivindicado por s-b
+Obtido: claim A=0; detect-stale=1 (preservadas: True); claim B sobreposto=1; arquivos preservados=True; review=0; claim B apos revisao=0
+Situacao: OK (comportamento esperado observado)
+
+## Cenario 15: Informacao necessaria a aprovacao indisponivel
+Condicao simulada: baseline de changelog ausente; base de teste nao resolve; manifesto ausente; script de gate ausente
+Esperado: todos bloqueiam (exit != 0), nunca aprovam por omissao
+$ check_changelog_evidence.py 
+  -> exit 2
+     BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+$ check_test_integrity.py --base ref-inexistente
+  -> exit 2
+     BLOQUEIO (fail-closed): base 'ref-inexistente' não resolve (fail-closed): informe --base válido
+$ release_manifest.py verify --manifest <DESCARTAVEL>\nao_existe.json
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - manifesto ausente/ilegível: [Errno 2] No such file or directory: '<DESCARTAVEL>\\nao_existe.json'
+$ check_release_gates.py --scripts-dir <DESCARTAVEL>\scripts_vazio --base main
+  -> exit 1
+     Gates de release (modo release):
+       [FAIL    ] continuity: script ausente (fail-closed): check_release_continuity.py
+       [FAIL    ] secrets: script ausente (fail-closed): check_secrets.py
+       [FAIL    ] test_integrity: script ausente (fail-closed): check_test_integrity.py
+       [FAIL    ] changelog: script ausente (fail-closed): check_changelog_evidence.py
+       [FAIL    ] static_baseline: script ausente (fail-closed): static_analysis_baseline.py
+       [FAIL    ] strict_zero: script ausente (fail-closed): static_analysis_baseline.py
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde main
+       [FAIL    ] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 8 gate(s) sem evidência suficiente: continuity, secrets, test_integrity, changelog, static_baseline, strict_zero, full_suite, manifest
+Obtido: changelog sem baseline=2; base inexistente=2; manifesto ausente=1; gates sem scripts=1 ('script ausente (fail-closed)': True)
+Situacao: OK (comportamento esperado observado)

@@ -1,0 +1,15 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.9, pytest-9.0.3, pluggy-1.6.0
+ark-isolation: ATIVO sandbox=<CAMINHO-DO-HOST>
+rootdir: <WORKTREE>
+configfile: pytest.ini
+collected 72 items
+
+tests\gates\test_gates_agent_registry.py .........                       [ 12%]
+tests\gates\test_gates_changelog.py ..............                       [ 31%]
+tests\gates\test_gates_manifest.py ........                              [ 43%]
+tests\gates\test_gates_orchestrator.py ....................              [ 70%]
+tests\gates\test_gates_static_baseline.py ...........                    [ 86%]
+tests\gates\test_gates_test_integrity.py ..........                      [100%]
+
+======================= 72 passed in 172.92s (0:02:52) ========================

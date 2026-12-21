@@ -1,0 +1,173 @@
+{
+ "tool_versions": {
+  "ruff": "ruff 0.17.8",
+  "mypy": "mypy 2.5.0 (compiled: yes)",
+  "pyright": "pyright 1.1.414"
+ },
+ "environment": {
+  "python": "3.12.9",
+  "packages": 81,
+  "packages_sha256": "473852c2c4b2653af6fd804b32cf69751884bc5d115e12ca604aae406601e3de"
+ },
+ "totals": {
+  "ruff": 166,
+  "mypy": 492,
+  "pyright": 3508
+ },
+ "by_component": {
+  "ruff": {
+   "plugin/arkshop_web": 108,
+   "plugin_other": 45,
+   "src": 5,
+   "tests": 8
+  },
+  "mypy": {
+   "plugin/arkshop_web": 198,
+   "plugin_other": 6,
+   "scripts": 3,
+   "src": 272,
+   "tests": 13
+  },
+  "pyright": {
+   "plugin/arkshop_web": 1568,
+   "plugin_other": 11,
+   "scripts": 7,
+   "src": 1346,
+   "tests": 576
+  }
+ },
+ "by_rule": {
+  "ruff": {
+   "plugin/arkshop_web": {
+    "E402": 9,
+    "E701": 8,
+    "E702": 79,
+    "E731": 1,
+    "E741": 2,
+    "F401": 2,
+    "F402": 2,
+    "F811": 3,
+    "F841": 2
+   },
+   "plugin_other": {
+    "E402": 5,
+    "E701": 22,
+    "E702": 18
+   },
+   "src": {
+    "E402": 3,
+    "E741": 2
+   },
+   "tests": {
+    "E402": 8
+   }
+  },
+  "mypy": {
+   "plugin/arkshop_web": {
+    "arg-type": 23,
+    "assignment": 40,
+    "attr-defined": 4,
+    "call-overload": 2,
+    "index": 2,
+    "misc": 4,
+    "no-redef": 6,
+    "operator": 1,
+    "override": 20,
+    "return-value": 1,
+    "truthy-function": 5,
+    "union-attr": 86,
+    "var-annotated": 4
+   },
+   "plugin_other": {
+    "arg-type": 2,
+    "union-attr": 4
+   },
+   "scripts": {
+    "arg-type": 1,
+    "assignment": 2
+   },
+   "src": {
+    "arg-type": 49,
+    "assignment": 40,
+    "attr-defined": 29,
+    "call-arg": 4,
+    "call-overload": 5,
+    "dict-item": 14,
+    "func-returns-value": 31,
+    "has-type": 2,
+    "index": 2,
+    "list-item": 1,
+    "method-assign": 1,
+    "misc": 52,
+    "no-redef": 5,
+    "operator": 8,
+    "return": 1,
+    "return-value": 6,
+    "str-bytes-safe": 2,
+    "union-attr": 14,
+    "var-annotated": 6
+   },
+   "tests": {
+    "arg-type": 12,
+    "assignment": 1
+   }
+  },
+  "pyright": {
+   "plugin/arkshop_web": {
+    "reportArgumentType": 193,
+    "reportAssignmentType": 10,
+    "reportAttributeAccessIssue": 54,
+    "reportCallIssue": 2,
+    "reportGeneralTypeIssues": 7,
+    "reportInvalidTypeForm": 2,
+    "reportMissingImports": 1162,
+    "reportOperatorIssue": 2,
+    "reportOptionalCall": 5,
+    "reportOptionalIterable": 4,
+    "reportOptionalMemberAccess": 71,
+    "reportOptionalOperand": 5,
+    "reportOptionalSubscript": 51
+   },
+   "plugin_other": {
+    "reportArgumentType": 2,
+    "reportMissingImports": 5,
+    "reportOptionalMemberAccess": 4
+   },
+   "scripts": {
+    "reportArgumentType": 1,
+    "reportAssignmentType": 2,
+    "reportAttributeAccessIssue": 1,
+    "reportMissingImports": 3
+   },
+   "src": {
+    "reportArgumentType": 227,
+    "reportAssignmentType": 3,
+    "reportAttributeAccessIssue": 1052,
+    "reportCallIssue": 9,
+    "reportIndexIssue": 1,
+    "reportInvalidTypeForm": 12,
+    "reportMissingImports": 7,
+    "reportOperatorIssue": 4,
+    "reportOptionalCall": 1,
+    "reportOptionalIterable": 2,
+    "reportOptionalMemberAccess": 19,
+    "reportReturnType": 6,
+    "reportUnboundVariable": 1,
+    "reportUndefinedVariable": 1,
+    "reportUnusedExcept": 1
+   },
+   "tests": {
+    "reportArgumentType": 433,
+    "reportAttributeAccessIssue": 62,
+    "reportCallIssue": 7,
+    "reportGeneralTypeIssues": 13,
+    "reportIndexIssue": 22,
+    "reportMissingImports": 7,
+    "reportOperatorIssue": 3,
+    "reportOptionalMemberAccess": 25,
+    "reportOptionalOperand": 1,
+    "reportOptionalSubscript": 3
+   }
+  }
+ }
+}

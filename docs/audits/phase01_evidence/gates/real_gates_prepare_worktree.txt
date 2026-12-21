@@ -1,0 +1,18 @@
+python : BLOQUEIO: 4 gate(s) sem evidência suficiente: continuity, changelog, static_baseline, full_suite
+No linha:5 caractere:1
++ python scripts/check_release_gates.py --mode prepare --base main --st ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (BLOQUEIO: 4 gat...ine, full_suite:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Gates de release (modo prepare):
+  [FAIL    ] continuity: exit 1:   BLOQ  CONT-A03 [a:remote-ref] origin/main pode estar desatualizada: ultimo fetch ha 53.5h (limite 24h). Rode 'git fetch origin' manualmente. |   BLOQ  CONT-D04 [d:version] versao 1.12.58 ja consta no CHANGELOG em commit(s) 28c0db95 diferente(s) de c1f9c391: versao ja publicada/usada. | RESULTADO: 
+  [PASS    ] secrets: check_secrets[staged]: 0 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+  [PASS    ] test_integrity: JUSTIFICADO [RISCO ABERTO]: skip_added:tests/continuity/test_continuity_hardening.py::test_scn14_real_bundle_verify_fetch_fsck_readonly:skipif (skipif 0 -> 1) -> skipif condicional a existencia do bundle real de backup na maquina (cenario 14, leitura somente); o proprio motivo do skip declara que na
+  [FAIL    ] changelog: exit 1: INCONSISTENCIA HISTORICA REGISTRADA (nao reescrita): 1.12.47-1.12.49: entradas de changelog sem commit/tag proprios (ver exceptions) | BLOQUEIO: changelog sem evidência suficiente: |   - Unreleased: 3 item(ns) novo(s) sem 'Evidência:' (commit; arquivos; requisito; teste)
+  [FAIL    ] static_baseline: exit 1:   [pyright] tests/isolation/test_check_secrets.py:13 reportMissingImports: Não foi possível resolver a importação "_iso_helpers" |   [pyright] tests/isolation/test_isolation_core.py:14 reportMissingImports: Não foi possível resolver a importação "_iso_helpers" |   [pyright] tests/isolation/test_isol
+  [PENDENTE] strict_zero: exit 1: Totais: {"ruff": 168, "mypy": 492, "pyright": 3520} | BLOQUEIO (strict-zero): ainda há diagnósticos; release oficial permanece bloqueada.
+  [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+  [PENDENTE] plugin_builds: manifesto ausente/ilegível: não há hash para comparar a DLL
+  [PENDENTE] manifest: manifesto de release ausente (fail-closed)
+exit 1

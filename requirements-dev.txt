@@ -1,0 +1,8 @@
+# Ferramentas de desenvolvimento/gates (NAO fazem parte do app empacotado).
+# Instale em uma venv isolada FORA do .python-full, p.ex.:
+#   python scripts/static_analysis_baseline.py bootstrap     (cria %TEMP%\arkland_static_tools)
+# Versoes fixadas = as usadas na baseline docs/audits/static_baseline/baseline.json.
+ruff==0.17.8
+mypy==2.5.0
+pyright==1.1.414
+pytest>=8

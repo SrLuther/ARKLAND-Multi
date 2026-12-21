@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "note": "Justificativas de alteracoes de teste detectadas por scripts/check_test_integrity.py. Cada entrada: id (glob do id do item), reason, evidence; opcional status=open_risk. Estas entradas cobrem as alteracoes ja feitas na reconciliacao (base origin/main = 28c0db95 -> c084be42). Ver docs/audits/ARKLAND_AUDITORIA_INTEGRIDADE_E_REGRESSOES.md secao 11 e GIT-10/GIT-11.",
+  "justifications": [
+    {
+      "id": "test_removed:plugin/arkshop_web/tests/test_support_mascot.py::*",
+      "reason": "Quatro testes do mascote removidos: a main removeu o boneco do botao de ajuda (commit c32842a9, release v1.12.57, pedido deliberado do operador) sem atualizar os testes, que falhavam na main. Asserts do arquivo 33 -> 16, reescrito para o botao so de texto.",
+      "evidence": "commit c32842a9; auditoria secao 11; revisao humana dos testes substitutos pendente (GIT-11)"
+    },
+    {
+      "id": "asserts_reduced:plugin/arkshop_web/tests/test_support_mascot.py::*",
+      "reason": "Reducao de asserts no mascote: reescrita para o botao so de texto (commit c32842a9), ver justificativa dos testes removidos.",
+      "evidence": "commit c32842a9; auditoria secao 11"
+    },
+    {
+      "id": "skip_added:plugin/arkshop_web/tests/test_lumo_game_chat_gateway.py::test_discord_capture_requires_the_explicit_game_chat_channel:xfail",
+      "reason": "xfail(strict=True) mantido como risco aberto (WEB-06/07, GIT-10): ChatDiscordTransport.normalizes() ignora lumo_game_chat_enabled (identico em main e v1.12.52). RISCO ABERTO - substituir na Fase 2 por teste do contrato decidido e corrigir o codigo; nao e aprovacao do comportamento.",
+      "evidence": "auditoria secao 11 e GIT-10 (plugin/arkshop_web/tests/test_lumo_game_chat_gateway.py:109, chat_arkland_discord.py:115)",
+      "status": "open_risk"
+    },
+    {
+      "id": "*:plugin/arkshop_web/tests/test_lumo_audience.py*",
+      "reason": "Ajuste de infraestrutura: o fake de canal ganhou history()/user; sem isso o teste falha na linha rel52. Nenhum assert removido.",
+      "evidence": "auditoria secao 11 e GIT-11; revisao humana pendente"
+    },
+    {
+      "id": "*:tests/test_global_active_event.py*",
+      "reason": "Remocao de duplicata de teste na fusao (1 duplicata em test_global_active_event.py); asserts unicos preservados.",
+      "evidence": "auditoria secao 11; revisao humana pendente"
+    },
+    {
+      "id": "*:plugin/arkshop_web/tests/test_moderation.py*",
+      "reason": "Rename de um teste em test_moderation.py na fusao (mesmo corpo/asserts).",
+      "evidence": "auditoria secao 11; revisao humana pendente"
+    },
+    {
+      "id": "lint_suppression_added:tests/test_chatarkland_deploy.py",
+      "reason": "type: ignore[arg-type] e noqa N801 com comentario justificativo em stubs duck-typed (Shop/ConfigManager) do teste de instalacao do ChatArkland; introduzidos nas releases 1.12.54/55 e trazidos pela fusao.",
+      "evidence": "commits d58397e6, 805a8a27; tests/test_chatarkland_deploy.py linhas 115, 164, 170"
+    },
+    {
+      "id": "lint_suppression_added:tests/conftest.py",
+      "reason": "noqa: E402 no import de ark_test_isolation.require_active, que obrigatoriamente vem depois do ajuste de sys.path (segunda barreira fail-closed do isolamento de testes da Fase 1). Nao suprime erro funcional nem enfraquece teste.",
+      "evidence": "commit c1f9c391 (feat(test-isolation)); tests/conftest.py linha 12; revisao independente pendente"
+    },
+    {
+      "id": "lint_suppression_added:plugin/arkshop_web/tests/conftest.py",
+      "reason": "Mesmo motivo de tests/conftest.py: noqa: E402 no import de require_active apos o ajuste de sys.path (barreira de isolamento).",
+      "evidence": "commit c1f9c391 (feat(test-isolation)); revisao independente pendente"
+    },
+    {
+      "id": "skip_added:tests/isolation/test_isolation_core.py::test_no_stray_child_processes:importorskip",
+      "reason": "pytest.importorskip('psutil') no teste de ausencia de processos filhos residuais (isolamento item 9). psutil esta em requirements.txt (>=5.9.0) e 7.2.2 estava instalado quando verificado; se faltar, o teste seria PULADO silenciosamente. RISCO: a evidencia da suite integral deve registrar skipped==0 para este teste ou o gate full_suite deve ser acompanhado do relatorio de skips.",
+      "evidence": "commit c1f9c391; requirements.txt linha 6; revisao independente pendente",
+      "status": "open_risk"
+    },
+    {
+      "id": "skip_added:tests/gates/test_gates_static_baseline.py::test_end_to_end_with_real_mypy:skipif",
+      "reason": "skipif condicionado a STATICBL_TOOLS_DIR (venv descartavel com mypy real). Os demais testes do arquivo usam ferramentas falsas e sempre rodam; este e o unico que exige ferramenta real instalada fora do projeto. Execute com STATICBL_TOOLS_DIR definido para exercita-lo (evidencia em docs/audits/phase01_evidence/gates/).",
+      "evidence": "tests/gates/test_gates_static_baseline.py; execucao com STATICBL_TOOLS_DIR registrada em phase01_evidence/gates/",
+      "status": "open_risk"
+    },
+    {
+      "id": "skip_added:tests/continuity/test_continuity_hardening.py::test_scn14_real_bundle_verify_fetch_fsck_readonly:skipif",
+      "reason": "skipif condicional a existencia do bundle real de backup na maquina (cenario 14, leitura somente); o proprio motivo do skip declara que nao e aprovacao. Registrado pelo subagente 3 com base na leitura do codigo; revisao do autor (subagente de continuidade) pendente. Sem o bundle o cenario 14 e coberto apenas pelos testes com repositorio descartavel.",
+      "evidence": "tests/continuity/test_continuity_hardening.py linhas 164-166",
+      "status": "open_risk"
+    }
+  ]
+}

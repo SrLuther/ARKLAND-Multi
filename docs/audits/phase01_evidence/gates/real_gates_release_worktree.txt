@@ -1,0 +1,19 @@
+python : BLOQUEIO: 8 gate(s) sem evidência suficiente: continuity, secrets, changelog, static_baseline, strict_zero, 
+full_suite, plugin_builds, manifest
+No linha:6 caractere:1
++ python scripts/check_release_gates.py --mode release --base main > "$ ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (BLOQUEIO: 8 gat...uilds, manifest:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Gates de release (modo release):
+  [FAIL    ] continuity: exit 1:   BLOQ  CONT-E01 [e:clean-worktree] 6 alteracao(oes) rastreada(s) pendente(s): _release.ps1, docs/audits/GITHUB_MAIN_PROTECTION_PROPOSAL.md, docs/audits/continuity_known_exceptions.json, scripts/check_release_continuity.py, scripts/install_git_hooks.ps1, tests/continuity/test_check_release_continuit
+  [FAIL    ] secrets: exit 1: ALERTA tracked-but-ignored: plugin/StructureLimits/bin/StructureLimits.dll: rastreado mas casa .gitignore (o .gitignore NAO protege arquivos ja rastreados) | check_secrets[all]: 81 achado(s); 12 alerta(s) de rastreado+ignorado; 430 arquivo(s) binario/grande nao escaneado(s) | BLOQUEADO: remova/subst
+  [PASS    ] test_integrity: JUSTIFICADO [RISCO ABERTO]: skip_added:tests/continuity/test_continuity_hardening.py::test_scn14_real_bundle_verify_fetch_fsck_readonly:skipif (skipif 0 -> 1) -> skipif condicional a existencia do bundle real de backup na maquina (cenario 14, leitura somente); o proprio motivo do skip declara que na
+  [FAIL    ] changelog: exit 1: INCONSISTENCIA HISTORICA REGISTRADA (nao reescrita): 1.12.47-1.12.49: entradas de changelog sem commit/tag proprios (ver exceptions) | BLOQUEIO: changelog sem evidência suficiente: |   - Unreleased: 3 item(ns) novo(s) sem 'Evidência:' (commit; arquivos; requisito; teste)
+  [FAIL    ] static_baseline: exit 1:   [pyright] tests/isolation/test_check_secrets.py:13 reportMissingImports: Não foi possível resolver a importação "_iso_helpers" |   [pyright] tests/isolation/test_isolation_core.py:14 reportMissingImports: Não foi possível resolver a importação "_iso_helpers" |   [pyright] tests/isolation/test_isol
+  [FAIL    ] strict_zero: exit 1: Totais: {"ruff": 168, "mypy": 492, "pyright": 3520} | BLOQUEIO (strict-zero): ainda há diagnósticos; release oficial permanece bloqueada.
+  [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+  [FAIL    ] plugin_builds: manifesto ausente/ilegível: não há hash para comparar a DLL
+  [FAIL    ] manifest: manifesto de release ausente (fail-closed)
+exit 1

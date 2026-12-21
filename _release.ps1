@@ -17,6 +17,11 @@
       - plugin/*/PluginInfo.json  → sincronizado a partir de plugin_version.txt
         (versões dos plugins são independentes; NÃO sobrescreve com APP_VERSION)
 
+    Gate fail-closed (PRIMEIRO passo, e de novo antes do commit e antes do push):
+      - scripts/check_release_gates.py (continuidade, segredos, integridade de testes,
+        evidência de changelog, baseline estática + strict-zero, suíte integral isolada,
+        builds de plugin, manifesto). Qualquer evidência ausente bloqueia.
+
     Gates obrigatórios (falham o release se em falta):
       - Entrada CHANGELOG em src/version.py para a versão do app
       - Plugins oficiais (CustomShop, CustomDinoDeliver, ArkPlayer, ArkEventHunt, EngramLevel, FazendaRecursos, StructureLimits, Moderation, ChatArkland):
@@ -75,6 +80,19 @@ Write-Host "============================================================" -Foreg
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     Write-Fail "Formato inválido: '$Version'. Use X.Y.Z (ex: 1.2.2)"
 }
+
+# ── 0a) Gates de release fail-closed (PRIMEIRO passo obrigatório) ─────────────
+# Orquestrador: continuidade, segredos, integridade de testes, evidência de changelog,
+# baseline estática, suíte integral isolada. Ausência de evidência => bloqueia.
+# Em modo prepare, strict-zero/build/manifesto são PENDENTES (bloqueiam no modo release,
+# executado antes do push). Ver docs/audits/RELEASE_GATES.md.
+Write-Step 0 7 "Gates de release (orquestrador fail-closed, modo prepare)..."
+New-Item -ItemType Directory -Force -Path (Join-Path $root ".local\release") | Out-Null
+& $python (Join-Path $root "scripts\check_release_gates.py") --mode prepare --state-out (Join-Path $root ".local\release\gates_state.json")
+if ($LASTEXITCODE -ne 0) {
+    Write-Fail "Gates de release falharam (fail-closed): nenhuma alteracao, commit, push ou tag foi feito. Veja docs\audits\RELEASE_GATES.md."
+}
+Write-Ok "Gates anteriores ao build passaram (isto NAO autoriza publicar)"
 
 # ── 0b) Gate de versão dos plugins (código alterado ⇒ bump + CHANGELOG) ───────
 Write-Step 0 7 "Validando versoes dos plugins (incluindo FazendaRecursos, StructureLimits, Moderation e ChatArkland)..."
@@ -581,8 +599,17 @@ $catalogHit = @($catalogOut) | Where-Object { ($_ -replace '\\', '/') -eq "plugi
 if ($catalogHit) {
     Write-Fail "catalog.json still staged; release aborted"
 }
+# Gate imediatamente antes de QUALQUER commit (nada mudou nas validacoes anteriores?).
+& $python (Join-Path $root "scripts\check_release_gates.py") --mode prepare --state-out (Join-Path $root ".local\release\gates_state.json")
+if ($LASTEXITCODE -ne 0) { Write-Fail "Gates de release falharam antes do commit (fail-closed); nada foi commitado." }
 $gitCommitOutput = & git commit -m "release: v$Version" 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Fail "git commit falhou (exit $LASTEXITCODE)" }
+# Gate final em modo release ANTES do push: manifesto do commit recem-criado + todos os gates.
+# Falha => o commit existe SOMENTE local (nada publicado); reverter com `git reset --soft HEAD~1`.
+& $python (Join-Path $root "scripts\release_manifest.py") generate --out (Join-Path $root ".local\release\release_manifest.json") --test-evidence (Join-Path $root ".local\evidence\full_suite_result.json") --gates-state (Join-Path $root ".local\release\gates_state.json") --audit-report (Join-Path $root "docs\audits\ARKLAND_AUDITORIA_INTEGRIDADE_E_REGRESSOES.md")
+if ($LASTEXITCODE -ne 0) { Write-Fail "Manifesto de release nao gerado (fail-closed). Commit local criado, NADA publicado." }
+& $python (Join-Path $root "scripts\check_release_gates.py") --mode release
+if ($LASTEXITCODE -ne 0) { Write-Fail "Gates de release (modo release) falharam: push/tag/publicacao BLOQUEADOS. Commit local criado, NADA publicado." }
 $gitPushOutput = & git push origin HEAD:main 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Fail "git push falhou (exit $LASTEXITCODE)" }
 $ErrorActionPreference = $gitErrorActionPreference

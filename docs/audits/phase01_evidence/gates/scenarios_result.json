@@ -1,0 +1,66 @@
+[
+ {
+  "cenario": 5,
+  "titulo": "Changelog sem evidencia correspondente",
+  "condicao": "entrada nova no changelog sem 'Evidencia:'; depois com commit inexistente; depois com evidencia valida",
+  "esperado": "1o e 2o bloqueiam (exit 1); 3o passa (exit 0)",
+  "obtido": "exit sem evidencia=1, commit inexistente=1, evidencia valida=0",
+  "ok": true
+ },
+ {
+  "cenario": 6,
+  "titulo": "Binario incompativel com o manifesto",
+  "condicao": "manifesto gerado; DLL rastreada e instalador externo trocados depois",
+  "esperado": "verify bloqueia (exit 1) apontando hash divergente; sem alterar os binarios",
+  "obtido": "generate=0, verify integro=0, instalador trocado=1 ('hash diverge': True), DLL trocada=1 ('hash diverge': True)",
+  "ok": true
+ },
+ {
+  "cenario": 7,
+  "titulo": "Arvore de trabalho inadequada para publicacao",
+  "condicao": "arquivo nao rastreado + alteracao nao commitada",
+  "esperado": "generate recusa (exit 1) e verify bloqueia (exit 1) por arvore suja/commit divergente",
+  "obtido": "generate limpo=0; generate sujo=1 ('arvore suja': True); verify sujo=1 ('arvore suja': True)",
+  "ok": true
+ },
+ {
+  "cenario": 10,
+  "titulo": "Teste desabilitado sem justificativa",
+  "condicao": "@pytest.mark.skip + assert removido + tolerancia maior; depois justificativa registrada",
+  "esperado": "sem justificativa exit 1; com justificativa (id+reason+evidence) exit 0",
+  "obtido": "sem justificativa=1 (skip/asserts/tolerancia detectados: True); com justificativa=0",
+  "ok": true
+ },
+ {
+  "cenario": 11,
+  "titulo": "Introducao de novo erro de analise estatica",
+  "condicao": "baseline criada com ruff real; depois um import nao usado novo",
+  "esperado": "check bloqueia (exit 1) apontando F401 novo; strict-zero falha enquanto houver diagnostico",
+  "obtido": "update=0, check sem mudanca=0, check com import novo=1 ('F401' em saida: True), strict-zero=1",
+  "ok": true
+ },
+ {
+  "cenario": 12,
+  "titulo": "Falha de validacao antes de um release",
+  "condicao": "orquestrador REAL num repo descartavel sem evidencias (suite integral, builds, manifesto) e com arvore suja",
+  "esperado": "exit 1 em modo release; nenhum commit/tag/push criado",
+  "obtido": "modo release=1; modo prepare=1 (prepare tambem bloqueia gates anteriores); tags criadas=''; HEAD inalterado=True; BLOQUEIO em saida: True",
+  "ok": true
+ },
+ {
+  "cenario": 13,
+  "titulo": "Interrupcao de sessao com alteracoes pendentes",
+  "condicao": "sessao reivindica escopo, edita arquivos, para de dar heartbeat (relogio simulado +2h)",
+  "esperado": "marcada abandonada; arquivos pendentes PRESERVADOS; novo claim sobreposto bloqueado ate revisao humana; nada apagado",
+  "obtido": "claim A=0; detect-stale=1 (preservadas: True); claim B sobreposto=1; arquivos preservados=True; review=0; claim B apos revisao=0",
+  "ok": true
+ },
+ {
+  "cenario": 15,
+  "titulo": "Informacao necessaria a aprovacao indisponivel",
+  "condicao": "baseline de changelog ausente; base de teste nao resolve; manifesto ausente; script de gate ausente",
+  "esperado": "todos bloqueiam (exit != 0), nunca aprovam por omissao",
+  "obtido": "changelog sem baseline=2; base inexistente=2; manifesto ausente=1; gates sem scripts=1 ('script ausente (fail-closed)': True)",
+  "ok": true
+ }
+]
