@@ -1,0 +1,6 @@
+Experimento manual (21/12/2026): pai SEM guarda abre arquivo "fora" e o herda (handle_list) para filho COM guarda.
+guard True
+wrote via inherited handle
+open blocked: ARKLAND-ISOLAMENTO bloqueou open(escrita
+file content: ESCAPED
+=> LIMITACAO CONFIRMADA: escrita por handle herdado nao e vista pela guarda (open() novo foi bloqueado).

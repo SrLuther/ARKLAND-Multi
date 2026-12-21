@@ -310,6 +310,7 @@ def test_multiprocessing_spawn_child_is_guarded(tmp_path: Path, child_env: dict[
 
 def test_guard_module_has_no_third_party_imports() -> None:
     """A guarda precisa funcionar no sitecustomize do filho (stdlib apenas)."""
+    assert guard.__file__ is not None
     src = Path(guard.__file__).read_text(encoding="utf-8")
     assert "import psutil" not in src and "import pytest" not in src
     assert sys.version_info >= (3, 8)

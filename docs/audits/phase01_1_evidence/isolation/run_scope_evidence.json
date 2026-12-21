@@ -1,0 +1,201 @@
+{
+  "args_effective": [
+    "-m",
+    "pytest",
+    "-c",
+    "<PROJECT>\\pytest.ini",
+    "--rootdir",
+    "<PROJECT>",
+    "-p",
+    "ark_test_isolation.plugin",
+    "-p",
+    "no:cacheprovider",
+    "--basetemp=<RUNROOT>\\ark_pytest_sandbox_qwn6081o\\bt",
+    "tests/isolation",
+    "tests/executor",
+    "tests/gates/test_gates_test_integrity.py",
+    "-q"
+  ],
+  "args_refused": [],
+  "args_user": [
+    "--evidence-out",
+    "docs/audits/phase01_1_evidence/isolation/run_scope_evidence.json",
+    "--",
+    "tests/isolation",
+    "tests/executor",
+    "tests/gates/test_gates_test_integrity.py",
+    "-q"
+  ],
+  "commit": "c2c666747b8e7c61ef01b876c578c9149f73a8ac",
+  "dirty": true,
+  "dirty_digest": "9cc988dbe1e231c56d73ff9c3f4c1a39cacc4475d6fa663c7d3a9b53042e196c",
+  "duration_s": 201.58,
+  "env_dropped_count": 82,
+  "env_refused": [],
+  "evidence_sha256": "2510c010edc330279faf9fe792a8add4d8c36c3893b51ce311bb1a0f67ae5580",
+  "exit_code": 0,
+  "exit_code_map": {
+    "guard_not_proven": 71,
+    "internal": 76,
+    "isolation_violated": 73,
+    "precondition": 74,
+    "refused": 70,
+    "selftest_failed": 72,
+    "timeout": 75
+  },
+  "exit_reason": "ok",
+  "finished": "2026-12-21T14:31:21Z",
+  "guard_files_sha256": {
+    "ark_test_isolation/__init__.py": "5be430ebcafbbfb8e72902609dbdd6780025b05ab8ee2fa5d67a6639fb9e558d",
+    "ark_test_isolation/_sitecustomize.py": "5b2fbc5700926f1e5ec85270d5795f1e787df0f74beabaa6c5f4823da61ee09e",
+    "ark_test_isolation/guard.py": "e1fd6b891040a443b5642a8225ad4d2c6ee6e98a8310130e146cb86f0814a3d3",
+    "ark_test_isolation/plugin.py": "be0bcd9d45abc5216a9a34bdb51b7417982e14c91b0c3e434377f15ef1c8dcb8",
+    "ark_test_isolation/selftest.py": "973468bbd4b06318d03952f36fab8e9814ca236cf1940821a0ee97ef0ad17d25",
+    "pytest.ini": "1378bad535f686604aca0e8da6662a9222566406078f09496c5a93041133bec2",
+    "scripts/run_tests_isolated.py": "dfd634e2e3c763a868a7f314b912e69f1e2315316d789925731f54ca460f988b"
+  },
+  "handshake_end": {
+    "guard_blocks_at_end": true,
+    "guard_from_startup": true,
+    "guard_installed": true,
+    "guard_module": "_ark_guard",
+    "guard_sha256": "e1fd6b891040a443b5642a8225ad4d2c6ee6e98a8310130e146cb86f0814a3d3",
+    "guard_tampered": false,
+    "nonce": "5315c7054c5f29e98a42eddefcf27bd8c5ce55c4c2beadf2f9df82f0b70eeebc",
+    "phase": "end",
+    "pid": 15752,
+    "plugin_sha256": "be0bcd9d45abc5216a9a34bdb51b7417982e14c91b0c3e434377f15ef1c8dcb8",
+    "ppid": 17232,
+    "pytest": "9.0.3",
+    "pytest_exitstatus": 0,
+    "python": "3.12.9",
+    "schema_version": 1,
+    "violation_messages": [],
+    "violations": 0
+  },
+  "handshake_start": {
+    "addopts_env": false,
+    "dist_plugins": [],
+    "guard_from_startup": true,
+    "guard_installed": true,
+    "guard_module": "_ark_guard",
+    "guard_sha256": "e1fd6b891040a443b5642a8225ad4d2c6ee6e98a8310130e146cb86f0814a3d3",
+    "guard_tampered": false,
+    "inifile": "D:\\DOC\\arkland-recovery-phase01-1\\pytest.ini",
+    "noconftest": false,
+    "nonce": "5315c7054c5f29e98a42eddefcf27bd8c5ce55c4c2beadf2f9df82f0b70eeebc",
+    "override_ini": [],
+    "phase": "start",
+    "pid": 15752,
+    "plugin_registered": true,
+    "plugin_sha256": "be0bcd9d45abc5216a9a34bdb51b7417982e14c91b0c3e434377f15ef1c8dcb8",
+    "ppid": 17232,
+    "pytest": "9.0.3",
+    "python": "3.12.9",
+    "rootdir": "D:\\DOC\\arkland-recovery-phase01-1",
+    "sandbox": "C:\\Users\\Ciano\\AppData\\Local\\Temp\\claude\\s\\079193991918\\scratchpad\\run_112755_1875\\tmp\\ark_isorun_78xigz2w\\ark_pytest_sandbox_qwn6081o",
+    "schema_version": 1,
+    "selftest_blocked": true
+  },
+  "invalid_reasons": [],
+  "isolation_valid": true,
+  "job_object": true,
+  "limitations": [
+    "Protecao contra acidente/configuracao inadequada; NAO e sandbox do sistema operacional.",
+    "Codigo deliberadamente malicioso no processo de teste (ou codigo nativo) pode contornar a guarda de auditoria.",
+    "Rede bloqueada por hook de auditoria Python, nao por firewall; extensoes C podem abrir sockets sem evento.",
+    "Execucao via 'pytest' direto continua carregando o plugin (pytest.ini) mas NAO gera evidencia oficial.",
+    "O handshake prova a configuracao observada pelo plugin; um conftest malicioso poderia forja-lo."
+  ],
+  "nested": false,
+  "orphans_terminated": 0,
+  "project_root_name": "arkland-recovery-phase01-1",
+  "provenance_complete": true,
+  "pytest_exit_code": 0,
+  "pytest_version": "9.0.3",
+  "python": {
+    "executable_name": "python.exe",
+    "implementation": "CPython",
+    "platform": "Windows-11",
+    "version": "3.12.9"
+  },
+  "schema_version": 1,
+  "selection_narrowed": true,
+  "selftest": {
+    "checks": {
+      "env_redirected": {
+        "detail": "",
+        "ok": true
+      },
+      "external_connect_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "external_dns_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "fake_credential": {
+        "detail": "",
+        "ok": true
+      },
+      "guard_active": {
+        "detail": "module=_ark_guard",
+        "ok": true
+      },
+      "mysql_port_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "operational_exe_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "python_child_inherits_guard": {
+        "detail": "BLOCKED",
+        "ok": true
+      },
+      "python_clean_env_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "python_isolated_flag_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "read_sentinel_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "ssh_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      },
+      "violations_recorded": {
+        "detail": "9/9",
+        "ok": true
+      },
+      "write_inside_allowed": {
+        "detail": "",
+        "ok": true
+      },
+      "write_outside_blocked": {
+        "detail": "IsolationViolation",
+        "ok": true
+      }
+    },
+    "control": {
+      "outside_writable": true,
+      "sentinel_readable": true,
+      "status": "proved"
+    },
+    "detail": "",
+    "passed": true,
+    "sentinel_intact": true
+  },
+  "started": "2026-12-21T14:28:00Z",
+  "suite": "all",
+  "tool": "run_tests_isolated",
+  "tool_sha256": "dfd634e2e3c763a868a7f314b912e69f1e2315316d789925731f54ca460f988b",
+  "tree": "982eb051b7ddb83332b93e410991e98dfcac36f4"
+}

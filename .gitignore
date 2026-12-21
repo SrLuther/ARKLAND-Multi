@@ -107,3 +107,6 @@ id_rsa.*
 *.pem
 *.ppk
 .ark_isolation_probe_*
+
+# Fase 1.1: evidencias locais do executor isolado (scripts/run_tests_isolated.py); nao versionar
+artifacts/isolated_runs/

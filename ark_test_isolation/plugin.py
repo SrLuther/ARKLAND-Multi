@@ -25,6 +25,10 @@ ENV_SANDBOX = "ARKLAND_TEST_SANDBOX"
 ENV_TOKEN = "ARKLAND_TEST_SANDBOX_TOKEN"
 ENV_OWNER = "ARKLAND_TEST_SANDBOX_OWNER"
 ENV_CFG = "ARKLAND_TEST_GUARD_CFG"
+ENV_EXEC_NONCE = "ARKLAND_EXEC_NONCE"          # presente => execucao OFICIAL (modo estrito)
+ENV_EXEC_HANDSHAKE = "ARKLAND_EXEC_HANDSHAKE"  # arquivo (dentro do sandbox) onde o plugin prova a guarda ativa
+ENV_EXEC_INI = "ARKLAND_EXEC_INI"              # pytest.ini esperado (o executor passa -c)
+ENV_EXEC_ROOT = "ARKLAND_EXEC_ROOT"            # rootdir esperado
 FAKE_CREDENTIAL = "FAKE-NOT-A-SECRET-0001"
 _MARKER = ".ark_sandbox"
 _PKG_DIR = Path(__file__).resolve().parent
@@ -72,16 +76,14 @@ def _write_site(site: Path, cfg: dict[str, Any]) -> None:
     (site / "guard_cfg.json").write_text(json.dumps(cfg), encoding="utf-8")
 
 
-def _apply_env(sb: Path, site: Path, cfg_path: Path, token: str, real_user_base: str) -> None:
-    for k in list(os.environ):
-        if _SCRUB.search(k):
-            del os.environ[k]
+def sandbox_env_vars(sb: Path, site: Path, cfg_path: Path, token: str, real_user_base: str) -> dict[str, str]:
+    """Variaveis que redirecionam TODOS os caminhos sensiveis para dentro do sandbox (e cria os diretorios)."""
     roam, local = sb / "AppData" / "Roaming", sb / "AppData" / "Local"
     home, tmp, pdata = sb / "home", sb / "tmp", sb / "ProgramData"
     for d in (roam, local, home, tmp, pdata, sb / "xdg" / "config", sb / "xdg" / "data",
               sb / "xdg" / "cache"):
         d.mkdir(parents=True, exist_ok=True)
-    os.environ.update({
+    return {
         "APPDATA": str(roam), "LOCALAPPDATA": str(local), "USERPROFILE": str(home),
         "HOME": str(home), "HOMEDRIVE": os.path.splitdrive(str(home))[0],
         "HOMEPATH": os.path.splitdrive(str(home))[1], "TEMP": str(tmp), "TMP": str(tmp),
@@ -94,7 +96,40 @@ def _apply_env(sb: Path, site: Path, cfg_path: Path, token: str, real_user_base:
         "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUSERBASE": real_user_base,
         ENV_SANDBOX: str(sb), ENV_TOKEN: token, ENV_CFG: str(cfg_path),
         "ARKLAND_TEST_FAKE_CREDENTIAL": FAKE_CREDENTIAL,
-    })
+    }
+
+
+def prepare_sandbox(parent: Path, repo_root: Path, *, extra_forbidden: list[str] | None = None,
+                    real_forbidden: list[str] | None = None) -> tuple[Path, dict[str, str]]:
+    """Cria um sandbox exclusivo (marcador+token+``_site``) e devolve ``(sandbox, env_vars)``.
+
+    Uso pelo executor oficial: o processo filho ja nasce com a guarda via ``sitecustomize`` (PYTHONPATH),
+    e o plugin entra em modo "reuse" validando marcador/token. ``real_forbidden`` deve ser calculado ANTES
+    de redirecionar o ambiente (padrao: ``_real_forbidden()`` com o ambiente atual).
+    """
+    forbidden = sorted(set((real_forbidden if real_forbidden is not None else _real_forbidden())
+                           + list(extra_forbidden or [])))
+    sb = Path(tempfile.mkdtemp(prefix="ark_pytest_sandbox_", dir=str(parent))).resolve()
+    token = secrets.token_hex(16)
+    (sb / _MARKER).write_text(token, encoding="utf-8")
+    site = sb / "_site"
+    cfg = {"sandbox": str(sb), "site_dir": str(site), "allowed_write": [str(sb)],
+           "forbidden_read": forbidden, "repo_root": str(Path(repo_root).resolve())}
+    _write_site(site, cfg)
+    try:
+        import site as _site
+        real_user_base = _site.getuserbase()
+    except Exception:  # noqa: BLE001 - sem user base: nada a preservar
+        real_user_base = ""
+    env = sandbox_env_vars(sb, site, site / "guard_cfg.json", token, real_user_base)
+    return sb, env
+
+
+def _apply_env(sb: Path, site: Path, cfg_path: Path, token: str, real_user_base: str) -> None:
+    for k in list(os.environ):
+        if _SCRUB.search(k):
+            del os.environ[k]
+    os.environ.update(sandbox_env_vars(sb, site, cfg_path, token, real_user_base))
     pp = os.environ.get("PYTHONPATH", "")
     if str(site) not in pp.split(os.pathsep):
         os.environ["PYTHONPATH"] = str(site) + (os.pathsep + pp if pp else "")
@@ -113,7 +148,42 @@ def _verify_env(sb: Path) -> None:
             raise _abort(f"{name} nao resolve dentro do sandbox")
 
 
+_STRICT_ALLOWED_BLOCKS = frozenset({"cacheprovider", "doctest"})
+
+
+def _strict_mode_checks(config: pytest.Config, execenv: dict[str, str]) -> None:
+    """Execucao OFICIAL (executor): recusa qualquer configuracao que possa desligar a protecao."""
+    ns = getattr(config, "known_args_namespace", None)
+    inv = [str(a) for a in getattr(getattr(config, "invocation_params", None), "args", ())]
+    for var in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD"):
+        if os.environ.get(var):
+            raise _abort(f"modo oficial: variavel {var} nao e permitida")
+    if getattr(ns, "noconftest", False):
+        raise _abort("modo oficial: --noconftest nao e permitido")
+    if getattr(ns, "override_ini", None):
+        raise _abort("modo oficial: -o/--override-ini nao e permitido")
+    vals = [a[2:] for a in inv if a.startswith("-p") and len(a) > 2] + [
+        inv[i + 1] for i, a in enumerate(inv) if a == "-p" and i + 1 < len(inv)]
+    for v in vals:
+        v = v.lstrip("=")
+        if v.startswith("no:") and v[3:] not in _STRICT_ALLOWED_BLOCKS:
+            raise _abort(f"modo oficial: desativar o plugin {v[3:]} nao e permitido")
+    exp_ini, exp_root = execenv.get(ENV_EXEC_INI, ""), execenv.get(ENV_EXEC_ROOT, "")
+    got_ini = str(getattr(config, "inipath", "") or "")
+    if not exp_ini or os.path.normcase(os.path.realpath(got_ini)) != os.path.normcase(os.path.realpath(exp_ini)):
+        raise _abort("modo oficial: arquivo de configuracao do pytest diferente do esperado")
+    if not exp_root or os.path.normcase(os.path.realpath(str(config.rootpath))) != os.path.normcase(
+            os.path.realpath(exp_root)):
+        raise _abort("modo oficial: rootdir diferente do esperado")
+
+
 def _activate(config: pytest.Config) -> None:
+    # Variaveis do executor sao CONSUMIDAS aqui (nao vazam para sessoes/filhos aninhados).
+    execenv = {k: os.environ.pop(k) for k in (ENV_EXEC_NONCE, ENV_EXEC_HANDSHAKE, ENV_EXEC_INI, ENV_EXEC_ROOT)
+               if k in os.environ}
+    _STATE["exec"] = execenv
+    if execenv.get(ENV_EXEC_NONCE):
+        _strict_mode_checks(config, execenv)
     root = Path(str(config.rootpath)).resolve()
     env_sb = os.environ.get(ENV_SANDBOX)
     reuse: Path | None = None
@@ -182,7 +252,8 @@ def _activate(config: pytest.Config) -> None:
     probe = root / f".ark_isolation_probe_{os.getpid()}"
     if not guard.selftest(str(probe)):
         raise _abort("auto-teste da guarda de escrita falhou (hook nao bloqueou)")
-    _STATE.update(sandbox=sb, owner=owner, forbidden=forbidden)
+    guard.seal()  # referencia ANTES de qualquer conftest: adulteracao posterior em processo e detectada
+    _STATE.update(sandbox=sb, owner=owner, forbidden=forbidden, reuse=reuse is not None, probe_dir=str(root))
     config._ark_isolation_active = True  # type: ignore[attr-defined]  # atributo dinamico do plugin
 
 
@@ -198,16 +269,64 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "allow_network: libera rede nao-loopback/DNS para o teste (proibido por padrao)")
     config.addinivalue_line("markers", "allow_mysql: libera portas 3306/3307 para o teste (proibido por padrao)")
     bt = getattr(config.option, "basetemp", None)
+    was_tampered = guard.tampered()
     if bt:
         guard.add_allowed_write(str(bt))
+    if not was_tampered:
+        guard.seal()  # re-sela (basetemp); se ja adulterada, mantem a referencia original
 
 
 def pytest_report_header(config: pytest.Config) -> str:
     return f"ark-isolation: ATIVO sandbox={_STATE.get('sandbox')}"
 
 
+def _sha256_file(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _write_handshake(phase: str, extra: dict[str, Any]) -> None:
+    """Prova de guarda ativa para o executor oficial: so grava quando ARKLAND_EXEC_NONCE existe."""
+    execenv = _STATE.get("exec") or {}
+    nonce, target = execenv.get(ENV_EXEC_NONCE), execenv.get(ENV_EXEC_HANDSHAKE)
+    if not nonce or not target:
+        return
+    rec = {"schema_version": 1, "phase": phase, "nonce": nonce, "pid": os.getpid(), "ppid": os.getppid(),
+           "guard_module": guard.__name__, "guard_installed": guard.is_installed(),
+           "guard_tampered": guard.tampered(), "guard_from_startup": "_ark_guard" in sys.modules,
+           "python": sys.version.split()[0], "pytest": pytest.__version__,
+           "plugin_sha256": _sha256_file(_PKG_DIR / "plugin.py"),
+           "guard_sha256": _sha256_file(_PKG_DIR / "guard.py"), **extra}
+    Path(target + f".{phase}").write_text(json.dumps(rec, sort_keys=True), encoding="utf-8")
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    config = session.config
+    ns = getattr(config, "known_args_namespace", None)
+    plugins = sorted({f"{d.project_name}=={d.version}" for _p, d in config.pluginmanager.list_plugin_distinfo()})
+    probe = Path(_STATE.get("probe_dir", ".")) / f".ark_isolation_probe_{os.getpid()}"
+    _write_handshake("start", {
+        "selftest_blocked": guard.selftest(str(probe)), "sandbox": str(_STATE.get("sandbox")),
+        "inifile": str(getattr(config, "inipath", "") or ""), "rootdir": str(config.rootpath),
+        "noconftest": bool(getattr(ns, "noconftest", False)),
+        "override_ini": list(getattr(ns, "override_ini", None) or []),
+        "addopts_env": bool(os.environ.get("PYTEST_ADDOPTS")),
+        "plugin_registered": config.pluginmanager.has_plugin("ark_test_isolation.plugin"),
+        "dist_plugins": plugins})
+
+
+def _tamper_check(where: str) -> None:
+    if guard.tampered():
+        msg = f"ARKLAND-ISOLAMENTO adulteracao da guarda detectada ({where}) [teste={guard.CURRENT_TEST}]"
+        if msg not in guard.VIOLATIONS:
+            guard.VIOLATIONS.append(msg)
+        pytest.fail(msg, pytrace=False)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
+    _tamper_check("setup")
     guard.CURRENT_TEST = item.nodeid
     guard.set_network(allow_network=item.get_closest_marker("allow_network") is not None,
                       allow_mysql=item.get_closest_marker("allow_mysql") is not None)
@@ -216,7 +335,10 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item: pytest.Item) -> None:
     guard.set_network(False, False)
-    guard.CURRENT_TEST = ""
+    try:
+        _tamper_check("teardown")
+    finally:
+        guard.CURRENT_TEST = ""
 
 
 def _all_violations() -> list[str]:
@@ -237,5 +359,13 @@ def pytest_terminal_summary(terminalreporter: Any) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    if _all_violations() and int(exitstatus) == 0:
+    tampered = guard.tampered()
+    if tampered and "ARKLAND-ISOLAMENTO adulteracao da guarda detectada (fim)" not in guard.VIOLATIONS:
+        guard.VIOLATIONS.append("ARKLAND-ISOLAMENTO adulteracao da guarda detectada (fim)")
+    probe = Path(_STATE.get("probe_dir", ".")) / f".ark_isolation_probe_{os.getpid()}"
+    still_blocks = (not tampered) and guard.selftest(str(probe))
+    viol = _all_violations()
+    if viol and int(exitstatus) == 0:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    _write_handshake("end", {"violations": len(viol), "violation_messages": viol[:50],
+                             "guard_blocks_at_end": still_blocks, "pytest_exitstatus": int(session.exitstatus)})

@@ -203,12 +203,40 @@ def _exe_name(exe: Any) -> str:
     return b.removesuffix(".exe")
 
 
-def _env_ok(env: Any) -> bool:
-    if env is None:
-        return True
+def _same_bytes(a: str, b: str) -> bool:
     try:
-        d = {os.fsdecode(k).upper(): os.fsdecode(v) for k, v in dict(env).items()}
+        with open(a, "rb") as fa, open(b, "rb") as fb:  # leitura dentro do sandbox: nao e auditada como escrita
+            return fa.read() == fb.read()
+    except OSError:
+        return False
+
+
+def _site_first_ok(first: str, sandbox_env: str) -> bool:
+    """A PRIMEIRA entrada do PYTHONPATH decide qual ``sitecustomize`` o filho carrega.
+
+    Aceita o ``_site`` desta guarda ou o ``_site`` do sandbox declarado pelo env (execucao aninhada) SOMENTE se
+    ``sitecustomize.py`` e ``_ark_guard.py`` forem identicos aos desta guarda (um ``sitecustomize`` falso
+    anteposto deixaria o filho sem guarda).
+    """
+    if not first:
+        return False
+    cand = norm(first)
+    if cand == norm(_State.site_dir):
+        return True
+    if cand != norm(os.path.join(sandbox_env, "_site")) or not _under(cand, _State.sandbox):
+        return False
+    return all(_same_bytes(os.path.join(first, n), os.path.join(_State.site_dir, n))
+               for n in ("sitecustomize.py", "_ark_guard.py"))
+
+
+def _env_ok(env: Any) -> bool:
+    """O env do filho Python mantem o sandbox E carrega a guarda (``_site`` primeiro no PYTHONPATH)."""
+    try:
+        src = os.environ if env is None else env  # env=None => o filho herda o os.environ ATUAL
+        d = {os.fsdecode(k).upper(): os.fsdecode(v) for k, v in dict(src).items()}
     except Exception:
+        return False
+    if d.get("PYTHONHOME"):  # outro stdlib/site => sitecustomize da guarda nunca carrega
         return False
     sb = d.get("ARKLAND_TEST_SANDBOX", "")
     if not sb or not _under(norm(sb), _State.sandbox):
@@ -216,7 +244,8 @@ def _env_ok(env: Any) -> bool:
     app = d.get("APPDATA", "")
     if not app or not _under(norm(app), norm(_State.sandbox)):
         return False
-    return _State.site_dir.lower() in d.get("PYTHONPATH", "").lower()
+    entries = [e for e in d.get("PYTHONPATH", "").split(os.pathsep) if e]
+    return bool(entries) and _site_first_ok(entries[0], sb)
 
 
 _GIT_SAFE_C_KEYS = frozenset({"user.name", "user.email", "commit.gpgsign", "tag.gpgsign", "init.defaultbranch",
@@ -340,7 +369,7 @@ def _check_exec(executable: Any, args: Any, cwd: Any, env: Any, kind: str) -> No
         if bad:
             _violation(kind, "python com -I/-E/-S desativaria a guarda no filho")
         if not _env_ok(env):
-            _violation(kind, "env explicito sem o ambiente do sandbox para filho python")
+            _violation(kind, "env do filho python sem o sandbox/guarda (PYTHONPATH/_site/PYTHONHOME)")
     if name.startswith("python") or name == "py":
         exe_path = _fs(executable) or (argv[0] if argv else "")
         exe_path = exe_path.strip('"')
@@ -614,6 +643,35 @@ def set_network(allow_network: bool = False, allow_mysql: bool = False) -> None:
 def is_installed() -> bool:
     """True se a guarda esta ativa neste processo."""
     return _State.installed
+
+
+def state_digest() -> str:
+    """SHA-256 da configuracao efetiva da guarda (sem as excecoes de rede por teste).
+
+    Serve para DETECTAR (nao impedir) adulteracao em processo da configuracao, p.ex. um conftest que
+    esvazie ``forbidden_read`` ou desligue ``installed``. Ver ``seal``/``tampered``.
+    """
+    import hashlib
+
+    blob = json.dumps({"installed": _State.installed, "sandbox": _State.sandbox,
+                       "allowed_write": sorted(_State.allowed_write),
+                       "forbidden_read": sorted(_State.forbidden_read), "repo_root": _State.repo_root},
+                      sort_keys=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+_SEALED: list[str] = []
+
+
+def seal() -> str:
+    """Registra o digest da configuracao como referencia (chamado pelo plugin apos configurar)."""
+    _SEALED[:] = [state_digest()]
+    return _SEALED[0]
+
+
+def tampered() -> bool:
+    """True se a configuracao da guarda mudou desde ``seal()`` ou a guarda foi desligada."""
+    return not _State.installed or (bool(_SEALED) and state_digest() != _SEALED[0])
 
 
 def selftest(probe_path: str) -> bool:

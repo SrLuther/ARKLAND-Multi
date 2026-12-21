@@ -1,0 +1,11 @@
+# 2026-12-21T14:27:55Z
+ARKLAND-EXECUTOR: isolation_valid=True exit=0 evidencia VALIDA: C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\run_112755_1875\selftest.json
+exit=0
+# refuse --noconftest
+ARKLAND-EXECUTOR: isolation_valid=False exit=70 evidencia INVALIDA: C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\run_112755_1875\refuse.json
+ARKLAND-EXECUTOR: motivo: arg recusado: --noconftest (desativa conftest (segunda barreira))
+exit=70
+# refuse PYTEST_ADDOPTS
+ARKLAND-EXECUTOR: isolation_valid=False exit=70 evidencia INVALIDA: C:\Users\Ciano\AppData\Local\Temp\claude\s\079193991918\scratchpad\run_112755_1875\refuse2.json
+ARKLAND-EXECUTOR: motivo: env recusada: PYTEST_ADDOPTS
+exit=70
