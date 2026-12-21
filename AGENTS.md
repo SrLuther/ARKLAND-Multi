@@ -15,8 +15,8 @@ These rules apply to ALL development tasks in the ARKLAND repository.
 - Unit tests required for all new functionality
 - Integration tests for cross-component changes
 - Regression tests for bug fixes
-- Tests must pass before any commit
-- Minimum 80% coverage for new code
+- Tests must pass before any commit (final policy; during recovery see section 15)
+- Minimum 80% coverage for new code (target kept; measurement and its limits: section 17)
 
 ### 3. Architecture Principles
 - Separation of concerns: UI, business logic, data access
@@ -37,11 +37,12 @@ These rules apply to ALL development tasks in the ARKLAND repository.
 - Health checks for all services
 - Audit trail for all destructive operations
 
-### 5. VS Code Diagnostics
-- Zero errors in Problems panel before commit
+### 5A. VS Code Diagnostics
+(Renumbered from a second "5." to keep sections 6-14 and their cross-references stable; no rule was removed.)
+- Zero errors in Problems panel before commit (final policy; the temporary recovery exception is section 15)
 - Warnings must have justification or be fixed
 - Run `Ctrl+Shift+P` → "Developer: Reload Window" after changes
-- Run `Python: Run All Tests` before push
+- Before push, run the whole suite ONLY through the official isolated runner (`python scripts/run_tests_isolated.py`, section 18). The IDE command `Python: Run All Tests` and a bare `pytest` run are not official and produce no evidence.
 
 ### 6. Documentation
 - Update AGENTS.md when new patterns established
@@ -105,8 +106,67 @@ Source: operator prompt in [docs/PROMPTS/FASE_01_PLANO_DE_RECUPERACAO_E_INTEGRID
 ### 14. Authorization of critical operations
 - Merge to `main`, push, release generation, version changes, installers, deploy, plugin updates in production, restarts, real-database writes, production configuration changes and SSH access each need specific operator authorization. One approval does not extend to the next step. Evidence of validation (commands, results, logs) is mandatory before any "done" claim; partial or interrupted runs are reported as such.
 
-### Open conflicts for the operator
-1. "Zero errors in the Problems panel before commit" (section 5) and "Tests must pass before any commit" (section 2) cannot be met today: static analysis has thousands of existing diagnostics and some existing tests fail. Interim rule enforced by the gates: no increase and no new diagnostics, with strict-zero blocking release. Decision needed on when to make zero mandatory for commits.
-2. "Minimum 80% coverage for new code" has no enforcing mechanism yet.
-3. "Run `Python: Run All Tests` before push" must use the isolated runner described in section 9, never an unisolated IDE run.
-4. Section numbering above already repeats "5."; renumbering was left untouched to avoid silent edits.
+## Recovery Phase 1.1 governance (operator decisions of 2026-12-21, unpublished recovery work)
+
+Source: operator prompt in [docs/PROMPTS/FASE_01_1_CONSOLIDACAO_HOMOLOGACAO_E_FORTALECIMENTO_DAS_PROTECOES.md](docs/PROMPTS/FASE_01_1_CONSOLIDACAO_HOMOLOGACAO_E_FORTALECIMENTO_DAS_PROTECOES.md) (decisions 14.1-14.7). These sections add to sections 1-14 and do not replace them. They resolve the conflicts that were listed as "Open conflicts" in Phase 1.
+
+### 15. Temporary recovery commit policy (valid ONLY during the recovery plan)
+- Local recovery commits may be made even while pre-existing static-analysis diagnostics or pre-existing test failures remain, but only if the commit: introduces no new legitimate error; introduces no new known functional failure; does not reduce test effectiveness; does not compromise isolation; hides no existing problem; has a delimited scope; carries evidence; and is identified as unpublished recovery work (message/trailer such as `phase 1.1, unpublished`).
+- This exception is temporary and is NOT approval of the existing errors. It does not apply to release, tag, push or publication. Its end condition (date or milestone) is still to be set by the operator (see "Open conflicts").
+- Enforced by: `scripts/static_analysis_baseline.py` (no increase; `compare` blocks any NEW diagnostic individually), `scripts/check_test_integrity.py`, `scripts/validator_integrity.py`. Not enforced by a commit hook in the shared repositories (hooks are not installed there; section 8).
+
+### 16. Definitive release policy (not relaxed to fit the current state)
+- Zero legitimate static-analysis errors; zero compilation errors; required suites passing (isolated runner evidence); skipped tests justified; valid manifest; proven Git continuity; consistent changelog; evidence bound to the evaluated commit/tree AND to the validators that judged it (`scripts/validator_integrity.py`); independent review; express operator authorization.
+- `scripts/check_release_gates.py` (modes `release`/`prepare`) enforces the automatable items and is fail-closed. Gates never publish. Freshness of the remote ref is only provable with remote access, which the recovery phases do not use: offline gate runs therefore BLOCK release by design (`--remote-proof offline`, the default).
+- Independent review is self-declared locally (`docs/audits/protection_change_register.json`); real enforcement needs GitHub (CODEOWNERS/required reviews), which is pending authorization.
+
+### 17. Test coverage (target 80%)
+- The 80% target for new code is kept. A coverage percentage may only be reported when it comes from a reproducible measurement (tool, version, command, scope, exclusions recorded). Never invent percentages; never exclude components to raise it; absence of a trustworthy measurement is NOT automatic approval.
+- Status on 2026-12-21: BLOCKED. `coverage`/`pytest-cov` are not installed in the local interpreter and installing them needs network/authorization. No coverage measurement exists, so the rule is documented but not enforced (see matrix).
+
+### 18. Official test execution
+- Every official test run uses `python scripts/run_tests_isolated.py [--suite tests|arkshop|all] [--evidence-out PATH] [-- <allowed pytest args>]`. It refuses arguments that disable the guard (`--noconftest`, `-o addopts=`, ...), proves the guard is active, and writes the evidence consumed by the release gates.
+- Replace any "Run All Tests"/`pytest` instruction with the runner. Running `python -m pytest` by hand (guard still loaded through `pytest.ini`) is allowed only for local development and never counts as evidence. The runner limits are documented in its docstring and are not an operating-system sandbox.
+
+### 19. Agent coordination (restated decisions)
+- At most three concurrent subagents; disjoint file scopes; activity recorded with `scripts/agent_task_registry.py`; interrupted work is preserved; never discard work by other sessions; independent review before approval; the coordinating agent owns the final delivery and reproduces the critical validations itself. Details: `docs/AGENT_COORDINATION.md`.
+- Validators and their evidence are protected by `scripts/validator_integrity.py`: a change to a critical file (list in `docs/audits/validator_integrity_manifest.json`) needs a reviewed entry in `docs/audits/protection_change_register.json` and a renewed trust anchor. Agents must not edit validators and the manifest/anchor in the same unreviewed step.
+
+### 20. Enforcement matrix (documentation alone is not protection)
+Legend: yes / no / partial. "Active" = observed working in the shared repositories today. Statuses are claims of the implementing agent unless the principal agent's report says it reproduced them.
+
+| Rule | Documented | Implemented | Tested | Effectively active | Needs authorization | Needs human review |
+|---|---|---|---|---|---|---|
+| 1 Type hints/docstrings/no `Any` | yes | partial (tracking only) | yes (baseline) | partial: release gate only | no | yes |
+| 1 No new `type: ignore`/`noqa` hiding errors | yes | partial (`check_test_integrity`, config checks) | yes | partial: release gate | no | yes |
+| 2 Tests must pass before commit | yes | no for commits (release gate only) | n/a | no (temporary exception, section 15) | no | yes |
+| 2 Coverage >= 80% | yes | no (BLOCKED, section 17) | no | no | tool install | yes |
+| 2 Test-weakening detection | yes | yes (`check_test_integrity`) | yes | partial: release gate; hook not installed | no | yes |
+| 3 Architecture principles | yes | no | no | no | no | yes |
+| 4 No secrets / RCON passwords never logged | yes | yes (`check_secrets`) | yes | partial: release gate; pre-commit hook not installed in shared repos | hook install in shared repos | yes |
+| 4 Tokens in an encrypted vault | yes | no | no | no | rotation/remediation | yes |
+| 5 Observability | yes | no | no | no | no | yes |
+| 5A Zero Problems-panel errors | yes | partial (baseline blocks increases) | yes | partial: release gate | no | yes |
+| 6 Documentation/changelog | yes | yes (`check_changelog_evidence`) | yes | partial: release gate | no | yes |
+| 7 Rollback strategy | yes | no | no | no | no | yes |
+| 8 Git continuity | yes | yes (`check_release_continuity`) | yes | partial: release gate; pre-push hook not installed | hook install; remote proof | yes |
+| 8 Force-push/delete/history rewrite prevention on the remote | yes | no | no | no | GitHub rulesets (pending) | yes |
+| 9 Test isolation | yes | yes (`ark_test_isolation`, `run_tests_isolated.py`) | yes | yes when run through `pytest.ini`/runner; not OS sandbox | no | yes |
+| 10 Credential safety | yes | partial | yes | partial | rotation | yes |
+| 11 Manifest/traceability | yes | yes (`release_manifest`) | yes | partial: release gate | no | yes |
+| 12 Static baseline (individual) | yes | yes (`static_analysis_baseline.py compare`) | yes | partial: manual/release | no | yes |
+| 13 Agent coordination | yes | partial (cooperative registry) | yes | partial | no | yes |
+| 14 Authorization of critical operations | yes | no (cannot be automated) | n/a | n/a | yes, each step | yes |
+| Validator integrity / evidence binding | yes | yes (`validator_integrity.py`) | yes (adversarial) | NO until the principal creates the trust anchor | anchor creation | yes (independent review is self-declared) |
+| Local hooks | yes | yes | yes (disposable repos) | NO (not installed in real repos) | install in shared repos | yes |
+
+### Open conflicts for the operator (not covered by the decisions above)
+1. End condition of the temporary exception in section 15 (date/milestone) and whether recovery commits must still pass `check_secrets` and the static no-increase check through installed hooks.
+2. Coverage (section 17): authorization to install `coverage`/`pytest-cov` (or a vetted offline wheel) and a decision on how "80% for new code" is measured (diff coverage vs. whole-file).
+3. Section 4 says tokens live in an encrypted credential vault, while tracked operational configs contain credentials (see `docs/audits/CREDENTIAL_PROTECTION.md`): rule and practice conflict until remediation is authorized.
+4. Who counts as an "independent reviewer" when the only humans are the operator and the agents are automated: the register records reviewer != author, but this is self-declared. Define the reviewer roster.
+5. Renumbering: the duplicated "5." became "5A" to avoid breaking references to sections 6-14; a full renumbering is possible if the operator prefers it.
+6. `CLAUDE.md` is referenced by section 6 but does not exist in this repository.
+7. Installing the local hooks in shared repositories/worktrees (`core.hooksPath`, relative vs absolute path, `.gitattributes` with `eol=lf` for `.githooks/*`) needs specific authorization.
+8. The next official version number after the reused 1.12.58 (release gates block reuse).
+9. Rules 3, 5 and 7 (architecture, observability, rollback/feature flags) are not automatable; confirm they remain review-only.
