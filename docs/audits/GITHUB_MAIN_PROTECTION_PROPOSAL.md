@@ -1,6 +1,6 @@
 # Proposta de protecao da `main` no GitHub
 
-Status: PROPOSTA. Nada aqui foi aplicado no GitHub. Nenhum comando `gh api` abaixo deve ser executado sem autorizacao explicita e especifica do responsavel pelo repositorio.
+Status: PROPOSTA (complementada na Fase 1.1, 2026-12-21; ainda NADA aplicado remotamente). Nada aqui foi aplicado no GitHub. Nenhum comando `gh api` abaixo deve ser executado sem autorizacao explicita e especifica do responsavel pelo repositorio.
 
 **Declaracao de escopo (21/12/2026):** nenhuma configuracao do GitHub foi alterada, nenhum `gh`/`gh api` foi executado e nenhum push/fetch para o remoto real foi feito durante a Fase 1. Este documento so descreve o que um humano autorizado (admin do repositorio) precisaria aplicar. Itens marcados **[GITHUB]** so existem com configuracao no servidor; itens **[LOCAL]** sao rede de seguranca da maquina do operador e NAO substituem os primeiros.
 
@@ -68,7 +68,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verificar continuidade (somente leitura)
-        run: python -I scripts/check_release_continuity.py --mode ci --remote origin --max-ref-age-hours 1 --verify-remote   # em tags/releases: --mode release
+        run: python -I scripts/check_release_continuity.py --mode ci --remote origin --max-ref-age-hours 1 --verify-remote --allow-network-remote   # em tags/releases: --mode release (--allow-network-remote: o runner tem rede; localmente o padrao recusa remoto de rede)
+      - name: Integridade dos validadores (ancora no refs/trust, protegida por ruleset)
+        run: |
+          git fetch origin 'refs/trust/validators/*:refs/trust/validators/*'
+          python -I scripts/validator_integrity.py verify --anchor-ref refs/trust/validators/<id> --require-anchor --strict --canary
       - name: Testes do verificador
         run: python -m pip install pytest && python -m pytest tests/continuity -q
 ```
@@ -142,3 +146,53 @@ gh api repos/OWNER/REPO/rulesets
 - O verificador em `--mode release` exige `git ls-remote` (prova de frescor); sem rede/remoto ele BLOQUEIA (fail-closed). Em CI isso e esperado, pois o runner tem rede.
 - Hooks (`.githooks/*`) e `scripts/install_git_hooks.ps1` sao conveniencia local; qualquer pessoa/maquina/token sem o hook (ou com `--no-verify`) ignora tudo isto. Apenas o item **[GITHUB]** protege o remoto.
 - Plano gratuito/privado pode limitar rulesets/branch protection; confirmar o plano do repositorio.
+
+## 8. Complementos da Fase 1.1 (somente proposta; nada aplicado)
+
+### 8.1 Controles adicionais propostos
+
+| Controle | Proposta | Onde vive | Estado |
+|---|---|---|---|
+| Controle de bypass | `bypass_actors: []`; nenhum token de automacao (PAT/app) com permissao de bypass; admins sujeitos as regras; alteracao do ruleset so por proprietarios da organizacao e auditada (audit log) | **[GITHUB]** | PENDENTE |
+| Protecao de arquivos criticos | CODEOWNERS com `require_code_owner_review: true` para `scripts/check_*.py`, `scripts/static_analysis_baseline.py`, `scripts/release_manifest.py`, `scripts/agent_task_registry.py`, `scripts/validator_integrity.py`, `scripts/run_tests_isolated.py`, `scripts/run_plugin_build.ps1`, `_release.ps1`, `.githooks/**`, `ark_test_isolation/**`, `pytest.ini`, `docs/audits/static_baseline/**`, `docs/audits/validator_integrity_manifest.json`, `docs/audits/protection_change_register.json`, `docs/audits/*_baseline.json`, `docs/audits/continuity_known_exceptions.json`, `AGENTS.md`, `.github/**` (lista = padroes de `CRITICAL_PATTERNS` em `scripts/validator_integrity.py`) | **[GITHUB]** (arquivo CODEOWNERS precisa de PR) | PENDENTE |
+| Revisao independente dos validadores | PR que toque arquivo critico exige aprovacao de um code owner que **nao** seja o autor (`require_last_push_approval: true`); o registro local `protection_change_register.json` e autodeclarado, so a regra do servidor impede a auto-aprovacao | **[GITHUB]** | PENDENTE |
+| Controle de workflows | `.github/workflows/**` sob CODEOWNERS; `permissions: contents: read` por padrao; acoes fixadas por SHA; proibir `pull_request_target` com checkout de codigo do PR; segredos de release so em ambiente protegido (`environment` com revisores) | **[GITHUB]** | PENDENTE |
+| Protecao da ancora de confianca | ruleset de refs `refs/trust/**`: proibir update, delecao e force-push (criacao so por mantenedor); a ancora local (`refs/trust/validators/<id>`) so tem valor quando ha copia protegida fora da maquina do agente | **[GITHUB]** + decisao do operador | PENDENTE |
+| Status checks obrigatorios | um job por gate (`validators`, `continuity`, `secrets`, `test-integrity`, `changelog-evidence`, `static-baseline`, `isolated-suite`) com `strict`; o job `validators` executa `validator_integrity.py verify --require-anchor --strict --canary` a partir de uma ancora protegida (`refs/trust/validators/*`) | **[GITHUB]** | PENDENTE |
+| Rastreabilidade das publicacoes | tags `v*` imutaveis (ruleset de tags); releases criadas somente por workflow que anexa o manifesto (`release_manifest.json`), o estado dos gates e a evidencia do executor isolado; ambiente `release` com aprovacao obrigatoria | **[GITHUB]** + workflow | PENDENTE |
+| Proibir force-push / exclusao da `main` e `release/**` | `non_fast_forward` + `deletion` (ver secao 2) | **[GITHUB]** | PENDENTE |
+| Revisoes obrigatorias | `pull_request` com >= 1 aprovacao, descartar aprovacoes obsoletas, aprovacao do ultimo push por outro usuario, resolucao de conversas | **[GITHUB]** | PENDENTE |
+
+### 8.2 O que PERMANECE pendente de aplicacao remota (resumo)
+
+Nenhum dos itens da tabela acima esta aplicado; **o processo de desenvolvimento NAO deve ser declarado integralmente protegido**
+enquanto eles estiverem abertos. Em especial: (1) sem ruleset, `git push --force`, exclusao da `main`, `--no-verify` e commits direto
+na `main` por outra maquina/token continuam possiveis; (2) sem CODEOWNERS/revisao obrigatoria, o mesmo agente pode alterar validador,
+manifesto, registro e ancora no mesmo PR; (3) sem copia protegida da ancora, quem controla a maquina controla a raiz de confianca;
+(4) sem tags imutaveis, versao/tag pode ser reutilizada fora da maquina verificada. Requer autorizacao especifica do operador e
+ação de um administrador do repositorio; nenhum `gh` foi executado.
+
+### 8.3 Hooks locais: instalacao, verificacao e rollback (homologados somente em repositorios descartaveis)
+
+Homologacao (Fase 1.1): `tests/integrity/test_hooks_homologation.py` e `docs/audits/phase01_1_evidence/hooks/` (repositorios em pasta
+temporaria; nada instalado nos repositorios reais).
+
+Instalacao (NAO executada nos repositorios reais; requer autorizacao especifica):
+```text
+powershell -File scripts/install_git_hooks.ps1 -Repo <caminho>      # git config --local core.hooksPath .githooks (idempotente; nao sobrescreve outro valor sem -Force)
+python scripts/validator_integrity.py --root <caminho> hooks-status # detecta hook ausente/desativado/alterado
+```
+Rollback: `powershell -File scripts/install_git_hooks.ps1 -Repo <caminho> -Uninstall` (remove `core.hooksPath` somente se for
+`.githooks`) ou `git config --local --unset core.hooksPath`. Nada e apagado; hooks proprios em `.git/hooks` voltam a valer.
+
+Efeitos sobre worktrees compartilhadas (comprovados em repositorio descartavel com `git worktree add`):
+- `core.hooksPath` e gravado na configuracao do repositorio **comum** e vale para **todas** as worktrees (salvo `extensions.worktreeConfig`);
+  um unico `install` ativa (ou, no `-Uninstall`, desativa) os hooks em todas elas, inclusive de outras sessoes.
+- O valor relativo `.githooks` e resolvido contra a raiz de **cada** worktree: uma worktree cuja branch nao contem `.githooks/`
+  fica **sem hooks, silenciosamente** (commit com segredo passou no teste); `validator_integrity.py hooks-status` acusa o caso (`VI-H03`).
+  Um caminho absoluto vale para todas, mas passa a executar os hooks de UMA arvore em todas (e a quebrar se ela for movida/removida).
+- Se a branch/worktree tiver o `.githooks` desatualizado, vale o conteudo daquela worktree (nao ha versao unica); o manifesto de
+  integridade cobre `.githooks/*`.
+- Hooks locais seguem contornaveis (`--no-verify`, outro clone, interface web): ver secao 1.
+- Os hooks em CRLF funcionam no Git for Windows (testado); em Linux/CI o arquivo precisa estar em LF: recomenda-se `.gitattributes`
+  `.githooks/* text eol=lf` (fora do escopo desta fase; PENDENTE de decisao).

@@ -15,6 +15,14 @@ na auditoria: trabalho não commitado de outra sessão misturado e lint em massa
    remover worktrees/branches de outras sessões). Alterações pendentes de sessão interrompida são **preservadas**.
 6. **Máximo de 3 subagentes simultâneos** (o contador é imposto pelo registro).
 7. Builds C++ continuam seriais (`scripts/run_plugin_build.ps1`), conforme `AGENTS.md`.
+8. **Validadores e evidencias sao protegidos** (`scripts/validator_integrity.py`): um agente nao altera um validador, o
+   manifesto de integridade e a ancora no mesmo passo nao revisado. A alteracao de arquivo critico exige entrada em
+   `docs/audits/protection_change_register.json` com revisor diferente do autor (autodeclarado localmente) e renovacao da
+   ancora pelo agente principal/operador. Subagentes **nao** criam nem renovam a ancora.
+9. **Execucao de testes** apenas pelo executor isolado (`scripts/run_tests_isolated.py`); resultado de subagente que nao
+   anexa a evidencia do executor e RELATADO, nao COMPROVADO. O agente principal reproduz as validacoes criticas.
+10. **Offline**: nenhum agente executa `git fetch/pull/push/ls-remote`, `gh` ou instalacao de pacotes sem autorizacao
+    expressa; simulacoes de remoto usam repositorio bare local descartavel.
 
 ## Mecanismo
 
