@@ -2,6 +2,8 @@
 
 ## [0.1.36] - 2026-12-21
 
+- Build serial da fase 2b (`build_cl.bat` via `scripts/run_plugin_build.ps1`, exit 0, log/resultado `.local/build-logs/FazendaRecursos-20261221-181552-697`): `FazendaRecursos.dll` 971.264 bytes, SHA-256 `e92d56665acc9c1c9e7b2986e6a8aa4b2584ec24ae3a71308ea510af2a5da5c1`. Código sem mudança desde 5ef4b735; a DLL não é reproduzível bit a bit (timestamp do PE). Teste em jogo pendente.
+
 - Leitura de exports de módulos (`FarmPerms::Scan`) protegida por SEH e com validação de `e_lfanew`, mesmo padrão aplicado ao ArkEventHunt (PLG-03).
 
 ## [0.1.35] - 2026-11-13

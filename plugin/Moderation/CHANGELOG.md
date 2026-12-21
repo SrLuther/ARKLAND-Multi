@@ -2,6 +2,9 @@
 
 ## [0.1.3] - 2026-12-21
 
+- Build serial da fase 2b (`build_cl.bat` via `scripts/run_plugin_build.ps1`, exit 0, log/resultado `.local/build-logs/Moderation-20261221-181035-778`): `Moderation.dll` 702.464 bytes, SHA-256 `a452fc09cf849e498a1af21e502be3f4e56fb9dae25785328ee39b715873ea84`. Código sem mudança desde 5ef4b735; a DLL não é reproduzível bit a bit (timestamp do PE). Teste em jogo pendente.
+- Integração da fase 2b: o snapshot somente-leitura `refs/preserve/phase01/dirty/01-arkland-multi` não traz nada além do já presente (hook `UPrimalItem.GetItemWeight`, `/item` sem intervalo de 60 s, `TransportPolicy.h`, `WorldPosition.h` e testes idênticos). `build_tests.bat` exit 0 (`Moderation-tests-20261221-181013-812`). PLG-10 (recalcular peso em cada passagem do controlador mesmo sem mudança) segue pendente: exige medição em servidor isolado; sem mudança de código.
+
 - PLG-13: coleta de estrutura valida `RootComponentField()` nulo antes de chamar `IsValidLowLevelFast` (evita desreferência de ponteiro nulo). Scripts de teste `build_tests.bat` corrigidos (PLG-12).
 
 ## [0.1.2] - 2026-12-17
