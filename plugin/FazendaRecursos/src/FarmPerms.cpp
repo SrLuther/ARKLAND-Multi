@@ -9,11 +9,12 @@ FARPROC fn = nullptr;
 bool wide = false;
 std::mutex mu;
 
-void Scan(HMODULE module) {
+void ScanUnsafe(HMODULE module) {
     if (!module) return;
     auto* base = reinterpret_cast<const BYTE*>(module);
     auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    if (dos->e_lfanew <= 0 || dos->e_lfanew > 0x10000) return;
     auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return;
     const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
@@ -30,6 +31,17 @@ void Scan(HMODULE module) {
         fn = candidate;
         wide = !is_fstring;
         return;
+    }
+}
+
+// Mesmo risco do ArkEventHunt (PLG-03): ler cabeçalhos PE de módulos arbitrários.
+void Scan(HMODULE module) {
+    __try {
+        ScanUnsafe(module);
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ||
+                        GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR
+                    ? EXCEPTION_EXECUTE_HANDLER
+                    : EXCEPTION_CONTINUE_SEARCH) {
     }
 }
 
