@@ -148,14 +148,12 @@
       const row = el('div', undefined, 'itemmap-row');
       const name = el('strong', title, 'itemmap-name');
       name.title = value;
-      if (multipleMaps) {
+      {
         const label = el('label'), checkbox = el('input');
         checkbox.type = 'checkbox';
         checkbox.value = value;
         label.append(checkbox, name);
         row.append(label);
-      } else {
-        row.append(name);
       }
       const values = el('div', undefined, 'itemmap-values');
       attributes.forEach(value => values.append(el('span', value)));
@@ -167,9 +165,11 @@
     const sync = button('Sincronizar seleção', () => operate('sync', selected(destinations)));
     const reload = button('Recarregar este mapa', () => operate('reload', [current]));
     const reloadAll = button('Recarregar todos', () => operate('reload', maps.map(map => map.id)));
-    sync.disabled = true;
-    actions.append(reload);
-    if (multipleMaps) actions.append(sync, reloadAll);
+    const remove = button('Remover selecionados deste mapa', () => operate('delete', [current]));
+    const removeAll = button('Remover selecionados de todos os mapas', () => operate('delete', maps.map(map => map.id)));
+    sync.disabled = remove.disabled = removeAll.disabled = true;
+    actions.append(reload, remove);
+    if (multipleMaps) actions.append(sync, reloadAll, removeAll);
     heading.append(actions);
     panel.append(items);
     if (multipleMaps) {
@@ -179,18 +179,25 @@
     let busy = false;
     function updateActions() {
       sync.disabled = busy || !selected(items).length || !selected(destinations).length;
+      remove.disabled = removeAll.disabled = busy || !selected(items).length;
       reload.disabled = reloadAll.disabled = busy;
     }
     panel.addEventListener('change', updateActions);
     async function operate(action, targets) {
       const classes = selected(items);
+      if (action === 'delete' && !classes.length) {
+        feedback.textContent = 'Marque pelo menos um item para remover.';
+        return;
+      }
       if (action === 'sync' && (!classes.length || !targets.length)) {
         feedback.textContent = 'Marque pelo menos um item e um mapa de destino.';
         return;
       }
       if (!confirm(action === 'sync'
         ? `Substituir ${classes.length} regra(s) em ${targets.length} mapa(s)?`
-        : `Recarregar o Moderation em ${targets.length} mapa(s)?`)) return;
+        : action === 'delete'
+          ? `Remover ${classes.length} regra(s) de ${targets.length} mapa(s)? Recarregue os mapas depois para aplicar.`
+          : `Recarregar o Moderation em ${targets.length} mapa(s)?`)) return;
       busy = true;
       updateActions();
       feedback.textContent = 'Operação em andamento…';
@@ -199,10 +206,16 @@
         const results = el('ul');
         for (const result of data.results) {
           const name = maps.find(map => map.id === result.id)?.name ?? result.id;
-          const message = result.ok ? (action === 'reload' ? 'recarregado' : 'regras copiadas') : result.error;
+          const message = result.ok
+            ? (action === 'reload' ? 'recarregado' : action === 'delete' ? `${result.removed} regra(s) removida(s); recarregue para aplicar` : 'regras copiadas')
+            : result.error;
           results.append(el('li', `${name}: ${message}`, result.ok ? 'itemmap-ok' : 'moderation-error'));
         }
         feedback.replaceChildren(results);
+        if (action === 'delete' && data.results.some(result => result.id === current && result.ok)) {
+          items.querySelectorAll('input:checked').forEach(input => input.closest('.itemmap-row').remove());
+          if (!items.querySelector('.itemmap-row')) items.append(el('p', 'Nenhuma regra salva neste mapa.'));
+        }
       } catch (error) {
         feedback.textContent = error.message;
       } finally {

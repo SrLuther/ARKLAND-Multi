@@ -196,6 +196,7 @@ def _map_for_report(snapshot):
 
 
 def save_report(snapshot, adjustment):
+    """Replace the map rule with the draft; blank (None) fields are dropped, i.e. "not altered"."""
     server = _map_for_report(snapshot)
     item_class = snapshot["class_path"]
     if len(item_class) > 1000 or not _CLASS.fullmatch(item_class):
@@ -206,8 +207,7 @@ def save_report(snapshot, adjustment):
     with _LOCK:
         path = _path(server)
         rules = _rules(path)
-        rule = rules.setdefault(item_class.casefold(), {"class_path": item_class})
-        rule.update(changes)
+        rules[item_class.casefold()] = {"class_path": item_class, **changes}
         _save(path, rules)
 
 
@@ -226,7 +226,7 @@ def save_report_all_maps(snapshot, adjustment):
     def write(server):
         path = _path(server)
         rules = _rules(path)
-        rules.setdefault(item_class.casefold(), {"class_path": item_class}).update(changes)
+        rules[item_class.casefold()] = {"class_path": item_class, **changes}
         _save(path, rules)
 
     with _LOCK:
@@ -245,14 +245,32 @@ def _per_map(destinations, action):
     results = []
     for server_id, server in destinations:
         try:
-            action(server)
-            results.append({"id": server_id, "ok": True})
+            outcome = action(server)
+            results.append({"id": server_id, "ok": True, **(outcome if isinstance(outcome, dict) else {})})
         except ValueError as exc:
             results.append({"id": server_id, "ok": False, "error": str(exc)})
         except (OSError, RuntimeError):
             _LOG.exception("ItemManager: operação falhou no mapa %s", server_id)
             results.append({"id": server_id, "ok": False, "error": "Falha de acesso ou comunicação com o mapa"})
     return results
+
+
+def delete_rules(classes, targets):
+    """Remove the selected item rules from every target map (idempotent). Reload the maps to apply."""
+    selected = _selection(classes, "itens", 500)
+    destinations = [(key, _map(key)) for key in _selection(targets, "mapas", 50)]
+    keys = {item.casefold() for item in selected}
+
+    def remove(server):
+        path = _path(server)
+        rules = _rules(path)
+        removed = sum(1 for key in keys if rules.pop(key, None) is not None)
+        if removed:
+            _save(path, rules)
+        return {"removed": removed}
+
+    with _LOCK:
+        return _per_map(destinations, remove)
 
 
 def synchronize(source, classes, targets):
@@ -282,6 +300,22 @@ def reload_maps(targets):
                     for result in batch]
 
 
+def _active_log(game: Path) -> Path:
+    """Locate the file used by the ArkApi logger for this server."""
+    win64 = game / "Binaries/Win64"
+    api_config = win64 / "config.json"
+    if api_config.is_file():
+        settings = json.loads(api_config.read_text(encoding="utf-8-sig")).get("settings", {})
+        static_path = settings.get("StaticLogPath", "") if isinstance(settings, dict) else ""
+        if isinstance(static_path, str) and static_path.strip():
+            log = Path(static_path.strip())
+            return log if log.is_absolute() else win64 / log
+    logs = list((win64 / "logs").glob("ArkApi_*.log"))
+    if not logs:
+        raise ValueError("Log do Moderation indisponível")
+    return max(logs, key=lambda entry: entry.stat().st_mtime_ns)
+
+
 def _reload(server):
     path = _path(server)
     rules = _rules(path)
@@ -297,10 +331,9 @@ def _reload(server):
     def command(value):
         return rcon_command("127.0.0.1", server["port"], password[1].strip(), value)
 
-    logs = list((game / "Binaries/Win64/logs").glob("ArkApi_*.log"))
-    if not logs:
+    log = _active_log(game)
+    if not log.is_file():
         raise ValueError("Log do Moderation indisponível")
-    log = max(logs, key=lambda entry: entry.stat().st_mtime_ns)
     offset = log.stat().st_size
     if "Successfully unloaded" not in command("plugins.unload Moderation"):
         raise ValueError("O servidor não confirmou a descarga do Moderation")
@@ -312,7 +345,8 @@ def _reload(server):
         raise
     pending = {f"ItemAttributes: class defaults updated for {row['class_path']} ("
                for row in rules.values()}
-    deadline = time.monotonic() + 15
+    # ItemAttributes applies one queued rule per game timer callback.
+    deadline = time.monotonic() + 15 + 2 * len(pending)
     with log.open("rb") as stream:
         stream.seek(offset)
         while time.monotonic() < deadline:

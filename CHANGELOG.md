@@ -10,6 +10,7 @@
 ### Fix
 
 - Lumo: anúncios automáticos respeitam intervalo mínimo de 6 horas e só saem após conversa humana também quando o canal de interação é o canal do Chat do Jogo; anúncios do Chat do Jogo passam a espaçar 6 h; auditoria/gravação de espera só na mudança de estado (WEB-01/02). Captura do Chat Arkland segue independente da participação do Lumo; xfail substituído por testes do contrato atual (WEB-06/07). BetLand automático permanece desligado por padrão. Fase 2, não publicado.
+- ItemManager (Moderation web): recupera o trabalho de 21/12/2026 — remoção de regras por mapa/todos os mapas (ação `delete`), campo em branco (ex.: cooldown) agora remove o valor salvo em vez de mantê-lo, confirmação do reload usando o log configurado do ArkApi com prazo proporcional ao número de regras; `moderation.js` v7 → v8 e testes de rota/UI. Propagação aos servidores continua pelo reload existente (sem deploy). Fase 2, não publicado.
 
 ## [1.12.58] - 2026-12-15
 
