@@ -99,7 +99,7 @@ def test_retry_survives_restart_and_sends_only_after_fresh_positive(monkeypatch)
         await restarted._game_scheduler_tick(NS(get_channel=lambda _:NS(id=20,send=send)),copy.deepcopy(settings))
         assert len(sent)==1 and len(checks)==2
         pause=gateway._parse_utc(settings['lumo_game_announcements_not_before'])-current[0]
-        assert timedelta(minutes=15)<=pause<=timedelta(minutes=20)
+        assert pause==timedelta(hours=6)  # intervalo mínimo de 6 h entre anúncios (WEB-01)
     asyncio.run(scenario())
 
 

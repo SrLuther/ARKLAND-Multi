@@ -7,7 +7,9 @@ from sqlalchemy import select
 
 import json
 
-from moderation_cooldown import public_maps, reload_maps, rules_for, save_report, save_report_all_maps, synchronize
+from moderation_cooldown import (
+    delete_rules, public_maps, reload_maps, rules_for, save_report, save_report_all_maps, synchronize,
+)
 from moderation_service import Conflict, _audit, audit_history, collect, item_reports, list_notices, transition, utcnow
 from moderation_service import delete_item_reports, collect_item_report, list_item_reports, review_item_report
 from moderation_service import acknowledge_deliveries, claim_deliveries
@@ -100,6 +102,8 @@ def register_moderation_routes(app, *, db_ready, session_factory, admin_required
             payload = body()
             if action == "sync":
                 results = synchronize(payload.get("source"), payload.get("items"), payload.get("targets"))
+            elif action == "delete":
+                results = delete_rules(payload.get("items"), payload.get("targets"))
             elif action == "reload":
                 results = reload_maps(payload.get("targets"))
             else:

@@ -35,9 +35,9 @@ def test_simultaneous_announcements_wait_persisted_gap_after_restart(monkeypatch
         await first._game_scheduler_tick(client,copy.deepcopy(settings))
         assert len(sent)==1 and sent[0][1].startswith('BetLand:')
         pause=gateway._parse_utc(settings['lumo_game_announcements_not_before'])
-        assert pause-current[0]==timedelta(minutes=17)
+        assert pause-current[0]==timedelta(hours=6)  # intervalo mínimo de 6 h (WEB-01)
         assert gateway._parse_utc(settings['lumo_game_auto_polls_next_at'])==current[0]
-        current[0]+=timedelta(minutes=16,seconds=59)
+        current[0]+=timedelta(hours=5,minutes=59,seconds=59)
         restarted=runner()
         await restarted._game_scheduler_tick(client,copy.deepcopy(settings))
         assert len(sent)==1
@@ -46,7 +46,7 @@ def test_simultaneous_announcements_wait_persisted_gap_after_restart(monkeypatch
         current[0]+=timedelta(seconds=1)
         await restarted._game_scheduler_tick(client,copy.deepcopy(settings))
         assert len(sent)==2 and 'votação' in sent[1][1]
-        assert sent[1][0]-sent[0][0]==timedelta(minutes=17)
+        assert sent[1][0]-sent[0][0]==timedelta(hours=6)
         await restarted._game_scheduler_tick(client,copy.deepcopy(settings))
         assert len(sent)==2
     asyncio.run(scenario())
@@ -66,7 +66,7 @@ def test_existing_last_announcement_establishes_gap_once(monkeypatch):
     async def scenario():
         await runner._game_scheduler_tick(NS(get_channel=lambda _:NS(id=20)),config)
         assert len(saved)==1
-        assert gateway._parse_utc(config['lumo_game_announcements_not_before'])==current+timedelta(minutes=17)
+        assert gateway._parse_utc(config['lumo_game_announcements_not_before'])==current-timedelta(minutes=3)+timedelta(hours=6)  # último envio + 6 h
         await runner._game_scheduler_tick(NS(get_channel=lambda _:NS(id=20)),config)
         assert len(saved)==1
     asyncio.run(scenario())

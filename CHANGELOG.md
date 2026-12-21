@@ -5,6 +5,15 @@
 
 <!-- markdownlint-disable MD024 -->
 
+## [Unreleased]
+
+### Fix
+
+- Lumo: anúncios automáticos respeitam intervalo mínimo de 6 horas e só saem após conversa humana também quando o canal de interação é o canal do Chat do Jogo; anúncios do Chat do Jogo passam a espaçar 6 h; auditoria/gravação de espera só na mudança de estado (WEB-01/02). Captura do Chat Arkland segue independente da participação do Lumo; xfail substituído por testes do contrato atual (WEB-06/07). BetLand automático permanece desligado por padrão. Fase 2, não publicado.
+- ItemManager (Moderation web): recupera o trabalho de 21/12/2026 — remoção de regras por mapa/todos os mapas (ação `delete`), campo em branco (ex.: cooldown) agora remove o valor salvo em vez de mantê-lo, confirmação do reload usando o log configurado do ArkApi com prazo proporcional ao número de regras; `moderation.js` v7 → v8 e testes de rota/UI. Propagação aos servidores continua pelo reload existente (sem deploy). Fase 2, não publicado.
+- WebStore: `settings.json` passa a ser gravado de forma atômica (arquivo temporário + `os.replace`, lock de processo, backup `.bak`); leitura corrompida usa o backup e o arquivo ilegível é preservado antes de ser sobrescrito, em vez de virar defaults silenciosos (WEB-03). Teste `test_map_members` passa a usar data relativa (WEB-08). Fase 2, não publicado.
+- WebStore: remove 11 arquivos soltos na raiz do repositório (`chat_arkland_*.py`, `chat-arkland*.js/css`) que sombreavam os módulos reais de `plugin/arkshop_web`, e o `app.py` passa a anexar (não antepor) a raiz ao `sys.path` (WEB-10/GIT-08). Conteúdo preservado no histórico e nas refs `refs/preserve/phase01/*`. Fase 2, não publicado.
+
 ## [1.12.58] - 2026-12-15
 
 ### Other

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 
@@ -369,9 +370,12 @@ def _monitor_rows(db, rows):
     db.execute(text("CREATE TABLE IF NOT EXISTS game_players (steam_id TEXT PRIMARY KEY, "
                     "player_name TEXT, character_id TEXT, tribe_id TEXT, tribe_name TEXT, "
                     "server_id TEXT, last_seen_at TEXT)"))
+    # Data relativa (WEB-08): o monitor é sempre a observação mais recente das linhas semeadas
+    # com CURRENT_TIMESTAMP, independente do dia em que a suíte roda.
+    seen = (datetime.now(timezone.utc) + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")
     for steam, server, name, pdid, tribe in rows:
-        db.execute(text("INSERT INTO game_players VALUES (:steam,:name,:pdid,:tribe,'Tribo',:server,'2026-12-01 12:00:00')"),
-                   dict(steam=steam, server=server, name=name, pdid=str(pdid), tribe=str(tribe)))
+        db.execute(text("INSERT INTO game_players VALUES (:steam,:name,:pdid,:tribe,'Tribo',:server,:seen)"),
+                   dict(steam=steam, server=server, name=name, pdid=str(pdid), tribe=str(tribe), seen=seen))
     db.commit()
 
 

@@ -10,7 +10,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lumo_gateway import LumoGatewayRunner
-from chat_arkland_discord import ChatDiscordTransport
 
 
 def make_runner(settings: dict[str, object]) -> LumoGatewayRunner:
@@ -104,25 +103,3 @@ def test_gateway_dispatches_messages_to_chat_transport_when_enabled(monkeypatch:
     assert calls == ["incoming"]  # no duplicate dispatch from on_message and _on_message
     assert runner.snapshot()["state"] == "stopped"
     assert runner.snapshot()["chat_channel_mirror"] == {"enabled": True, "ready": True}
-
-
-@pytest.mark.xfail(strict=True, reason="ChatDiscordTransport.normalizes() never checked lumo_game_chat_enabled (main and v1.12.52 are identical); decide whether capture must stop when Lumo game chat is disabled")
-def test_discord_capture_requires_the_explicit_game_chat_channel() -> None:
-    settings = {
-        "lumo_game_chat_enabled": True,
-        "lumo_guild_id": "76543210987654321",
-        "lumo_game_chat_channel_id": "98765432109876543",
-    }
-    transport = ChatDiscordTransport(lambda: settings)
-    client = SimpleNamespace(user=SimpleNamespace(id=123))
-    message = SimpleNamespace(
-        guild=SimpleNamespace(id=76543210987654321),
-        channel=SimpleNamespace(id=98765432109876543),
-        author=SimpleNamespace(id=456, bot=False),
-        webhook_id=None,
-    )
-
-    assert transport.normalizes(client, message)
-    settings["lumo_game_chat_enabled"] = False
-    assert not transport.normalizes(client, message)
-

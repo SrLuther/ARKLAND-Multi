@@ -565,3 +565,114 @@ def test_item_rule_is_saved_in_every_map(tmp_path, monkeypatch):
     assert [r["ok"] for r in results] == [True, True]
     for server_id in ("map-01", "map-02"):
         assert rules_for(server_id) == [{"class_path": snapshot["class_path"], "stack": 50}]
+
+
+def _single_map(tmp_path, monkeypatch):
+    from moderation_cooldown import configure_server_catalog
+
+    plugin = tmp_path / "s" / "ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation"
+    plugin.mkdir(parents=True)
+    (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+    (plugin / "Moderation.dll").touch()
+    configure_server_catalog(lambda: [{"server_id": "map-01", "label": "01 Map",
+                                       "rcon_port": 32331, "plugin_config_path": str(plugin / "config.json")}])
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    monkeypatch.delenv("MODERATION_PILOT05_ROOT", raising=False)
+
+
+def test_blank_draft_field_clears_saved_map_rule_field(tmp_path, monkeypatch):
+    """Regression: a null (blank) cooldown must drop the stored value, not keep the last one."""
+    from moderation_cooldown import rules_for, save_report
+
+    _single_map(tmp_path, monkeypatch)
+    snapshot = {"server_id": "map-01", "class_path": "/Game/Items/Potion.Potion_C"}
+    save_report(snapshot, {"stack": 100000, "stack_weight": 100, "cooldown_seconds": 0})
+    save_report(snapshot, {"stack": 100000, "stack_weight": 100, "cooldown_seconds": None})
+    assert rules_for("map-01") == [{"class_path": snapshot["class_path"], "stack": 100000, "stack_weight": 100}]
+
+
+def test_blank_draft_field_clears_field_in_every_map(tmp_path, monkeypatch):
+    from moderation_cooldown import rules_for, save_report_all_maps
+
+    _single_map(tmp_path, monkeypatch)
+    snapshot = {"class_path": "/Game/Items/Potion.Potion_C"}
+    save_report_all_maps(snapshot, {"stack": 10, "cooldown_seconds": 0})
+    save_report_all_maps(snapshot, {"stack": 10, "cooldown_seconds": None})
+    assert rules_for("map-01") == [{"class_path": snapshot["class_path"], "stack": 10}]
+
+
+def _two_maps(tmp_path, monkeypatch):
+    from moderation_cooldown import configure_server_catalog
+
+    catalog = []
+    for number in (1, 2):
+        plugin = tmp_path / f"s{number}" / "ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation"
+        plugin.mkdir(parents=True)
+        (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+        (plugin / "Moderation.dll").touch()
+        catalog.append({"server_id": f"map-0{number}", "label": f"0{number} Map",
+                        "rcon_port": 32330 + number, "plugin_config_path": str(plugin / "config.json")})
+    configure_server_catalog(lambda: catalog)
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    monkeypatch.delenv("MODERATION_PILOT05_ROOT", raising=False)
+
+
+def test_delete_rules_removes_only_selected_classes_from_chosen_maps(tmp_path, monkeypatch):
+    from moderation_cooldown import delete_rules, rules_for, save_report_all_maps
+
+    _two_maps(tmp_path, monkeypatch)
+    potion = {"class_path": "/Game/Items/Potion.Potion_C"}
+    essence = {"class_path": "/Game/Items/Essence.Essence_C"}
+    save_report_all_maps(potion, {"stack": 10, "cooldown_seconds": 0})
+    save_report_all_maps(essence, {"stack": 20})
+
+    results = delete_rules(["/game/items/potion.potion_c"], ["map-01"])
+
+    assert results == [{"id": "map-01", "ok": True, "removed": 1}]
+    assert [r["class_path"] for r in rules_for("map-01")] == [essence["class_path"]]
+    assert len(rules_for("map-02")) == 2
+
+
+def test_delete_rules_is_idempotent_and_reports_missing_rules(tmp_path, monkeypatch):
+    from moderation_cooldown import delete_rules, rules_for
+
+    _two_maps(tmp_path, monkeypatch)
+    results = delete_rules(["/Game/Items/Nope.Nope_C"], ["map-01", "map-02"])
+    assert [(r["ok"], r["removed"]) for r in results] == [(True, 0), (True, 0)]
+    assert rules_for("map-01") == []
+
+
+def test_delete_rules_validates_selection(tmp_path, monkeypatch):
+    from moderation_cooldown import delete_rules
+
+    _two_maps(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        delete_rules([], ["map-01"])
+    with pytest.raises(ValueError):
+        delete_rules(["/Game/Items/A.A_C"], ["unknown-map"])
+
+
+def test_map_delete_route_removes_rule_and_requires_origin(tmp_path, monkeypatch):
+    from moderation_cooldown import rules_for, save_report_all_maps
+
+    _two_maps(tmp_path, monkeypatch)
+    item = {"class_path": "/Game/Items/Potion.Potion_C"}
+    save_report_all_maps(item, {"stack": 10})
+    catalog = [{"server_id": f"map-0{n}", "label": f"0{n} Map", "rcon_port": 32330 + n,
+                "plugin_config_path": str(tmp_path / f"s{n}/ShooterGame/Binaries/Win64/ArkApi/Plugins/Moderation/config.json")}
+               for n in (1, 2)]
+    app = Flask(__name__)
+    register_moderation_routes(
+        app, db_ready=lambda: True, session_factory=lambda: None,
+        admin_required=lambda fn: fn, api_key_required=lambda: (lambda fn: fn),
+        steam_id_from_session=lambda: ADMIN, is_admin_steamid=lambda sid: sid == ADMIN,
+        load_servers=lambda: catalog,
+    )
+    client = app.test_client()
+    payload = {"items": [item["class_path"]], "targets": ["map-01", "map-02"]}
+    assert client.post("/api/admin/moderation/item-maps/delete", json=payload).status_code == 403
+    response = client.post("/api/admin/moderation/item-maps/delete", json=payload,
+                           headers={"Origin": "https://arkland.com.br"})
+    assert response.status_code == 200
+    assert [r["removed"] for r in response.get_json()["results"]] == [1, 1]
+    assert rules_for("map-01") == rules_for("map-02") == []

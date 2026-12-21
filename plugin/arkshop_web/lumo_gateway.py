@@ -28,6 +28,11 @@ log = logging.getLogger("arkshop_web.lumo.gateway")
 _UTC = timezone.utc
 _AUTO_TYPES = ("betland", "polls")
 _MAIN_ANNOUNCEMENT_INTERVAL = timedelta(hours=6)
+# Carimbos do último envio automático. O canal de interação usa os do canal
+# principal; quando ele é também o canal do Chat do Jogo, os do jogo contam igual.
+_MAIN_STAMP_KEYS = ('lumo_last_auto_announcement_at', 'lumo_auto_betland_last_at', 'lumo_auto_polls_last_at')
+_GAME_STAMP_KEYS = ('lumo_game_last_auto_announcement_at', 'lumo_game_auto_betland_last_at', 'lumo_game_auto_polls_last_at')
+_WAIT_CONVERSATION_RETRY = timedelta(minutes=5)
 
 
 class _GameAudienceDeferred(Exception):
@@ -75,6 +80,10 @@ class LumoGatewayRunner:
         self._announcements = 0
         self._game_audience = {'state': 'not_checked', 'checked_at': '', 'confirmed_players': 0}
         self._main_announcement_gate = {'state': 'not_checked', 'checked_at': ''}
+        # Estado de espera em memória: audita/grava só quando o estado muda (WEB-02).
+        self._own_id = ''
+        self._defer_state: dict[str, str] = {}
+        self._defer_until: dict[str, datetime] = {}
         self._last_greeting: dict[str, str] = {}
         self._user_last: dict[str, float] = {}
         self._trigger_last: dict[str, float] = {}
@@ -647,72 +656,52 @@ class LumoGatewayRunner:
         if channel is None:
             return
         now = datetime.now(_UTC)
-        shared_game_channel = str(channel.id) == str(config.get('lumo_game_chat_channel_id') or '')
-        if not shared_game_channel:
-            await self._main_scheduler_tick(client, channel, config, now)
-            return
-        if shared_game_channel:
-            not_before = _parse_utc(config.get('lumo_game_announcements_not_before'))
-            if not_before and not_before > now:
-                return
-        for category in _AUTO_TYPES:
-            enabled = bool(config.get(f"lumo_auto_{category}_enabled"))
-            state_key = f"lumo_auto_{category}_next_at"
-            if not enabled:
-                if config.get(state_key):
-                    config[state_key] = ""
-                    self._save_settings(config)
-                continue
-            data = await self._get_data(category)
-            active = (bool(data.get("enabled")) and bool(data.get("campaign")) and str((data.get("campaign") or {}).get("status") or "").upper() == "ACTIVE") if category == "betland" else bool(data.get("polls"))
-            if not data.get("ok") or not active:
-                if config.get(state_key):
-                    config[state_key] = ""
-                    self._save_settings(config)
-                continue
-            due = _parse_utc(config.get(state_key))
-            if due is None:
-                # A new activity begins a fresh persistent randomized interval.
-                config[state_key] = _utc_iso(now + timedelta(minutes=random.randint(180, 240)))
-                self._save_settings(config)
-                continue
-            if due > now:
-                continue
-            last_auto = _parse_utc(config.get("lumo_last_auto_announcement_at"))
-            if last_auto and now - last_auto < timedelta(minutes=15):
-                config[state_key] = _utc_iso(last_auto + timedelta(minutes=random.randint(15, 20)))
-                self._save_settings(config)
-                continue
-            match = TriggerMatch("BETLAND", "automatic_announcement") if category == "betland" else TriggerMatch("VOTACAO", "automatic_announcement")
-            if shared_game_channel:
-                try:
-                    await self._require_game_audience(category.upper())
-                except _GameAudienceDeferred as deferred:
-                    self._defer_game_audience(config, deferred)
-                    return
-            try:
-                title, description = build_response(match, data, config)
-                import discord
-                embed = discord.Embed.from_dict(make_embed_payload(title, description))
-                embed.set_author(name="Lumo • Assistente oficial da ARKLAND", icon_url="https://arkland.com.br/lumo-avatar.png")
-                sent = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-                published = _utc_iso(now)
-                config[f"lumo_auto_{category}_last_at"] = published
-                config[f"lumo_auto_{category}_last_result"] = "success"
-                config[state_key] = _utc_iso(now + timedelta(minutes=random.randint(180, 240)))
-                config["lumo_last_auto_announcement_at"] = published
-                if shared_game_channel:
-                    self._mark_game_announcement(config, now)
-                self._save_settings(config)
-                self._last_announcement = published
-                self._announcements += 1
-                self._audit("lumo_automatic_announcement", status="success", trigger=category, channel_id=str(channel.id), discord_message_id=str(getattr(sent, "id", "")))
-            except Exception as exc:
-                config[f"lumo_auto_{category}_last_result"] = "failed"
-                config[f"lumo_auto_{category}_last_error"] = type(exc).__name__
-                config[state_key] = _utc_iso(now + timedelta(minutes=15))
-                self._save_settings(config)
-                self._audit("lumo_automatic_announcement", status="failed", trigger=category, channel_id=str(channel.id), reason=type(exc).__name__)
+        shared = self._is_shared_channel(config, channel)
+        # Mesmas regras (6 h globais, gate de conversa humana, uma pauta pendente)
+        # no canal próprio e no canal compartilhado com o Chat do Jogo.
+        await self._main_scheduler_tick(client, channel, config, now, shared=shared)
+
+    @staticmethod
+    def _is_shared_channel(config: dict[str, Any], channel: Any) -> bool:
+        """True quando o canal de interação é o mesmo canal do Chat do Jogo."""
+        game_id = str(config.get('lumo_game_chat_channel_id') or '')
+        return bool(game_id) and str(getattr(channel, 'id', '')) == game_id
+
+    @staticmethod
+    def _last_automatic_at(config: dict[str, Any], *, shared: bool) -> datetime | None:
+        """Último anúncio automático conhecido que ocupa o canal de interação."""
+        keys = _MAIN_STAMP_KEYS + (_GAME_STAMP_KEYS if shared else ())
+        values = [_parse_utc(config.get(key)) for key in keys]
+        return max((value for value in values if value), default=None)
+
+    async def _channel_activity_state(self, own_id: str, channel: Any, *, shared: bool) -> str:
+        """Lê o histórico REST: 'ready' só quando a última mensagem é de uma pessoa."""
+        if not own_id:
+            return 'unavailable'
+        try:
+            async for message in channel.history(limit=1):
+                author = getattr(message, 'author', None)
+                author_id = str(getattr(author, 'id', '') or '')
+                if author_id == own_id:
+                    # Eco do chat do jogo publicado pela ponte é conversa, não anúncio.
+                    return 'ready' if shared and self._chat_transport.is_relay_message(message) else 'waiting_for_conversation'
+                if author_id and not getattr(author, 'bot', True) and not getattr(message, 'webhook_id', None):
+                    return 'ready'
+                return 'ready' if shared and getattr(message, 'webhook_id', None) and not getattr(author, 'bot', False) else 'waiting_for_conversation'
+            return 'ready'  # Empty channel permits its first announcement.
+        except Exception:
+            return 'unavailable'
+
+    def _note_deferral(self, scope: str, state: str, now: datetime, retry: timedelta) -> bool:
+        """Registra a espera; devolve True só na primeira vez de cada estado."""
+        first = self._defer_state.get(scope) != state
+        self._defer_state[scope] = state
+        self._defer_until[scope] = now + retry
+        return first
+
+    def _deferred(self, scope: str, now: datetime) -> bool:
+        until = self._defer_until.get(scope)
+        return bool(until and now < until)
 
     def _save_main_schedule(self, config: dict[str, Any], updates: dict[str, Any]) -> None:
         # Merge only scheduler state; do not overwrite concurrent admin changes.
@@ -721,19 +710,22 @@ class LumoGatewayRunner:
         self._save_settings(latest)
         config.update(updates)
 
-    async def _main_scheduler_tick(self, client: Any, channel: Any, config: dict[str, Any], now: datetime) -> None:
-        """Independent community channel: six hours globally, one pending topic."""
-        if not config.get('lumo_assistant_enabled'):
+    async def _main_scheduler_tick(self, client: Any, channel: Any, config: dict[str, Any], now: datetime,
+                                   *, shared: bool = False) -> None:
+        """Canal de interação: seis horas globais, uma pauta pendente, só após conversa humana."""
+        if not (config.get('lumo_assistant_enabled') or (shared and config.get('lumo_game_chat_enabled'))):
             return
-        last_values = [_parse_utc(config.get(key)) for key in (
-            'lumo_last_auto_announcement_at', 'lumo_auto_betland_last_at', 'lumo_auto_polls_last_at')]
-        last_auto = max((value for value in last_values if value), default=None)
+        last_auto = self._last_automatic_at(config, shared=shared)
         if last_auto and now < last_auto + _MAIN_ANNOUNCEMENT_INTERVAL:
             self._main_announcement_gate = {'state': 'cooldown', 'checked_at': ''}
             return
         retry_at = _parse_utc(config.get('lumo_main_announcements_not_before'))
-        if retry_at and retry_at > now:
+        if (retry_at and retry_at > now) or self._deferred('main', now):
             return
+        if shared:
+            not_before = _parse_utc(config.get('lumo_game_announcements_not_before'))
+            if not_before and not_before > now:
+                return
         candidates = []
         for category in (*_AUTO_TYPES, *COMMUNITY_ANNOUNCEMENTS):
             state_key = f'lumo_auto_{category}_next_at'
@@ -766,30 +758,20 @@ class LumoGatewayRunner:
         import discord
         embed = discord.Embed.from_dict(make_embed_payload(title, description))
         embed.set_author(name='Lumo • Assistente oficial da ARKLAND', icon_url='https://arkland.com.br/lumo-avatar.png')
-        state = 'unavailable'
-        try:
-            own_id = str(getattr(getattr(client, 'user', None), 'id', '') or '')
-            if own_id:
-                # REST history, not last_message_id or Gateway memory: survives restarts.
-                async for message in channel.history(limit=1):
-                    author = getattr(message, 'author', None)
-                    author_id = str(getattr(author, 'id', '') or '')
-                    if author_id == own_id:
-                        state = 'waiting_for_conversation'
-                    elif author_id and not getattr(author, 'bot', True) and not getattr(message, 'webhook_id', None):
-                        state = 'ready'
-                    else:
-                        state = 'waiting_for_conversation'
-                    break
-                else:
-                    state = 'ready'  # Empty channel permits its first announcement.
-        except Exception:
-            state = 'unavailable'
+        state = await self._channel_activity_state(str(getattr(getattr(client, 'user', None), 'id', '') or ''), channel, shared=shared)
+        if state == 'ready' and shared:
+            try:
+                await self._require_game_audience(category.upper())
+            except _GameAudienceDeferred as deferred:
+                state = 'deferred_' + deferred.state
         self._main_announcement_gate = {'state': state, 'checked_at': _utc_iso()}
         if state != 'ready':
-            self._save_main_schedule(config, {'lumo_main_announcements_not_before': _utc_iso(now + timedelta(seconds=60))})
-            self._audit('lumo_automatic_announcement', status='deferred_' + state,
-                        trigger=category, channel_id=str(channel.id))
+            retry = timedelta(seconds=60) if state in ('unavailable',) or state.startswith('deferred_') else _WAIT_CONVERSATION_RETRY
+            if self._note_deferral('main', state, now, retry):
+                # Primeira espera deste estado: persiste e audita uma única vez.
+                self._save_main_schedule(config, {'lumo_main_announcements_not_before': _utc_iso(now + retry)})
+                self._audit('lumo_automatic_announcement', status='deferred_' + state.removeprefix('deferred_'),
+                            trigger=category, channel_id=str(channel.id))
             return
         try:
             sent = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
@@ -804,6 +786,8 @@ class LumoGatewayRunner:
                 'lumo_main_announcements_not_before': '',
             })
             self._main_announcement_gate = {'state': 'cooldown', 'checked_at': _utc_iso()}
+            self._defer_state.pop('main', None)
+            self._defer_until.pop('main', None)
             self._last_announcement = published
             self._announcements += 1
             self._audit('lumo_automatic_announcement', status='success', trigger=category,
@@ -818,6 +802,10 @@ class LumoGatewayRunner:
                         channel_id=str(channel.id), reason=type(exc).__name__)
 
     async def _game_scheduler_tick(self, client: Any, config: dict[str, Any]) -> None:
+        now = datetime.now(_UTC)
+        if self._deferred('game', now):
+            return
+        self._own_id = str(getattr(getattr(client, 'user', None), 'id', '') or '')
         try:
             await self._game_scheduler_ready_tick(client, config)
         except _GameAudienceDeferred as deferred:
@@ -826,7 +814,17 @@ class LumoGatewayRunner:
     def _defer_game_audience(self, config: dict[str, Any], deferred: _GameAudienceDeferred) -> None:
         # Keep the pending category, topic and last-success timestamp intact.
         # One persistent retry gate prevents polling empty maps every 15 s.
-        config['lumo_game_announcements_not_before'] = _utc_iso(datetime.now(_UTC) + timedelta(seconds=60))
+        now = datetime.now(_UTC)
+        if deferred.state == 'cooldown':
+            last = self._last_automatic_at(config, shared=True)
+            retry = max(timedelta(seconds=60), (last + _MAIN_ANNOUNCEMENT_INTERVAL - now) if last else timedelta(0))
+        elif deferred.state == 'waiting_for_conversation':
+            retry = _WAIT_CONVERSATION_RETRY
+        else:
+            retry = timedelta(seconds=60)
+        if not self._note_deferral('game', deferred.state, now, retry):
+            return  # Mesmo estado de antes: espera só em memória, sem gravar nem auditar (WEB-02).
+        config['lumo_game_announcements_not_before'] = _utc_iso(now + retry)
         latest = self._load_settings()
         latest['lumo_game_announcements_not_before'] = config['lumo_game_announcements_not_before']
         self._save_settings(latest)
@@ -845,8 +843,8 @@ class LumoGatewayRunner:
         now = datetime.now(_UTC)
         last_auto = _parse_utc(config.get("lumo_game_last_auto_announcement_at"))
         not_before = _parse_utc(config.get("lumo_game_announcements_not_before"))
-        if last_auto and (not_before is None or not_before < last_auto + timedelta(minutes=15)):
-            not_before = last_auto + timedelta(minutes=random.randint(15, 20))
+        if last_auto and (not_before is None or not_before < last_auto + _MAIN_ANNOUNCEMENT_INTERVAL):
+            not_before = last_auto + _MAIN_ANNOUNCEMENT_INTERVAL
             config["lumo_game_announcements_not_before"] = _utc_iso(not_before)
             self._save_settings(config)
         if not_before and not_before > now:
@@ -954,7 +952,7 @@ class LumoGatewayRunner:
     @staticmethod
     def _mark_game_announcement(config: dict[str, Any], now: datetime) -> None:
         config["lumo_game_last_auto_announcement_at"] = _utc_iso(now)
-        config["lumo_game_announcements_not_before"] = _utc_iso(now + timedelta(minutes=random.randint(15, 20)))
+        config["lumo_game_announcements_not_before"] = _utc_iso(now + _MAIN_ANNOUNCEMENT_INTERVAL)
 
     async def _send_game_announcement(self, channel: Any, topic: str, now: datetime, config: dict[str, Any], *, next_minutes: int) -> bool:
         return await self._send_game_text(channel, GAME_CHAT_REPLIES[topic], f"AUTO_{topic}", config)
@@ -966,16 +964,31 @@ class LumoGatewayRunner:
             self._audit("lumo_game_announcement", status="message_too_long", trigger=topic, channel_id=str(channel.id))
             return False
         await self._require_game_audience(topic)
+        await self._require_shared_channel_gate(channel, config, topic)
         try:
             sent = await channel.send(message, allowed_mentions=__import__("discord").AllowedMentions.none())
             self._last_announcement = _utc_iso()
             self._announcements += 1
+            self._defer_state.pop('game', None)
+            self._defer_until.pop('game', None)
             self._audit("lumo_game_announcement", status="success", trigger=topic, channel_id=str(channel.id), discord_message_id=str(getattr(sent, "id", "")))
             return True
         except Exception as exc:
             self._audit("lumo_game_announcement", status="failed", trigger=topic, channel_id=str(channel.id), reason=type(exc).__name__)
             log.warning("Anúncio do Chat do Jogo não enviado (%s)", type(exc).__name__)
             return False
+
+    async def _require_shared_channel_gate(self, channel: Any, config: dict[str, Any], topic: str) -> None:
+        """Canal compartilhado: o anúncio do jogo segue as regras do canal de interação (6 h + conversa)."""
+        if not self._is_shared_channel(config, channel) or str(config.get('lumo_interaction_channel_id') or '') != str(channel.id):
+            return
+        now = datetime.now(_UTC)
+        last = self._last_automatic_at(config, shared=True)
+        if last and now < last + _MAIN_ANNOUNCEMENT_INTERVAL:
+            raise _GameAudienceDeferred('cooldown', topic)
+        state = await self._channel_activity_state(self._own_id, channel, shared=True)
+        if state != 'ready':
+            raise _GameAudienceDeferred(state, topic)
 
     async def _require_game_audience(self, topic: str) -> None:
         audience = await self._get_data('game_audience', fresh=True)
