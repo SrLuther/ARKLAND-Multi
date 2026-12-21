@@ -1,0 +1,10 @@
+{
+  "WebUrl": "https://arkland.com.br",
+  "ApiKey": "",
+  "ServerId": "",
+  "ServerName": "",
+  "AdminSteamIds": [],
+  "EnableItemManager": false,
+  "EnableItemAttributes": false,
+  "AllowInsecureLocalTest": false
+}

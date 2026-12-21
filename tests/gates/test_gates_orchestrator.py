@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from .gates_helpers import SCRIPTS, commit, git, init_repo, run_script, write
+from .gates_helpers import GUARD_FILES, SCRIPTS, commit, git, init_repo, make_executor_evidence, run_script, write
 
 SCRIPT = SCRIPTS / "check_release_gates.py"
 STUBS = ("check_release_continuity.py", "check_secrets.py", "check_test_integrity.py",
@@ -27,6 +27,8 @@ def env(tmp_path: Path) -> dict[str, Path]:
     write(repo, "README.md", "x\n")
     write(repo, ".gitignore", ".local/\n")
     write(repo, DLL, b"dll-v1")
+    for rel in GUARD_FILES:  # arquivos da guarda ficam no commit base (a evidencia do executor registra o hash deles)
+        write(repo, rel, f"# guarda ficticia {rel}\n")
     commit(repo, "base")
     git(repo, "branch", "base")
     stubs = tmp_path / "stubs"
@@ -39,16 +41,11 @@ def env(tmp_path: Path) -> dict[str, Path]:
 
 
 def _evidence(repo: Path, **over: object) -> Path:
-    log = repo / ".local/evidence/suite.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_bytes(b"log da suite")
-    data: dict[str, object] = {"exit_code": 0, "passed": 10, "failed": 0, "errors": 0, "skipped": 1,
-                               "isolated": True, "commit": git(repo, "rev-parse", "HEAD"),
-                               "log": "suite.log", "log_sha256": _sha(b"log da suite")}
-    data.update(over)
-    path = repo / ".local/evidence/full_suite_result.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
-    return path
+    path = make_executor_evidence(repo, repo / ".local/evidence", "suite.log", **over)
+    final = repo / ".local/evidence/full_suite_result.json"
+    final.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    path.unlink()
+    return final
 
 
 def _run(env: dict[str, Path], *extra: str):

@@ -221,6 +221,41 @@ def test_unauthorized_external_access_invalidates_evidence(tmp_path: Path) -> No
     assert any("socket" in m for m in ev["handshake_end"]["violation_messages"])
 
 
+def test_child_process_violation_is_logged_and_invalidates_evidence(tmp_path: Path) -> None:
+    """R-08: violacao ocorrida num processo FILHO (guarda herdada via sitecustomize) tambem invalida a evidencia."""
+    proc, ev = _violation_case(tmp_path, f"""
+        import subprocess, sys
+        def test_child():
+            code = "open('{(tmp_path / 'p' / 'child_escaped.txt').as_posix()}', 'w').write('x')"
+            subprocess.run([sys.executable, "-c", code])
+        """)
+    assert proc.returncode == 73 and ev["isolation_valid"] is False, (proc.stdout + proc.stderr)[-800:]
+    assert any("processo filho" in m for m in ev["handshake_end"]["violation_messages"])
+    assert not (tmp_path / "p" / "child_escaped.txt").exists()
+
+
+def test_evidence_records_forbidden_roots_independent_of_env(tmp_path: Path) -> None:
+    """R-04: raizes reais derivadas de Known Folders; evidencia lista so caminhos-padrao (sem conteudo)."""
+    proj = make_project(tmp_path / "p", PASSING)
+    proc, ev = run_exec(proj, "-q")
+    assert proc.returncode == 0, (proc.stdout + proc.stderr)[-600:]
+    fr = ev["forbidden_read_roots"]
+    assert fr["count"] >= 1 and len(fr["sha256"]) == 64 and fr["roots"]
+
+
+def test_known_folders_ignore_redirected_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from ark_test_isolation import plugin as iso
+
+    real = iso._known_folders()
+    for var in ("APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME"):
+        monkeypatch.setenv(var, str(tmp_path / "redirected"))
+    after = iso._known_folders()
+    assert after == real
+    if os.name == "nt":
+        assert real.get("profile") and str(tmp_path) not in real["profile"]
+        assert os.path.join(real["profile"], ".ssh") in iso._real_forbidden()
+
+
 def test_subprocess_without_isolation_invalidates_evidence(tmp_path: Path) -> None:
     proc, ev = _violation_case(tmp_path, """
         import subprocess, sys

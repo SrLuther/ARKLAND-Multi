@@ -152,3 +152,22 @@ def test_bootstrap_refuses_network_without_explicit_flag() -> None:
 def test_historical_baseline_v1_is_preserved() -> None:
     v1 = json.loads((ROOT / "docs/audits/static_baseline/baseline.json").read_text(encoding="utf-8"))
     assert v1["schema"] == 1 and v1["totals"] == {"ruff": 166, "mypy": 492, "pyright": 3508}
+
+
+def test_environment_drift_detects_python_and_package_changes() -> None:
+    base = {"python": "3.12.9", "packages_sha256": "a" * 64}
+    assert sab.environment_drift(base, dict(base)) == []
+    d = sab.environment_drift(base, {"python": "3.13.1", "packages_sha256": "b" * 64})
+    assert len(d) == 2 and any(x.startswith("python") for x in d) and any(x.startswith("packages_sha256") for x in d)
+
+
+def test_compare_blocks_on_environment_drift_unless_allowed(fake_repo: Path) -> None:
+    out = fake_repo / "docs/audits/static_baseline/baseline_v2.json"
+    assert _sab(fake_repo, "measure", "--out", str(out.relative_to(fake_repo))).returncode == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    data["environment"]["packages_sha256"] = "f" * 64
+    out.write_text(json.dumps(data), encoding="utf-8")
+    r = _sab(fake_repo, "compare")
+    assert r.returncode == 1 and "ambiente de análise difere" in r.stderr
+    ok = _sab(fake_repo, "compare", "--allow-env-drift")
+    assert ok.returncode == 0 and "AVISO: ambiente de análise difere" in ok.stderr

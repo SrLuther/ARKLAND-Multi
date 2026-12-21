@@ -13,6 +13,7 @@ _ISO_ROOT = Path(__file__).resolve().parents[3]
 if str(_ISO_ROOT) not in sys.path:
     sys.path.insert(0, str(_ISO_ROOT))
 from ark_test_isolation import require_active  # noqa: E402
+from ark_test_isolation.userdirs import redirect_user_dirs  # noqa: E402
 
 require_active()
 
@@ -97,3 +98,9 @@ def db_session(tmp_path):
         yield db
     finally:
         db.close()
+
+
+@pytest.fixture(autouse=True)
+def _redirect_user_dirs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """WEB-09: APPDATA/LOCALAPPDATA/USERPROFILE/HOME por teste em tmp (nunca credenciais/estado reais do operador)."""
+    redirect_user_dirs(monkeypatch, tmp_path_factory.mktemp("userdirs"))

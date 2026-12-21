@@ -112,6 +112,86 @@ def _evidence_commit_problems(root: Path, commit: object) -> list[str]:
     return []
 
 
+EXECUTOR_GUARD_FILES = ("ark_test_isolation/__init__.py", "ark_test_isolation/guard.py", "ark_test_isolation/plugin.py",
+                        "ark_test_isolation/_sitecustomize.py", "ark_test_isolation/selftest.py", "pytest.ini",
+                        "scripts/run_tests_isolated.py")
+
+
+def _canon_sha(data: dict[str, object]) -> str:
+    """Digest canônico idêntico ao do executor (campo evidence_sha256); 'binding' é acrescentado depois."""
+    blob = json.dumps({k: v for k, v in data.items() if k not in ("evidence_sha256", "binding")}, sort_keys=True,
+                      ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _junit_counts(raw: bytes) -> dict[str, int] | None:
+    import xml.etree.ElementTree as ET  # noqa: S405 - arquivo local gerado pelo executor, hash já conferido
+
+    try:
+        root = ET.fromstring(raw)  # noqa: S314
+    except ET.ParseError:
+        return None
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    if not suites:
+        return None
+    tests = sum(int(s.get("tests", 0)) for s in suites)
+    failed = sum(int(s.get("failures", 0)) for s in suites)
+    errors = sum(int(s.get("errors", 0)) for s in suites)
+    skipped = sum(int(s.get("skipped", 0)) for s in suites)
+    return {"passed": tests - failed - errors - skipped, "failed": failed, "errors": errors, "skipped": skipped,
+            "tests_total": tests}
+
+
+def _executor_evidence_problems(root: Path, data: dict[str, object], log_path: Path | None) -> list[str]:
+    """Campos fortes da evidência do executor oficial, RECALCULADOS (digest, contagens do junit, hashes da guarda)."""
+    out: list[str] = []
+    if data.get("schema_version") != 1:
+        out.append("executor: schema_version desconhecido")
+    if data.get("evidence_sha256") != _canon_sha(data):
+        out.append("executor: digest canônico diverge (conteúdo adulterado ou manuscrito)")
+    if data.get("isolation_valid") is not True:
+        out.append("executor: isolation_valid != true")
+    if data.get("pytest_exit_code") != 0 or data.get("invalid_reasons"):
+        out.append("executor: pytest_exit_code != 0 ou invalid_reasons não vazio")
+    if data.get("nested") is not False:
+        out.append("executor: execução aninhada ou sem declaração de aninhamento")
+    if data.get("dirty") is not False or data.get("provenance_complete") is not True:
+        out.append("executor: árvore suja/proveniência incompleta (evidência não representa o commit)")
+    if data.get("selection_narrowed") is not False:
+        out.append("executor: seleção parcial (não é a suíte integral)")
+    if data.get("suite") != "all":
+        out.append(f"executor: suíte {data.get('suite')!r} != 'all' (exigida para release)")
+    st, end = data.get("selftest"), data.get("handshake_end")
+    if not isinstance(st, dict) or st.get("passed") is not True:
+        out.append("executor: autoteste da proteção não comprovado")
+    if (not isinstance(end, dict) or end.get("violations") != 0 or end.get("guard_blocks_at_end") is not True
+            or end.get("guard_tampered")):
+        out.append("executor: registro final da guarda ausente, com violações ou adulterada")
+    guard = data.get("guard_files_sha256")
+    if not isinstance(guard, dict) or set(EXECUTOR_GUARD_FILES) - set(guard):
+        out.append("executor: guard_files_sha256 ausente/incompleto")
+    else:
+        for rel, want in sorted(guard.items()):
+            f = root / rel
+            try:
+                have = hashlib.sha256(f.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            except OSError:
+                have = None
+            if want is None or have != want:
+                out.append(f"executor: arquivo de guarda mudou/ausente desde a execução: {rel}")
+    if log_path is not None and log_path.is_file():
+        counts = _junit_counts(log_path.read_bytes())
+        if counts is None:
+            out.append("executor: junit ilegível")
+        else:
+            bad = [k for k, v in counts.items() if data.get(k) != v]
+            if bad:
+                out.append(f"executor: contagens divergem do junit recalculado: {bad}")
+        if data.get("junit_sha256") != data.get("log_sha256"):
+            out.append("executor: junit_sha256 != log_sha256")
+    return out
+
+
 def gate_full_suite(root: Path, evidence: Path) -> Gate:
     name = "full_suite"
     if not evidence.is_file():
@@ -120,6 +200,11 @@ def gate_full_suite(root: Path, evidence: Path) -> Gate:
         data = json.loads(evidence.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return Gate(name, FAIL, f"evidência ilegível: {exc}")
+    if not isinstance(data, dict):
+        return Gate(name, FAIL, "evidência não é objeto JSON")
+    if data.get("tool") != "run_tests_isolated":
+        return Gate(name, FAIL, "evidência legada/manuscrita recusada: exige tool == 'run_tests_isolated' "
+                                "(gerada por scripts/run_tests_isolated.py --suite all)")
     problems: list[str] = []
     if data.get("exit_code") != 0:
         problems.append(f"exit_code={data.get('exit_code')!r}")
@@ -133,16 +218,6 @@ def gate_full_suite(root: Path, evidence: Path) -> Gate:
             problems.append(f"{key}={data[key]}")
     if data.get("isolated") is not True:
         problems.append("execução não declara isolamento ativo")
-    if data.get("tool") == "run_tests_isolated":
-        # Evidência do executor oficial: campos fortes obrigatórios (Fase 1.1).
-        if data.get("isolation_valid") is not True:
-            problems.append("executor: isolation_valid != true")
-        if data.get("nested") is not False:
-            problems.append("executor: execução aninhada ou sem declaração de aninhamento")
-        if data.get("dirty") is not False:
-            problems.append("executor: árvore suja (evidência não representa o commit)")
-        if data.get("selection_narrowed") is not False:
-            problems.append("executor: seleção parcial (não é a suíte integral)")
     problems.extend(_evidence_commit_problems(root, data.get("commit")))
     log_ref = data.get("log")
     log_path = (evidence.parent / log_ref) if isinstance(log_ref, str) else None
@@ -150,9 +225,10 @@ def gate_full_suite(root: Path, evidence: Path) -> Gate:
         problems.append("log referenciado ausente")
     elif _sha256(log_path) != data.get("log_sha256"):
         problems.append("hash do log diverge")
+    problems.extend(_executor_evidence_problems(root, data, log_path))
     if problems:
         return Gate(name, FAIL, "; ".join(problems))
-    return Gate(name, PASS, f"passed={data['passed']} skipped={data['skipped']} (isolada, commit == HEAD)")
+    return Gate(name, PASS, f"passed={data['passed']} skipped={data['skipped']} (executor oficial, commit == HEAD)")
 
 
 def _changed_dlls(root: Path, base: str | None) -> list[str] | None:

@@ -50,16 +50,61 @@ def _abort(msg: str) -> pytest.UsageError:
     return pytest.UsageError(f"ARKLAND-ISOLAMENTO (fail-closed): {msg}")
 
 
+def _known_folders() -> dict[str, str]:
+    """Pastas reais do perfil via Known Folders (Windows) ou ``pwd`` (POSIX), independentes do ambiente atual.
+
+    O executor redireciona APPDATA/USERPROFILE/etc. para o sandbox; derivar as raizes proibidas so dessas
+    variaveis tornaria a lista vazia/errada se o processo ja nascesse redirecionado.
+    """
+    out: dict[str, str] = {}
+    if sys.platform == "win32":
+        import ctypes
+        import uuid
+        from ctypes import wintypes
+
+        ids = {"profile": "5E6C858F-0E22-4760-9AFE-EA3317B67173",
+               "roaming": "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D",
+               "local": "F1B32785-6FBA-4FCF-9D55-7B8E7F157091",
+               "programdata": "62AB5D82-FDC1-4DC3-A9DD-070D1D495D97"}
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+
+        try:
+            fn = ctypes.windll.shell32.SHGetKnownFolderPath  # type: ignore[attr-defined]  # so existe no Windows
+            fn.argtypes = [ctypes.POINTER(_GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p)]
+            for name, gid in ids.items():
+                u = uuid.UUID(gid)
+                g = _GUID(u.time_low, u.time_mid, u.time_hi_version, (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+                ptr = ctypes.c_wchar_p()
+                if fn(ctypes.byref(g), 0, None, ctypes.byref(ptr)) == 0 and ptr.value:
+                    out[name] = ptr.value
+                ctypes.windll.ole32.CoTaskMemFree(ptr)  # type: ignore[attr-defined]  # so existe no Windows
+        except (OSError, AttributeError):
+            out.clear()
+    else:
+        try:
+            import pwd
+
+            out["profile"] = pwd.getpwuid(os.getuid()).pw_dir  # type: ignore[attr-defined]  # so existe em POSIX
+        except (ImportError, KeyError):
+            pass
+    return out
+
+
 def _real_forbidden() -> list[str]:
-    """Caminhos REAIS proibidos, resolvidos antes de redefinir o env."""
+    """Caminhos REAIS proibidos (padroes do perfil real + variaveis atuais), resolvidos antes de redefinir o env."""
     out: list[str] = []
-    home = os.path.expanduser("~")
-    for var in ("APPDATA", "LOCALAPPDATA", "PROGRAMDATA"):
-        base = os.environ.get(var)
-        if base:
-            out.append(os.path.join(base, "ARKLAND-ServerManager"))
-            out.extend(glob.glob(os.path.join(glob.escape(base), "ARKLAND*")))
-            out.extend(glob.glob(os.path.join(glob.escape(base), "arkland*")))
+    kf = _known_folders()
+    home = kf.get("profile") or os.path.expanduser("~")
+    bases = [os.environ.get(v) for v in ("APPDATA", "LOCALAPPDATA", "PROGRAMDATA")]
+    bases += [kf.get("roaming"), kf.get("local"), kf.get("programdata")]
+    if kf.get("profile"):
+        bases += [os.path.join(home, "AppData", "Roaming"), os.path.join(home, "AppData", "Local")]
+    for base in {b for b in bases if b}:
+        out.append(os.path.join(base, "ARKLAND-ServerManager"))
+        out.extend(glob.glob(os.path.join(glob.escape(base), "ARKLAND*")))
+        out.extend(glob.glob(os.path.join(glob.escape(base), "arkland*")))
     for d in (".ssh", ".aws", ".azure", ".kube", ".gnupg", ".git-credentials", ".netrc",
               os.path.join(".config", "gh")):
         out.append(os.path.join(home, d))
@@ -328,6 +373,7 @@ def _tamper_check(where: str) -> None:
 def pytest_runtest_setup(item: pytest.Item) -> None:
     _tamper_check("setup")
     guard.CURRENT_TEST = item.nodeid
+    _STATE["child_log_mark"] = len(_child_log_lines())
     guard.set_network(allow_network=item.get_closest_marker("allow_network") is not None,
                       allow_mysql=item.get_closest_marker("allow_mysql") is not None)
 
@@ -336,9 +382,45 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 def pytest_runtest_teardown(item: pytest.Item) -> None:
     guard.set_network(False, False)
     try:
+        _collect_child_violations(item)
         _tamper_check("teardown")
     finally:
         guard.CURRENT_TEST = ""
+
+
+# Violacoes de FILHOS que invalidam a evidencia (escrita/leitura/rede externa/MySQL/registro/git fora das raizes).
+# As demais (politica de execucao, ex.: `git remote` recusado e tratado pelo filho) sao registradas na evidencia.
+_CHILD_BLOCKING = ("escrita", "leitura", "rede externa", "MySQL", "registro", "fora das raizes")
+_SELFTEST_DIRS = ("tests/isolation/", "tests/executor/")  # provocam violacoes DE PROPOSITO (testam a propria guarda)
+
+
+def _child_log_lines() -> list[str]:
+    """Linhas de ``<sandbox>/_exec/violations.log`` (escritas pela guarda em QUALQUER processo do sandbox)."""
+    sb = _STATE.get("sandbox")
+    if sb is None:
+        return []
+    try:
+        return (Path(sb) / "_exec" / "violations.log").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+
+
+def _collect_child_violations(item: pytest.Item) -> None:
+    """R-08: violacoes de processos FILHOS (nao o pytest) durante o teste tornam-se violacoes da sessao."""
+    new = _child_log_lines()[int(_STATE.get("child_log_mark", 0)):]
+    if item.nodeid.replace("\\", "/").startswith(_SELFTEST_DIRS):
+        return
+    me = f"[pid={os.getpid()}] "
+    for ln in new:
+        if ln.startswith(me) or ".ark_isolation_probe_" in ln:
+            continue  # do proprio pytest: ja esta em guard.VIOLATIONS
+        if any(m in ln for m in _CHILD_BLOCKING):
+            guard.VIOLATIONS.append(f"(processo filho) {ln[:300]}")  # protecao de dados: invalida a evidencia
+        else:
+            info = _STATE.setdefault("child_info", [])
+            msg = re.sub(r"^\[pid=\d+\] ", "", ln)[:200]
+            if msg not in info and len(info) < 20:
+                info.append(msg)  # politica de processos/rede local do filho (ex.: git remote): so informativo
 
 
 def _all_violations() -> list[str]:
@@ -368,4 +450,5 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if viol and int(exitstatus) == 0:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
     _write_handshake("end", {"violations": len(viol), "violation_messages": viol[:50],
+                             "child_policy_blocks": list(_STATE.get("child_info", [])),
                              "guard_blocks_at_end": still_blocks, "pytest_exitstatus": int(session.exitstatus)})
