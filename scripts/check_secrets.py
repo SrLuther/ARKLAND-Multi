@@ -142,6 +142,21 @@ def _looks_secret(value: str) -> bool:
     return has_digit or mixed or sym or _entropy(v) > 3.5
 
 
+_STRONG_KEY = re.compile(r"(?i)(webapikey|api[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key)$")
+
+
+def _opaque_alpha_secret(key: str, value: str) -> bool:
+    """Valor longo, so letras, em chave forte (ex.: WebApiKey de 31 letras minusculas).
+
+    ``_looks_secret`` descarta valores so-letras como "nomes de campo"; isso deixava passar chaves opacas
+    alfabeticas (lacuna encontrada na auditoria da Fase 1.1). Aqui exigimos chave de segredo explicita,
+    comprimento >= 20 e entropia >= 3.2 para manter baixo o falso positivo.
+    """
+    v = value.strip()
+    return (bool(_STRONG_KEY.search(key)) and len(v) >= 20 and v.isalpha() and not is_placeholder(v)
+            and _entropy(v) >= 3.2)
+
+
 def _entropy(s: str) -> float:
     if not s:
         return 0.0
@@ -196,7 +211,7 @@ def scan_text(path: str, text: str, only_lines: set[int] | None = None) -> list[
             val = m.group("dq") if m.group("dq") is not None else m.group("sq")
             if _BENIGN_KEY_SUFFIX.search(key) and not re.search(r"(?i)(passw|secret|token|key)$", key):
                 continue
-            if _looks_secret(val):
+            if _looks_secret(val) or _opaque_alpha_secret(key, val):
                 add(no, "secret-assignment", val)
         if is_env:
             for m in _ENV_ASSIGN.finditer(line):

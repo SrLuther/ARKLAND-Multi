@@ -142,3 +142,20 @@ def test_precommit_hook_calls_checker_in_staged_mode() -> None:
     hook = (REPO_ROOT / ".githooks" / "pre-commit").read_text(encoding="utf-8")
     assert "scripts/check_secrets.py" in hook and "--staged" in hook
     assert "exit 1" in hook
+
+
+def test_opaque_alpha_key_in_strong_key_blocks_in_non_protected_file(repo: Path, child_env: dict[str, str]) -> None:
+    """Regressao Fase 1.1: chave opaca so-letras (31 chars) em arquivo nao protegido nao pode passar."""
+    opaque = "".join("qwertyuiopasdfghjklzxcvbnm"[(i * 7 + i // 3) % 26] for i in range(31))
+    _stage(repo, "plugin/X/catalog.json", '{\n  "Settings": {\n    "WebApiKey": "' + opaque + '"\n  }\n}\n')
+    r = _check(repo, child_env, "--staged")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "plugin/X/catalog.json:3:secret-assignment [" in r.stdout
+    _no_leak(r, opaque)
+
+
+def test_alpha_identifier_values_remain_non_findings(repo: Path, child_env: dict[str, str]) -> None:
+    """A nova regra nao deve acusar nomes de campo/identificadores: chave nao-forte ou valor curto/placeholder."""
+    _stage(repo, "src/ok2.py", 'token_header_name = "authorizationheadernamevalue"\ntoken = "short"\n'
+                               'api_key = "your_api_key_goes_here_please"\n')
+    assert _check(repo, child_env, "--staged").returncode == 0
