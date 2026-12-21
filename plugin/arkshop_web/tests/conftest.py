@@ -20,7 +20,16 @@ require_active()
 # Migração síncrona em testes — evita race com threads de boot do app.
 os.environ.setdefault("ARKSHOP_SYNC_DB_MIGRATE", "1")
 os.environ.setdefault("ARKSHOP_SKIP_DB_BOOT", "1")
+# Segredo ficticio da Web Store: lido por ``app.py`` apenas na importacao (que ocorre na coleta). Para nao deixar uma variavel
+# com nome de segredo no ambiente do processo depois da coleta (a suite ``all`` roda tambem os sentinelas de isolamento, que
+# exigem ambiente sem credenciais herdadas), remove-se ao fim da coleta e cada teste recebe a variavel via monkeypatch.
+_WEB_SECRET_SET_BY_CONFTEST = "ARKSHOP_WEB_SECRET" not in os.environ
 os.environ.setdefault("ARKSHOP_WEB_SECRET", "test-secret")
+
+
+def pytest_collection_finish(session) -> None:
+    if _WEB_SECRET_SET_BY_CONFTEST and os.environ.get("ARKSHOP_WEB_SECRET") == "test-secret":
+        os.environ.pop("ARKSHOP_WEB_SECRET", None)
 
 # Raiz do repo no sys.path: ``market_economy._writable_data_dir`` faz ``from src.shop_integration
 # import webstore_data_dir``; sem isto (ex.: ``pytest`` sem ``python -m``) cai no fallback que
@@ -134,3 +143,10 @@ def _stop_leaked_interval_workers():
     _stop_all()
     yield
     _stop_all()
+
+
+@pytest.fixture(autouse=True)
+def _fake_web_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Durante cada teste da WebStore a variavel ficticia existe (e some ao terminar o teste)."""
+    if "ARKSHOP_WEB_SECRET" not in os.environ:
+        monkeypatch.setenv("ARKSHOP_WEB_SECRET", "test-secret")
