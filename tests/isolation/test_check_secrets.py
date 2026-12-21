@@ -159,3 +159,24 @@ def test_alpha_identifier_values_remain_non_findings(repo: Path, child_env: dict
     _stage(repo, "src/ok2.py", 'token_header_name = "authorizationheadernamevalue"\ntoken = "short"\n'
                                'api_key = "your_api_key_goes_here_please"\n')
     assert _check(repo, child_env, "--staged").returncode == 0
+
+
+@pytest.mark.parametrize("rel", ["servers/m1/config.json.bak", "x/Config.Json.Bak", "backup.bak.config.json",
+                                 "ARKLAND-recovery-backups/BK-1/notes.txt", ".git-credentials", "vault.kdbx"])
+def test_sensitive_backup_filenames_block_even_with_innocuous_content(repo: Path, child_env: dict[str, str], rel: str) -> None:
+    _stage(repo, rel, "nada sensivel aqui\n", force=True)
+    r = _check(repo, child_env, "--staged")
+    assert r.returncode == 1 and "sensitive-filename" in r.stdout
+
+
+def test_forced_add_of_ignored_protected_config_blocks(repo: Path, child_env: dict[str, str]) -> None:
+    (repo / ".gitignore").write_text("plugin/*/bin/config.json\n", encoding="utf-8")
+    _stage(repo, "plugin/Novo/bin/config.json", '{"Settings": {"WebApiKey": ""}}\n', force=True)  # template vazio
+    r = _check(repo, child_env, "--staged")
+    assert r.returncode == 1 and "forced-add-ignored-sensitive" in r.stdout
+    assert "WebApiKey" not in r.stdout
+
+
+def test_example_templates_of_protected_names_still_pass(repo: Path, child_env: dict[str, str]) -> None:
+    _stage(repo, "plugin/Novo/configs/config.json.example", '{"Settings": {"WebApiKey": ""}}\n')
+    assert _check(repo, child_env, "--staged").returncode == 0

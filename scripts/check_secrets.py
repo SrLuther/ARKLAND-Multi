@@ -56,6 +56,13 @@ PROTECTED_GLOBS = (
 PROTECTED_TEMPLATE_SUFFIXES = (".example", ".template", ".sample", ".dist", ".tpl")
 KEY_FILE_GLOBS = ("*.pem", "*.pfx", "*.ppk", "*.p12", "*/id_rsa*", "id_rsa*", "*/id_ed25519*",
                   "id_ed25519*", "*.keystore")
+# Nomes que NUNCA devem ser versionados (copias/backups de configuracao com credenciais, cofres, arquivos de
+# credenciais de ferramentas). Bloqueiam mesmo se o conteudo parecer inofensivo (nao ha template valido).
+BLOCKED_NAME_GLOBS = (
+    "*.bak.config.json", "*config*.bak", "*config*.json.bak*", "*config*.json.old", "*config*.json.orig",
+    "*credentials*.bak", "*credentials*.old", "*.kdbx", ".netrc", "*/.netrc", ".git-credentials",
+    "*/.git-credentials", "*.htpasswd", "*/ARKLAND-recovery-backups/*", "ARKLAND-recovery-backups/*",
+)
 SKIP_GLOBS = ("node_modules/*", "*/node_modules/*", "*.lock", "package-lock.json", "*/package-lock.json",
               "*.min.js", "tools/_*.html", "*.map", "*.svg", "*.png", "*.jpg", "*.ico", "*.pub")
 
@@ -165,8 +172,8 @@ def _entropy(s: str) -> float:
 
 
 def _matches(path: str, globs: Iterable[str]) -> bool:
-    p = path.replace("\\", "/")
-    return any(fnmatch.fnmatch(p, g) or fnmatch.fnmatch(p.rsplit("/", 1)[-1], g) for g in globs)
+    p = path.replace("\\", "/").lower()  # sem diferenciar maiusculas (Windows/POSIX se comportam igual)
+    return any(fnmatch.fnmatchcase(p, g.lower()) or fnmatch.fnmatchcase(p.rsplit("/", 1)[-1], g.lower()) for g in globs)
 
 
 def is_protected(path: str) -> bool:
@@ -308,6 +315,9 @@ def run(repo: str, mode: str) -> tuple[list[Finding], list[str], int]:
     skipped = 0
     blobs = _blobs(repo, [p for p in paths if not _matches(p, SKIP_GLOBS)])
     for p in paths:
+        if _matches(p, BLOCKED_NAME_GLOBS):
+            findings.append(Finding(p, 0, "sensitive-filename", _digest(p)))
+            continue
         if _matches(p, KEY_FILE_GLOBS) and not p.lower().endswith(PROTECTED_TEMPLATE_SUFFIXES):
             findings.append(Finding(p, 0, "protected-key-file", _digest(p)))
             continue
@@ -333,9 +343,13 @@ def run(repo: str, mode: str) -> tuple[list[Finding], list[str], int]:
     except ScanError:
         raise
     scope = set(paths) if mode == "staged" else None
+    added = set(_nul_list(_git(repo, "diff", "--cached", "--name-only", "-z", "--diff-filter=A"))) if scope is not None else set()
     for p in ignored:
         if _matches(p, SKIP_GLOBS):
             continue
+        if p in added and (is_protected(p) or _matches(p, KEY_FILE_GLOBS)):
+            # `git add -f` de arquivo sensivel que o .gitignore protegia: bloqueia (novo commit com credencial)
+            findings.append(Finding(p, 0, "forced-add-ignored-sensitive", _digest(p)))
         if scope is None or p in scope:
             alerts.append(f"{p}: rastreado mas casa .gitignore (o .gitignore NAO protege arquivos ja rastreados)")
     return findings, alerts, skipped
