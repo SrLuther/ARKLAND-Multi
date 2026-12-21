@@ -13,7 +13,7 @@ from .gates_helpers import SCRIPTS, commit, git, init_repo, run_script, write
 
 SCRIPT = SCRIPTS / "check_release_gates.py"
 STUBS = ("check_release_continuity.py", "check_secrets.py", "check_test_integrity.py",
-         "check_changelog_evidence.py", "static_analysis_baseline.py", "release_manifest.py")
+         "check_changelog_evidence.py", "static_analysis_baseline.py", "release_manifest.py", "validator_integrity.py")
 DLL = "plugin/CustomShop/bin/CustomShop.dll"
 
 
@@ -68,7 +68,7 @@ def test_all_gates_pass_with_complete_evidence(env: dict[str, Path]) -> None:
     _manifest_file(repo)
     proc = _run(env)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert proc.stdout.count("[PASS") == 9
+    assert proc.stdout.count("[PASS") == 10  # 9 gates originais + validators (Fase 1.1)
 
 
 def test_scenario12_failing_validation_blocks_release(env: dict[str, Path]) -> None:

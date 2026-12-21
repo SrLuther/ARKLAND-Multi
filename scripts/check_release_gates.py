@@ -5,6 +5,9 @@
 executado, com saída inesperada ou com falha => exit != 0.
 
 Ordem (cada gate é reportado):
+  0. validators    scripts/validator_integrity.py verify (inventário SHA-256 dos validadores x manifesto x ÂNCORA
+                   independente x registro de alterações revisadas; canário; lista de gates; vínculo das evidências).
+                   Em release exige âncora (--anchor-ref/--anchor-file) e --strict.
   1. continuity    scripts/check_release_continuity.py --mode release (em --mode prepare: --mode ci, pois o
                    _release.ps1 ainda tem a árvore suja pela própria versão; árvore limpa é exigida no release)
   2. secrets       scripts/check_secrets.py (--all em release: árvore rastreada inteira, pois no pós-commit o stage é vazio)
@@ -19,6 +22,11 @@ Ordem (cada gate é reportado):
                    produzida depois do início do build e hash == manifesto,
                    para cada plugin cuja DLL mudou desde --base
   9. manifest      scripts/release_manifest.py verify
+
+Offline: o orquestrador NUNCA contata o remoto por padrão (--remote-proof offline => continuidade com
+--offline: a prova de frescor da ref remota é impossível e o release BLOQUEIA). ``--remote-proof local``
+só contata remoto em caminho local (testes/simulações); ``--remote-proof network`` exige autorização expressa
+do operador e é a única forma de uma aprovação de release.
 
 Modos: ``release`` (padrão; todos bloqueiam) e ``prepare`` (usado antes do build:
 strict_zero, plugin_builds e manifest são reportados como PENDENTE e não
@@ -44,6 +52,8 @@ sys.path.insert(0, str(ROOT))
 
 PASS, FAIL, PENDING = "PASS", "FAIL", "PENDENTE"
 PREPARE_NONBLOCKING = {"strict_zero", "plugin_builds", "manifest"}
+GATE_NAMES = ("validators", "continuity", "secrets", "test_integrity", "changelog", "static_baseline", "strict_zero",
+              "full_suite", "plugin_builds", "manifest")
 TIMEOUT = 3600
 
 
@@ -123,6 +133,16 @@ def gate_full_suite(root: Path, evidence: Path) -> Gate:
             problems.append(f"{key}={data[key]}")
     if data.get("isolated") is not True:
         problems.append("execução não declara isolamento ativo")
+    if data.get("tool") == "run_tests_isolated":
+        # Evidência do executor oficial: campos fortes obrigatórios (Fase 1.1).
+        if data.get("isolation_valid") is not True:
+            problems.append("executor: isolation_valid != true")
+        if data.get("nested") is not False:
+            problems.append("executor: execução aninhada ou sem declaração de aninhamento")
+        if data.get("dirty") is not False:
+            problems.append("executor: árvore suja (evidência não representa o commit)")
+        if data.get("selection_narrowed") is not False:
+            problems.append("executor: seleção parcial (não é a suíte integral)")
     problems.extend(_evidence_commit_problems(root, data.get("commit")))
     log_ref = data.get("log")
     log_path = (evidence.parent / log_ref) if isinstance(log_ref, str) else None
@@ -211,11 +231,25 @@ def gate_manifest(root: Path, manifest: Path, scripts_dir: Path) -> Gate:
                       ["--root", str(root), "verify", "--manifest", str(manifest)], root)
 
 
+REMOTE_PROOF_FLAGS = {"offline": ["--offline"], "local": [], "network": ["--allow-network-remote"]}
+
+
 def run_gates(root: Path, scripts_dir: Path, mode: str, base: str, suite_evidence: Path,
-              build_dir: Path, manifest: Path) -> list[Gate]:
+              build_dir: Path, manifest: Path, remote_proof: str = "offline",
+              anchor_ref: str | None = None, anchor_file: str | None = None) -> list[Gate]:
     r = str(root)  # TODOS os gates avaliam o MESMO repositório (--root), nunca o repositório do próprio script
+    vargs = ["--root", r, "verify", "--canary", "--executing-scripts-dir", str(scripts_dir),
+             "--evidence", str(suite_evidence)]
+    if anchor_ref:
+        vargs += ["--anchor-ref", anchor_ref]
+    if anchor_file:
+        vargs += ["--anchor-file", anchor_file]
+    if mode == "release":
+        vargs += ["--require-anchor", "--strict"]
     gates: list[Gate] = [
-        run_script("continuity", scripts_dir, "check_release_continuity.py", ["--mode", "release" if mode == "release" else "ci", "--repo", r], root),
+        run_script("validators", scripts_dir, "validator_integrity.py", vargs, root),
+        run_script("continuity", scripts_dir, "check_release_continuity.py",
+                   ["--mode", "release" if mode == "release" else "ci", "--repo", r, *REMOTE_PROOF_FLAGS[remote_proof]], root),
         run_script("secrets", scripts_dir, "check_secrets.py", (["--all"] if mode == "release" else []) + ["--repo", r], root),
         run_script("test_integrity", scripts_dir, "check_test_integrity.py",
                    ["--root", r, "--base", base, "--worktree"], root),
@@ -244,7 +278,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir", default=".local/build-logs")
     parser.add_argument("--manifest", default=".local/release/release_manifest.json")
     parser.add_argument("--state-out", help="grava o estado dos gates (JSON) para o manifesto")
+    parser.add_argument("--remote-proof", choices=tuple(REMOTE_PROOF_FLAGS), default="offline",
+                        help="offline (padrão, sem acesso ao remoto: release bloqueia), local (só remoto em caminho local) "
+                             "ou network (exige autorização expressa do operador)")
+    parser.add_argument("--anchor-ref", help="ref Git da âncora de confiança dos validadores (refs/trust/validators/<id>)")
+    parser.add_argument("--anchor-file", help="arquivo externo protegido com a âncora dos validadores")
+    parser.add_argument("--list-gates", action="store_true", help="imprime os gates (JSON) e sai; usado pela verificação de integridade")
     args = parser.parse_args(argv)
+    if args.list_gates:
+        print(json.dumps({"gates": list(GATE_NAMES), "prepare_nonblocking": sorted(PREPARE_NONBLOCKING)}))
+        return 0
     root = Path(args.root).resolve()
 
     def rel(p: str) -> Path:
@@ -252,7 +295,8 @@ def main(argv: list[str] | None = None) -> int:
         return path if path.is_absolute() else root / path
 
     gates = run_gates(root, Path(args.scripts_dir).resolve(), args.mode, args.base, rel(args.suite_evidence),
-                      rel(args.build_dir), rel(args.manifest))
+                      rel(args.build_dir), rel(args.manifest),
+                      args.remote_proof, args.anchor_ref, args.anchor_file)
     print(f"Gates de release (modo {args.mode}):")
     for g in gates:
         print(f"  [{g.status:8}] {g.name}: {g.detail}")

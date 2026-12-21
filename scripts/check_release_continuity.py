@@ -12,6 +12,8 @@ Modos:
   pre-push  le stdin do hook git (local_ref local_sha remote_ref remote_sha).
   audit     relatorio historico (duplicidades de versao, tags x version.json); NAO e gate (so avisos).
   Em release o frescor da ref remota e provado por 'git ls-remote' (obrigatorio; falha => BLOQUEIO).
+  --offline: nenhum acesso ao remoto; em release a prova de frescor e impossivel => BLOQUEIO (CONT-A06).
+  Sem --offline, so ha contato com remoto em CAMINHO LOCAL; remoto de rede exige --allow-network-remote (CONT-A07).
 
 Saida: 0 = liberado; 1 = BLOQUEADO; 2 = erro de uso/interno (tambem bloqueia).
 Qualquer excecao inesperada, ref ausente ou falta de evidencia => exit != 0.
@@ -56,6 +58,8 @@ E = {
     "REF_STALE": "CONT-A03",
     "REMOTE_MISMATCH": "CONT-A04",
     "FETCH_FAILED": "CONT-A05",
+    "OFFLINE_NO_PROOF": "CONT-A06",
+    "REMOTE_NOT_LOCAL": "CONT-A07",
     "HEAD_NOT_DESCENDANT": "CONT-B01",
     "TAG_NOT_ANCESTOR": "CONT-B02",
     "MAIN_BEHIND_LAST_TAG": "CONT-B03",
@@ -256,14 +260,54 @@ def remote_tracking_age_hours(git: Git, remote: str, ref: str) -> Optional[float
 
 
 # --------------------------------------------------------------------------- checks
+_URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+_WIN_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+_SCP_LIKE = re.compile(r"^[^/\\:@]+@[^/\\:]+:|^[^/\\:]{2,}:[^/\\]")
+
+
+def is_local_remote_url(url: str) -> bool:
+    """True somente para remoto em caminho local do sistema de arquivos (ou file://): nenhum acesso de rede."""
+    url = url.strip()
+    if not url:
+        return False
+    if url.lower().startswith("file://"):
+        return True
+    if _URL_SCHEME.match(url):
+        return False  # http(s)://, ssh://, git://, ftp://...
+    if _WIN_DRIVE.match(url) or url.startswith(("/", "\\", ".")):
+        return True
+    return not _SCP_LIKE.match(url)  # 'user@host:path' / 'host:path' => rede
+
+
 def check_remote_ref(git: Git, rep: Report, remote: str, branch: str, max_age_h: float,
-                     allow_fetch: bool, verify_remote: bool) -> Optional[str]:
-    """(a) Existencia e frescor da ref remota. Retorna o SHA da ref ou None."""
+                     allow_fetch: bool, verify_remote: bool, offline: bool = False,
+                     allow_network_remote: bool = False) -> Optional[str]:
+    """(a) Existencia e frescor da ref remota. Retorna o SHA da ref ou None.
+
+    ``offline``: nenhuma operacao toca o remoto (nem fetch nem ls-remote). Se o chamador exige prova de
+    frescor (``verify_remote``), a prova e IMPOSSIVEL => bloqueio (fail-closed). Sem ``offline``, so se
+    contacta remoto cujo URL seja caminho local; remoto de rede exige ``allow_network_remote`` explicito.
+    """
     name = "a:remote-ref"
     remotes = git.run("remote", check=False).stdout.split()
     if remote not in remotes:
         rep.add(E["REMOTE_MISSING"], name, f"remoto '{remote}' nao configurado; nao ha evidencia de linha de referencia.")
         return None
+    if offline:
+        if allow_fetch:
+            rep.add(E["OFFLINE_NO_PROOF"], name, "--offline e --allow-fetch sao incompativeis (nenhum acesso ao remoto).")
+            allow_fetch = False
+        if verify_remote:
+            rep.add(E["OFFLINE_NO_PROOF"], name,
+                    "modo offline: o frescor da ref remota NAO pode ser provado (sem ls-remote); release/prova remota bloqueada (fail-closed).")
+            verify_remote = False
+    elif allow_fetch or verify_remote:
+        url = git.run("remote", "get-url", remote, check=False).stdout.strip()
+        if not allow_network_remote and not is_local_remote_url(url):
+            rep.add(E["REMOTE_NOT_LOCAL"], name,
+                    f"remoto '{remote}' nao e um caminho local; acesso de rede recusado (use --allow-network-remote com autorizacao expressa do operador, ou --offline).")
+            allow_fetch = False
+            verify_remote = False
     if allow_fetch:
         p = git.run("fetch", remote, check=False)
         if p.returncode != 0:
@@ -581,7 +625,8 @@ def run(args: argparse.Namespace, stdin_lines: Optional[list[str]] = None) -> Re
             return rep
         # release: a prova de frescor via ls-remote e OBRIGATORIA (remoto indisponivel => BLOQUEIO).
         remote_sha = check_remote_ref(git, rep, args.remote, args.branch, args.max_ref_age_hours,
-                                      args.allow_fetch, args.verify_remote or args.mode == "release")
+                                      args.allow_fetch, args.verify_remote or args.mode == "release",
+                                      offline=args.offline, allow_network_remote=args.allow_network_remote)
         if remote_sha is not None:
             check_ancestry(git, rep, args.remote, args.branch, remote_sha, head, exc)
         check_version(git, rep, top, head, args.expected_commit)
@@ -612,6 +657,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-ref-age-hours", type=float, default=DEFAULT_MAX_REF_AGE_HOURS)
     ap.add_argument("--allow-fetch", action="store_true", help="permite APENAS 'git fetch <remote>' (padrao: desligado)")
     ap.add_argument("--verify-remote", action="store_true", help="compara a ref local com 'git ls-remote' (leitura); sempre ativo em --mode release")
+    ap.add_argument("--offline", action="store_true",
+                    help="nenhum acesso ao remoto (sem fetch/ls-remote); em release a prova de frescor e impossivel => BLOQUEIO")
+    ap.add_argument("--allow-network-remote", action="store_true",
+                    help="permite fetch/ls-remote em remoto de REDE (exige autorizacao expressa; padrao: so remoto em caminho local)")
     ap.add_argument("hook_args", nargs="*", help="(pre-push) <remote-name> <url> repassados pelo git")
     return ap
 
