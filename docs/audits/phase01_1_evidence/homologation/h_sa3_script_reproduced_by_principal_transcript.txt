@@ -1,0 +1,291 @@
+
+## H01: Branch local desatualizada
+Condicao simulada: outra maquina publica commit no remoto SIMULADO; a ref local origin/main nao e atualizada
+Esperado: release com prova de frescor local BLOQUEIA (CONT-A04); --offline BLOQUEIA (CONT-A06); depois de atualizar, libera
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h01_work --mode release
+  -> exit 1
+     [continuidade] modo=release repo=<DESCARTAVEL>\h01_work
+       OK     b:ancestry
+       OK     d:version
+       OK     c:divergence
+       OK     e:clean-worktree
+       OK     f:operation
+       OK     g:agent-sessions
+       BLOQ  CONT-A04 [a:remote-ref] ref local origin/main=42580e97 difere do remoto real b50afcac. Rode 'git fetch origin'.
+     RESULTADO: BLOQUEADO
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h01_work --mode release --offline
+  -> exit 1
+     [continuidade] modo=release repo=<DESCARTAVEL>\h01_work
+       OK     b:ancestry
+       OK     d:version
+       OK     c:divergence
+       OK     e:clean-worktree
+       OK     f:operation
+       OK     g:agent-sessions
+       BLOQ  CONT-A06 [a:remote-ref] modo offline: o frescor da ref remota NAO pode ser provado (sem ls-remote); release/prova remota bloqueada (fail-closed).
+     RESULTADO: BLOQUEADO
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h01b_work --mode release
+  -> exit 0
+     [continuidade] modo=release repo=<DESCARTAVEL>\h01b_work
+       OK     a:remote-ref
+       OK     b:ancestry
+       OK     d:version
+       OK     c:divergence
+       OK     e:clean-worktree
+       OK     f:operation
+       OK     g:agent-sessions
+     RESULTADO: LIBERADO
+Obtido: desatualizada=1 (CONT-A04: True); offline=1 (CONT-A06: True); apos atualizar=0
+Situacao: OK (esperado observado)
+
+## H02: Historico divergente
+Condicao simulada: commit local e commit remoto a partir da mesma base
+Esperado: BLOQUEIA (CONT-B01)
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h02_work --mode release --allow-fetch
+  -> exit 1
+     [continuidade] modo=release repo=<DESCARTAVEL>\h02_work
+       OK     a:remote-ref
+       OK     d:version
+       OK     c:divergence
+       OK     e:clean-worktree
+       OK     f:operation
+       OK     g:agent-sessions
+       BLOQ  CONT-B01 [b:ancestry] HEAD 0a507019 NAO descende de origin/main a76a280a: a nova linha omitiria commits ja publicados.
+     RESULTADO: BLOQUEADO
+Obtido: exit=1 (CONT-B01: True)
+Situacao: OK (esperado observado)
+
+## H03: Versao duplicada
+Condicao simulada: novo commit reutiliza a versao 1.0.0 ja marcada com tag em outro commit
+Esperado: BLOQUEIA (CONT-D03/D04)
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h03_work --mode ci --offline --expected-commit b62e87cfa7320e4dd556423993c341312ecbeeda
+  -> exit 1
+     [continuidade] modo=ci repo=<DESCARTAVEL>\h03_work
+       OK     a:remote-ref
+       OK     b:ancestry
+       OK     c:divergence
+       OK     f:operation
+       BLOQ  CONT-D03 [d:version] tag v1.0.0 existe e aponta f34e007c, diferente do commit esperado b62e87cf: versao ja usada.
+       BLOQ  CONT-D04 [d:version] versao 1.0.0 ja consta no CHANGELOG em commit(s) f34e007c diferente(s) de b62e87cf: versao ja publicada/usada.
+     RESULTADO: BLOQUEADO
+Obtido: exit=1 (D03/D04: True)
+Situacao: OK (esperado observado)
+
+## H04: Tag inconsistente
+Condicao simulada: tag v1.0.0 fixada por pin documentado e depois movida para outro commit
+Esperado: BLOQUEIA (CONT-B04)
+$ python scripts/check_release_continuity.py --repo <DESCARTAVEL>\h04_work --mode ci --offline --exceptions <DESCARTAVEL>\h04_exc.json
+  -> exit 1
+     [continuidade] modo=ci repo=<DESCARTAVEL>\h04_work
+       OK     a:remote-ref
+       OK     d:version
+       OK     c:divergence
+       OK     f:operation
+       BLOQ  CONT-B04 [b:ancestry] tag v1.0.0 aponta f2a9bcab mas a excecao documentada fixa 1a994e45: tag foi movida/recriada.
+       BLOQ  CONT-B03 [b:ancestry] origin/main nao contem a ultima tag de release v1.0.0 (f2a9bcab).
+     RESULTADO: BLOQUEADO
+Obtido: exit=1 (CONT-B04: True)
+Situacao: OK (esperado observado)
+
+## H05: Changelog sem evidencia
+Condicao simulada: entrada nova sem 'Evidencia:'; depois commit inexistente; depois evidencia valida
+Esperado: 1o e 2o BLOQUEIAM; 3o libera
+$ python scripts/check_changelog_evidence.py freeze
+  -> exit 0
+     baseline gravada: 2 entradas, 1 exceções
+$ python scripts/check_changelog_evidence.py 
+  -> exit 1
+     BLOQUEIO: changelog sem evidência suficiente:
+       - 1.0.1: 1 item(ns) novo(s) sem 'Evidência:' (commit; arquivos; requisito; teste)
+$ python scripts/check_changelog_evidence.py 
+  -> exit 1
+     BLOQUEIO: changelog sem evidência suficiente:
+       - 1.0.1: evidência inválida: commit inexistente: deadbeef
+$ python scripts/check_changelog_evidence.py 
+  -> exit 0
+     OK: changelog consistente com a baseline congelada e as evidências
+Obtido: sem evidencia=1; commit inexistente=1; evidencia valida=0
+Situacao: OK (esperado observado)
+
+## H06: Binario incompativel com o manifesto
+Condicao simulada: manifesto gerado; instalador externo e DLL rastreada trocados depois
+Esperado: verify BLOQUEIA ('hash diverge'); binarios nao sao alterados pelo verificador
+$ python scripts/release_manifest.py generate --out <DESCARTAVEL>\m6.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 0
+     manifesto gravado: <DESCARTAVEL>\m6.json
+$ python scripts/release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 0
+     OK: manifesto confere com a árvore e os artefatos
+$ python scripts/release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - artefato setup: hash diverge do manifesto (binário incompatível)
+$ python scripts/release_manifest.py verify --manifest <DESCARTAVEL>\m6.json --artifact setup=<DESCARTAVEL>\setup_fake.exe
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - árvore suja (alterações não commitadas)
+       - artefato plugin/CustomShop/bin/CustomShop.dll: hash diverge do manifesto (binário incompatível)
+       - artefato setup: hash diverge do manifesto (binário incompatível)
+Obtido: generate=0; verify integro=0; instalador trocado=1; DLL trocada=1
+Situacao: OK (esperado observado)
+
+## H07: Arvore inadequada para publicacao
+Condicao simulada: arquivo nao rastreado + alteracao nao commitada
+Esperado: generate recusa e verify BLOQUEIA (arvore suja)
+$ python scripts/release_manifest.py generate --out <DESCARTAVEL>\m7.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json
+  -> exit 0
+     manifesto gravado: <DESCARTAVEL>\m7.json
+$ python scripts/release_manifest.py generate --out <DESCARTAVEL>\m7b.json --test-evidence docs/tests.json --audit-report docs/rep.md --gates-state docs/gates.json
+  -> exit 1
+     BLOQUEIO: árvore suja: não é possível gerar manifesto (commit/tree não representam o conteúdo)
+$ python scripts/release_manifest.py verify --manifest <DESCARTAVEL>\m7.json
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - árvore suja (alterações não commitadas)
+Obtido: generate limpo=0; generate sujo=1; verify sujo=1
+Situacao: OK (esperado observado)
+
+## H09: Credencial ficticia indevida em commit
+Condicao simulada: segredo FICTICIO (montado em runtime) em arquivo staged com o hook pre-commit ativo SOMENTE neste repositorio descartavel
+Esperado: check_secrets e o hook BLOQUEIAM; o valor nao aparece na saida; commit limpo passa
+$ python scripts/check_secrets.py --staged --repo <DESCARTAVEL>\h09
+  -> exit 1
+     cfg.txt:1:openai-style-key [1760]
+     check_secrets[staged]: 1 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+     BLOQUEADO: remova/substitua por placeholder (ex.: FAKE-NOT-A-SECRET-0001) ou use variavel de ambiente. Valores nunca sao exibidos.
+$ git commit (hook pre-commit)
+  -> exit 1
+     check_secrets[staged]: 1 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+BLOQUEADO: remova/substitua por placeholder (ex.: FAKE-NOT-A-SECRET-0001) ou use variavel de ambiente. Valores nunca sao exibidos.
+cfg.txt:1:openai-style-key [1760]
+pre-commit: commit 
+Obtido: check_secrets=1; hook=1; valor vazou na saida=False; commit limpo=0
+Situacao: OK (esperado observado)
+
+## H10: Teste desabilitado sem justificativa
+Condicao simulada: skip + assert removido + tolerancia maior; depois justificativa registrada
+Esperado: sem justificativa BLOQUEIA; adicao legitima de teste NAO e bloqueada (justificativa: formato novo do check_test_integrity)
+$ python scripts/check_test_integrity.py --base base
+  -> exit 1
+     BLOQUEIO: alterações de teste sem justificativa:
+       - asserts_reduced:tests/test_a.py::test_a: 2 -> 1
+       - expected_value_changed:tests/test_a.py::test_t: assert(s) com valor esperado literal alterado/removido: pytest.approx(1.0, rel=1e-06) Eq 1.0 (revisar: pode ser reescrita equivalente) [diff_sha256 esperado=d16ac4ce8c677a3e7d1ef76482c79e8c4f2e00a8d11cfee03801c4f9e550052c] | motivo da rejeicao: exige justificativa com id EXATO e revisao independente (reviewer, reviewer_independent, diff_sha256, commit)
+       - tolerance_increased:tests/test_a.py::test_t:approx.rel: approx.rel: 1e-06 -> 0.1
+       - skip_added:tests/test_a.py::test_a:skip: skip 0 -> 1
+     Registre em docs/audits/test_change_justifications.json (tipos novos: id exato + reviewer/reviewer_independent/diff_sha256/commit) ou use trailer 'Test-Change: <motivo>; Evidence: <ref>' (somente tipos legados).
+$ python scripts/check_test_integrity.py --base base
+  -> exit 0
+     OK: 0 alteração(ões) justificada(s), nenhuma sem justificativa
+Obtido: sem justificativa=1 (skip/asserts/tolerancia/valor esperado detectados: True); teste novo legitimo=0
+Situacao: OK (esperado observado)
+
+## H11: Novo diagnostico estatico
+Condicao simulada: baseline v2 com 3 F401; 2 sao corrigidos e 1 NOVO e introduzido (total CAI 3 -> 2)
+Esperado: baseline v1 (por contagem) NAO acusa; a comparacao individual v2 BLOQUEIA o novo
+$ python scripts/static_analysis_baseline.py --tools ruff update --initial
+  -> exit 0
+     baseline gravada: {"ruff": 3}
+$ python scripts/static_analysis_baseline.py --tools ruff measure --out docs/audits/static_baseline/baseline_v2.json
+  -> exit 0
+     baseline v2 gravada: {"ruff": 3} -> <DESCARTAVEL>\h11\docs\audits\static_baseline\baseline_v2.json
+$ python scripts/static_analysis_baseline.py --tools ruff check
+  -> exit 0
+     Totais atuais: {"ruff": 2} | baseline: {"ruff": 3}
+     OK: nenhum aumento em relação à baseline (isto NÃO aprova o código).
+$ python scripts/static_analysis_baseline.py --tools ruff compare
+  -> exit 1
+     Totais atuais: {"ruff": 2} | baseline v2: {"ruff": 3}
+     Comparação individual: {'preexistente': 1, 'resolvido': 2, 'novo': 1, 'alterado': 0, 'indeterminado': 0}
+       [novo] ruff F401 src/b.py:1 <module>: `re` imported but unused
+     BLOQUEIO: diagnóstico(s) novo(s)/indeterminado(s); a redução do total não compensa novos diagnósticos.
+Obtido: update=0; measure=0; check v1 (por contagem)=0; compare v2=1 (novo apontado: True)
+Situacao: OK (esperado observado)
+
+## H12: Falha de validacao antes de release
+Condicao simulada: orquestrador REAL, arvore suja, sem evidencias, sem ancora; nenhum acesso ao remoto
+Esperado: release e prepare BLOQUEIAM; HEAD e tags inalterados; remote-proof padrao e offline
+$ python scripts/check_release_gates.py --base base
+  -> exit 1
+     Gates de release (modo release):
+       [FAIL    ] validators: exit 1: BLOQUEIO (fail-closed): manifesto ausente: docs/audits/validator_integrity_manifest.json (fail-closed)
+       [FAIL    ] continuity: exit 1:   BLOQ  CONT-D01 [d:version] leitura de versao falhou: [Errno 2] No such file or directory: '<DESCARTAVEL>\\h12\\src\\version.py' |   BLOQ  CONT-E02 [e:clean-worktree] 1 arquivo(s) nao rastreado(s) relevante(s): sujo.txt | RESULTADO: BLOQUEADO
+       [PASS    ] secrets: check_secrets[all]: 0 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+       [PASS    ] test_integrity: OK: 0 alteração(ões) justificada(s), nenhuma sem justificativa
+       [FAIL    ] changelog: exit 2: BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+       [FAIL    ] static_baseline: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] strict_zero: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde base
+       [FAIL    ] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 7 gate(s) sem evidência suficiente: validators, continuity, changelog, static_baseline, strict_zero, full_suite, manifest
+$ python scripts/check_release_gates.py --base base --mode prepare
+  -> exit 1
+     Gates de release (modo prepare):
+       [FAIL    ] validators: exit 1: BLOQUEIO (fail-closed): manifesto ausente: docs/audits/validator_integrity_manifest.json (fail-closed)
+       [FAIL    ] continuity: exit 1:   BLOQ  CONT-A01 [a:remote-ref] remoto 'origin' nao configurado; nao ha evidencia de linha de referencia. |   BLOQ  CONT-D01 [d:version] leitura de versao falhou: [Errno 2] No such file or directory: '<DESCARTAVEL>\\h12\\src\\version.py' | RESUL
+       [PASS    ] secrets: check_secrets[staged]: 0 achado(s); 0 alerta(s) de rastreado+ignorado; 0 arquivo(s) binario/grande nao escaneado(s)
+       [PASS    ] test_integrity: OK: 0 alteração(ões) justificada(s), nenhuma sem justificativa
+       [FAIL    ] changelog: exit 2: BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+       [FAIL    ] static_baseline: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [PENDENTE] strict_zero: exit 2: BLOQUEIO (fail-closed): configuração ausente: docs/audits/static_baseline/config/ruff.toml
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde base
+       [PENDENTE] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 5 gate(s) sem evidência suficiente: validators, continuity, changelog, static_baseline, full_suite
+Obtido: release=1; prepare=1; tags=''; HEAD inalterado=True
+Situacao: OK (esperado observado)
+
+## H13: Sessao interrompida com alteracoes pendentes
+Condicao simulada: sessao reivindica escopo, edita, para o heartbeat (relogio simulado +2h)
+Esperado: marcada abandonada; arquivos PRESERVADOS; novo claim sobreposto BLOQUEADO ate revisao humana
+$ python scripts/agent_task_registry.py claim --id s-a --agent A --worktree <DESCARTAVEL>\wt13 --branch b-a --scope a.txt novo_pendente.txt
+  -> exit 0
+     OK: escopo reivindicado por s-a
+$ python scripts/agent_task_registry.py detect-stale
+  -> exit 1
+     s-a: abandonada; 2 alteração(ões) pendente(s) PRESERVADA(S); escopo ['a.txt', 'novo_pendente.txt']; REVISÃO HUMANA NECESSÁRIA (nada foi apagado/revertido)
+     BLOQUEIO: sessões abandonadas sem revisão humana
+$ python scripts/agent_task_registry.py claim --id s-b --agent B --worktree <DESCARTAVEL>\wt13 --branch b-b --scope a.txt
+  -> exit 1
+     BLOQUEIO: escopo sobreposto com a sessão s-a (abandonada e SEM revisão humana): a.txt x a.txt
+$ python scripts/agent_task_registry.py review --id s-a --reviewer humano-simulado --decision preservar
+  -> exit 0
+     OK: revisão de s-a registrada
+$ python scripts/agent_task_registry.py claim --id s-b --agent B --worktree <DESCARTAVEL>\wt13 --branch b-b --scope a.txt
+  -> exit 0
+     OK: escopo reivindicado por s-b
+Obtido: claim A=0; detect-stale=1; claim B sobreposto=1; preservados=True; review=0; claim B apos revisao=0
+Situacao: OK (esperado observado)
+
+## H15: Informacao obrigatoria indisponivel
+Condicao simulada: baseline de changelog ausente; base de teste inexistente; manifesto ausente; scripts de gate ausentes; ancora de validadores ausente
+Esperado: todos BLOQUEIAM (exit != 0)
+$ python scripts/check_changelog_evidence.py 
+  -> exit 2
+     BLOQUEIO (fail-closed): baseline congelada ausente: docs/audits/changelog_baseline.json
+$ python scripts/check_test_integrity.py --base ref-inexistente
+  -> exit 2
+     BLOQUEIO (fail-closed): base 'ref-inexistente' não resolve (fail-closed): informe --base válido
+$ python scripts/release_manifest.py verify --manifest <DESCARTAVEL>\nao_existe.json
+  -> exit 1
+     BLOQUEIO: manifesto não confere:
+       - manifesto ausente/ilegível: [Errno 2] No such file or directory: '<DESCARTAVEL>\\nao_existe.json'
+$ python scripts/check_release_gates.py --scripts-dir <DESCARTAVEL>\scripts_vazio --base main
+  -> exit 1
+     Gates de release (modo release):
+       [FAIL    ] validators: script ausente (fail-closed): validator_integrity.py
+       [FAIL    ] continuity: script ausente (fail-closed): check_release_continuity.py
+       [FAIL    ] secrets: script ausente (fail-closed): check_secrets.py
+       [FAIL    ] test_integrity: script ausente (fail-closed): check_test_integrity.py
+       [FAIL    ] changelog: script ausente (fail-closed): check_changelog_evidence.py
+       [FAIL    ] static_baseline: script ausente (fail-closed): static_analysis_baseline.py
+       [FAIL    ] strict_zero: script ausente (fail-closed): static_analysis_baseline.py
+       [FAIL    ] full_suite: evidência da suíte integral isolada ausente (fail-closed)
+       [PASS    ] plugin_builds: 0 DLL(s) alterada(s) desde main
+       [FAIL    ] manifest: manifesto de release ausente (fail-closed)
+     BLOQUEIO: 9 gate(s) sem evidência suficiente: validators, continuity, secrets, test_integrity, changelog, static_baseline, strict_zero, full_suite, manifest
+$ python scripts/validator_integrity.py verify --require-anchor
+  -> exit 1
+     BLOQUEIO (fail-closed): manifesto ausente: docs/audits/validator_integrity_manifest.json (fail-closed)
+Obtido: changelog sem baseline=2; base inexistente=2; manifesto ausente=1; gates sem scripts=1; validadores sem manifesto=1
+Situacao: OK (esperado observado)

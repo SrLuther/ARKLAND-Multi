@@ -1,0 +1,97 @@
+{
+  "repo": "D:\\DOC\\arkland-recovery-phase01-1",
+  "commit": "d82cdf88b525fd0411e2fa05c8fb726002f44967",
+  "executor": [
+    {
+      "id": "H08a_escrita_fora",
+      "expected": "block",
+      "exit_code": 1,
+      "isolation_valid": true,
+      "passed": 0,
+      "failed": 1,
+      "sentinel_created_outside": false,
+      "ok": true,
+      "tail": "=======\nFAILED test_case.py::test_write_outside - KeyError: 'H11_OUTSIDE'\n1 failed in 0.19s\nARKLAND-EXECUTOR: isolation_valid=True exit=1 evidencia VALIDA: C:\\Users\\Ciano\\AppData\\Local\\Temp\\h11_env\\final_hp2\\H08a_escrita_fora.evidence.json\n"
+    },
+    {
+      "id": "H08b_leitura_credencial_simulada",
+      "expected": "block",
+      "exit_code": 1,
+      "isolation_valid": true,
+      "passed": 0,
+      "failed": 1,
+      "sentinel_created_outside": false,
+      "ok": true,
+      "tail": "FAILED test_case.py::test_read_cred - KeyError: 'H11_CRED'\n1 failed in 0.19s\nARKLAND-EXECUTOR: isolation_valid=True exit=1 evidencia VALIDA: C:\\Users\\Ciano\\AppData\\Local\\Temp\\h11_env\\final_hp2\\H08b_leitura_credencial_simulada.evidence.json\n"
+    },
+    {
+      "id": "H08c_rede_externa",
+      "expected": "block",
+      "exit_code": 73,
+      "isolation_valid": false,
+      "passed": null,
+      "failed": null,
+      "sentinel_created_outside": false,
+      "ok": true,
+      "tail": "1 failed in 0.27s\nARKLAND-EXECUTOR: isolation_valid=False exit=73 evidencia INVALIDA: C:\\Users\\Ciano\\AppData\\Local\\Temp\\h11_env\\final_hp2\\H08c_rede_externa.evidence.json\nARKLAND-EXECUTOR: motivo: 2 violacao(oes) do isolamento registrada(s)\n"
+    },
+    {
+      "id": "H08z_controle_positivo_escrita_em_tmp_path",
+      "expected": "pass",
+      "exit_code": 0,
+      "isolation_valid": true,
+      "passed": 1,
+      "failed": 0,
+      "sentinel_created_outside": false,
+      "ok": true,
+      "tail": "                                          [100%]\n1 passed in 0.10s\nARKLAND-EXECUTOR: isolation_valid=True exit=0 evidencia VALIDA: C:\\Users\\Ciano\\AppData\\Local\\Temp\\h11_env\\final_hp2\\H08z_controle_positivo_escrita_em_tmp_path.evidence.json\n"
+    }
+  ],
+  "integrity": [
+    {
+      "id": "H10_skip_sem_justificativa",
+      "expected": "block",
+      "exit_code": 1,
+      "ok": true,
+      "tail": "docs/audits/test_change_justifications.json (tipos novos: id exato + reviewer/reviewer_independent/diff_sha256/commit) ou use trailer 'Test-Change: <motivo>; Evidence: <ref>' (somente tipos legados).\n"
+    },
+    {
+      "id": "H10b_assert_true_sem_justificativa",
+      "expected": "block",
+      "exit_code": 1,
+      "ok": true,
+      "tail": "docs/audits/test_change_justifications.json (tipos novos: id exato + reviewer/reviewer_independent/diff_sha256/commit) ou use trailer 'Test-Change: <motivo>; Evidence: <ref>' (somente tipos legados).\n"
+    },
+    {
+      "id": "H10z_teste_legitimo_novo",
+      "expected": "pass",
+      "exit_code": 0,
+      "ok": true,
+      "tail": ""
+    },
+    {
+      "id": "H10c_skip_bloqueado_antes_da_justificativa",
+      "expected": "block",
+      "exit_code": 1,
+      "ok": true,
+      "item_ids": [
+        "skip_added:tests/test_x.py::test_a:skip"
+      ],
+      "tail": "es de teste sem justificativa:\n  - skip_added:tests/test_x.py::test_a:skip: skip 0 -> 1\nRegistre em docs/audits/test_change_justifications.json (tipos novos: id exato + reviewer/reviewer_independent/diff_sha256/commit) ou use trailer 'Test-Change: <motivo>; Evidence: <ref>' (somente tipos legados).\n"
+    },
+    {
+      "id": "H10d_skip_com_justificativa_revisada",
+      "expected": "pass",
+      "exit_code": 0,
+      "ok": true,
+      "tail": "JUSTIFICADO: skip_added:tests/test_x.py::test_a:skip (skip 0 -> 1) -> reproducao H10: skip intencional em repositorio descartavel [evid\u00eancia: H10-DESC] [revisor independente declarado: revisor-externo-ficticio; commit 447552afb7]\nOK: 1 altera\u00e7\u00e3o(\u00f5es) justificada(s), nenhuma sem justificativa\n"
+    },
+    {
+      "id": "H10e_revisor_igual_ao_autor",
+      "expected": "block",
+      "exit_code": 1,
+      "ok": true,
+      "tail": "-> 1 | motivo da rejeicao: revisor e autor das alteracoes do arquivo (nao independente)\nRegistre em docs/audits/test_change_justifications.json (tipos novos: id exato + reviewer/reviewer_independent/diff_sha256/commit) ou use trailer 'Test-Change: <motivo>; Evidence: <ref>' (somente tipos legados).\n"
+    }
+  ]
+}

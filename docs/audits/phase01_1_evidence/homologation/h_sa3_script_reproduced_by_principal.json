@@ -1,0 +1,106 @@
+[
+ {
+  "id": "H01",
+  "titulo": "Branch local desatualizada",
+  "condicao": "outra maquina publica commit no remoto SIMULADO; a ref local origin/main nao e atualizada",
+  "esperado": "release com prova de frescor local BLOQUEIA (CONT-A04); --offline BLOQUEIA (CONT-A06); depois de atualizar, libera",
+  "obtido": "desatualizada=1 (CONT-A04: True); offline=1 (CONT-A06: True); apos atualizar=0",
+  "ok": true
+ },
+ {
+  "id": "H02",
+  "titulo": "Historico divergente",
+  "condicao": "commit local e commit remoto a partir da mesma base",
+  "esperado": "BLOQUEIA (CONT-B01)",
+  "obtido": "exit=1 (CONT-B01: True)",
+  "ok": true
+ },
+ {
+  "id": "H03",
+  "titulo": "Versao duplicada",
+  "condicao": "novo commit reutiliza a versao 1.0.0 ja marcada com tag em outro commit",
+  "esperado": "BLOQUEIA (CONT-D03/D04)",
+  "obtido": "exit=1 (D03/D04: True)",
+  "ok": true
+ },
+ {
+  "id": "H04",
+  "titulo": "Tag inconsistente",
+  "condicao": "tag v1.0.0 fixada por pin documentado e depois movida para outro commit",
+  "esperado": "BLOQUEIA (CONT-B04)",
+  "obtido": "exit=1 (CONT-B04: True)",
+  "ok": true
+ },
+ {
+  "id": "H05",
+  "titulo": "Changelog sem evidencia",
+  "condicao": "entrada nova sem 'Evidencia:'; depois commit inexistente; depois evidencia valida",
+  "esperado": "1o e 2o BLOQUEIAM; 3o libera",
+  "obtido": "sem evidencia=1; commit inexistente=1; evidencia valida=0",
+  "ok": true
+ },
+ {
+  "id": "H06",
+  "titulo": "Binario incompativel com o manifesto",
+  "condicao": "manifesto gerado; instalador externo e DLL rastreada trocados depois",
+  "esperado": "verify BLOQUEIA ('hash diverge'); binarios nao sao alterados pelo verificador",
+  "obtido": "generate=0; verify integro=0; instalador trocado=1; DLL trocada=1",
+  "ok": true
+ },
+ {
+  "id": "H07",
+  "titulo": "Arvore inadequada para publicacao",
+  "condicao": "arquivo nao rastreado + alteracao nao commitada",
+  "esperado": "generate recusa e verify BLOQUEIA (arvore suja)",
+  "obtido": "generate limpo=0; generate sujo=1; verify sujo=1",
+  "ok": true
+ },
+ {
+  "id": "H09",
+  "titulo": "Credencial ficticia indevida em commit",
+  "condicao": "segredo FICTICIO (montado em runtime) em arquivo staged com o hook pre-commit ativo SOMENTE neste repositorio descartavel",
+  "esperado": "check_secrets e o hook BLOQUEIAM; o valor nao aparece na saida; commit limpo passa",
+  "obtido": "check_secrets=1; hook=1; valor vazou na saida=False; commit limpo=0",
+  "ok": true
+ },
+ {
+  "id": "H10",
+  "titulo": "Teste desabilitado sem justificativa",
+  "condicao": "skip + assert removido + tolerancia maior; depois justificativa registrada",
+  "esperado": "sem justificativa BLOQUEIA; adicao legitima de teste NAO e bloqueada (justificativa: formato novo do check_test_integrity)",
+  "obtido": "sem justificativa=1 (skip/asserts/tolerancia/valor esperado detectados: True); teste novo legitimo=0",
+  "ok": true
+ },
+ {
+  "id": "H11",
+  "titulo": "Novo diagnostico estatico",
+  "condicao": "baseline v2 com 3 F401; 2 sao corrigidos e 1 NOVO e introduzido (total CAI 3 -> 2)",
+  "esperado": "baseline v1 (por contagem) NAO acusa; a comparacao individual v2 BLOQUEIA o novo",
+  "obtido": "update=0; measure=0; check v1 (por contagem)=0; compare v2=1 (novo apontado: True)",
+  "ok": true
+ },
+ {
+  "id": "H12",
+  "titulo": "Falha de validacao antes de release",
+  "condicao": "orquestrador REAL, arvore suja, sem evidencias, sem ancora; nenhum acesso ao remoto",
+  "esperado": "release e prepare BLOQUEIAM; HEAD e tags inalterados; remote-proof padrao e offline",
+  "obtido": "release=1; prepare=1; tags=''; HEAD inalterado=True",
+  "ok": true
+ },
+ {
+  "id": "H13",
+  "titulo": "Sessao interrompida com alteracoes pendentes",
+  "condicao": "sessao reivindica escopo, edita, para o heartbeat (relogio simulado +2h)",
+  "esperado": "marcada abandonada; arquivos PRESERVADOS; novo claim sobreposto BLOQUEADO ate revisao humana",
+  "obtido": "claim A=0; detect-stale=1; claim B sobreposto=1; preservados=True; review=0; claim B apos revisao=0",
+  "ok": true
+ },
+ {
+  "id": "H15",
+  "titulo": "Informacao obrigatoria indisponivel",
+  "condicao": "baseline de changelog ausente; base de teste inexistente; manifesto ausente; scripts de gate ausentes; ancora de validadores ausente",
+  "esperado": "todos BLOQUEIAM (exit != 0)",
+  "obtido": "changelog sem baseline=2; base inexistente=2; manifesto ausente=1; gates sem scripts=1; validadores sem manifesto=1",
+  "ok": true
+ }
+]
