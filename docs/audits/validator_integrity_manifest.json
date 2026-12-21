@@ -37,8 +37,8 @@
    "size": 1090
   },
   "AGENTS.md": {
-   "sha256": "1b7fb80076337c21a3f6b10743d3015e25eb2e4e0e7b64e52b39ff9d02f28e95",
-   "size": 20251
+   "sha256": "79790855d7ddad09bbc1b625d45c2f9855ac995ccf9e1c148304beab5cb37dfb",
+   "size": 7915
   },
   "_release.ps1": {
    "sha256": "9e46e8f7d6fbe3e9acfb0666cba2598c6f470fa2cf177fe80c4f42c3412b7313",
@@ -66,7 +66,7 @@
   },
   "ark_test_isolation/userdirs.py": {
    "sha256": "a24b3f47dcc2e17c26b4190a10ec424d780eb043cf77aca22f952f7d008392c0",
-   "size": 1295
+   "size": 1323
   },
   "docs/audits/changelog_baseline.json": {
    "sha256": "1a8f19b8895c6a5aabcc475d809d4c46f56dd114ff63531843332029f715add4",
@@ -150,15 +150,15 @@
   },
   "scripts/static_analysis_baseline.py": {
    "sha256": "a4b614f591a832758bf3b74801c4f61c38dcae2875c18a052502dafcf3135fa7",
-   "size": 42075
+   "size": 42923
   },
   "scripts/validator_integrity.py": {
    "sha256": "00f7add65663e3f4d223f7b70701352619b332626743998481d717a87288e212",
    "size": 46075
   }
  },
- "generated_at": "2026-12-21T19:45:55+00:00",
- "generated_from_commit": "9e0df972a1e91040bb0b614d5fb62aa7b2e1a8b4",
+ "generated_at": "2026-12-21T19:47:01+00:00",
+ "generated_from_commit": "c0fe7b33aa9a21e0d4cb03eaa090d6f6dd2f6721",
  "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
  "prepare_nonblocking": [
   "strict_zero",
