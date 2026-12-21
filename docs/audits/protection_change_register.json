@@ -67,6 +67,23 @@
    "manifest_sha256_before": "f6c81d15704cfadf103b4a52c04c1ba9019b5e22331e515905a44462209e9270",
    "manifest_sha256_after": "c735b3c7c15230f72c7585536537819d3b849cd161263f56d8e7b4ec6cdfcb66",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2B-STATIC-001",
+   "date": "2026-12-21",
+   "author": "claude-subagent-1",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "f30ee902",
+   "commit": "28724d58cce5277dbecda3c40e2be304a8aacd0d",
+   "files": [
+    "docs/audits/static_baseline/baseline_v3.json",
+    "scripts/static_analysis_baseline.py"
+   ],
+   "diff_sha256": "2d77b6c586bfd910ff9bdfce54b6b090a801a48db353710e130524d2acc7045f",
+   "justification": "Fase 2b: plugin/arkshop_web em PYRIGHT_SIBLING_PATHS (extraPaths) e baseline_v3.json medida na arvore de referencia c2c66674 com a mesma configuracao; nenhuma exclusao/ignore/regra alterada; baseline v1/v2 preservadas; atual x v3 = 0 novos. Revisao independente PENDENTE (reviewer e apenas nome declarado; operador decide).",
+   "manifest_sha256_before": "c735b3c7c15230f72c7585536537819d3b849cd161263f56d8e7b4ec6cdfcb66",
+   "manifest_sha256_after": "8c1bfa1ca4734d1451473bf9e00e551b62faf689290c11007d4017f29a2d729c",
+   "review_kind": "self-declared-local"
   }
  ]
 }
