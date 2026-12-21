@@ -6,6 +6,7 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -40,7 +41,7 @@ def env(tmp_path: Path) -> dict[str, Path]:
     return {"repo": repo, "stubs": stubs}
 
 
-def _evidence(repo: Path, **over: object) -> Path:
+def _evidence(repo: Path, **over: Any) -> Path:
     path = make_executor_evidence(repo, repo / ".local/evidence", "suite.log", **over)
     final = repo / ".local/evidence/full_suite_result.json"
     final.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")

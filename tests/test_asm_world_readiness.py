@@ -1,7 +1,9 @@
 """Regression coverage for LoadWorld failures and false ONLINE status."""
 
+import subprocess
 import time
 from pathlib import Path
+from typing import cast
 
 from src.asm_engine.asm_server_config import AsmServerConfig
 from src.asm_engine.asm_server_manager import _has_fatal_world_load, _world_ready
@@ -101,7 +103,7 @@ def test_monitor_promotes_starting_server_after_wait_expired(tmp_path: Path, mon
             return None
 
     inst = AsmServerInstance(cfg)
-    proc = _Proc()
+    proc = cast("subprocess.Popen[bytes]", _Proc())  # processo falso: só poll()/pid são usados
     inst._proc = proc
     inst.status = ASM_STATUS_STARTING
     inst.process_started_at = time.time() - 10

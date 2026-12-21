@@ -1804,7 +1804,7 @@ class AsmServerManager:
         inst._monitor = t
         t.start()
 
-    def _promote_late_start(self, inst: AsmServerInstance, proc: Any) -> None:
+    def _promote_late_start(self, inst: AsmServerInstance, proc: "subprocess.Popen[bytes]") -> None:
         """Promote STARTING -> RUNNING once the world answers after the start timeout."""
         with inst._lock:
             if inst.status != ASM_STATUS_STARTING or inst._proc is not proc:
@@ -1837,7 +1837,7 @@ class AsmServerManager:
             if (inst.status == ASM_STATUS_STARTING and inst.world_wait_expired
                     and time.monotonic() - last_world_probe >= 30):
                 last_world_probe = time.monotonic()
-                if proc.poll() is None and _world_ready(inst.cfg, since=inst.process_started_at):
+                if proc.poll() is None and _world_ready(inst.cfg, since=inst.process_started_at or 0.0):
                     self._promote_late_start(inst, proc)
             for message in _visible_ark_error_dialogs(inst.cfg.install_dir):
                 if message not in inst.crash_dialog_messages:

@@ -1,5 +1,4 @@
 """WEB-10/GIT-08: arquivos soltos na raiz do repositório não podem sombrear módulos do WebStore."""
-import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]

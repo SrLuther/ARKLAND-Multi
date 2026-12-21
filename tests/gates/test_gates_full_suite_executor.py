@@ -10,6 +10,7 @@ import json
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -28,7 +29,7 @@ def _load_gates() -> ModuleType:
 GATES = _load_gates()
 
 
-def _evidence(tmp_path: Path, **over: object) -> tuple[Path, Path]:
+def _evidence(tmp_path: Path, **over: Any) -> tuple[Path, Path]:
     repo = init_repo(tmp_path / "repo")
     write(repo, "README.md", "x\n")
     commit(repo, "base")
