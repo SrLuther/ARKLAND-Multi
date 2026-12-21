@@ -15,6 +15,12 @@ CHANGELOG: list[dict] = [
         "version": "Unreleased",
         "date": "",
         "changes": [
+            "Lumo/Chat Arkland: anúncios automáticos respeitam 6 h mínimas e conversa humana também quando o canal de interação é o do Chat do Jogo; gravação/auditoria de espera só na mudança de estado; sem eco nem duplicidade; BetLand automático segue desligado (fase 2, não publicado).",
+            "ItemManager (Moderation web): remoção de regras por mapa e campo em branco remove o valor salvo, sem cooldown obrigatório; moderation.js v8.",
+            "WebStore: settings.json com escrita atômica e backup; removidos 11 espelhos soltos na raiz que sombreavam módulos.",
+            "Plugins: hot reload bloqueado para CustomShop/ArkPlayer/CustomDinoDeliver e verificado por SHA-256 com rollback; ArkEventHunt 0.5.7 e FazendaRecursos 0.1.36 (leitura de exports sob SEH); Moderation 0.1.3; StructureLimits 0.9.21-dev.",
+            "Servidores: decisão única de formato de save (uma flag), A2S pelo IP MultiHome, promoção tardia de STARTING e fim da espera ocupada no modo legado.",
+            "Proteções: H08 específico, registro de alterações sem diff vazio, full_suite só com evidência do executor isolado, testes sem acesso ao AppData real, bloqueio de novos commits com credenciais.",
             "Plugins: novo botão «Sem reiniciar» na aba Plugins troca a DLL de um plugin ARKLAND pela versão do app com o servidor ligado (plugins.unload/load via RCON), em um mapa ou em todos, com backup datado e SHA-256 da versão anterior, restauração automática se a nova não carregar e leitura de erros no log. Bloqueado para EngramLevel, StructureLimits, ArkEventHunt e plugins dos quais outros dependem.",
             "Moderation 0.1.2: peso, pilha e cooldown do ItemManager passam a valer também para itens que já existiam em jogadores, dinos e baús; o peso carregado dos jogadores é recalculado. A dica do item no jogo continua mostrando o peso do mod. /item não tem mais intervalo de 60 s entre relatórios.",
             "ItemManager (Web Store): envios da comunidade deixam de ser filtrados por mapa, ganham «Salvar regra em todos os mapas», seleção para exclusão e «Remover tudo Primal Fear»; novos envios Primal Fear são recusados.",
