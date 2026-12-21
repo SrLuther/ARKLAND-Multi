@@ -84,6 +84,22 @@
    "manifest_sha256_before": "c735b3c7c15230f72c7585536537819d3b849cd161263f56d8e7b4ec6cdfcb66",
    "manifest_sha256_after": "8c1bfa1ca4734d1451473bf9e00e551b62faf689290c11007d4017f29a2d729c",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2B-BUILD-001",
+   "date": "2026-12-21",
+   "author": "Claude Code (coordenador)",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "5ef4b735",
+   "commit": "74e8769f6fb7e8b94abda3d65f82c7068bf47e84",
+   "files": [
+    "scripts/run_plugin_build.ps1"
+   ],
+   "diff_sha256": "b394a5bbc613f2020b1257238eeef3ceba76d05731036a55de76bfc79059e763",
+   "justification": "Lock global serial de build C++ em run_plugin_build.ps1 (PLG-15); nao enfraquece validacao, apenas serializa builds.",
+   "manifest_sha256_before": "8c1bfa1ca4734d1451473bf9e00e551b62faf689290c11007d4017f29a2d729c",
+   "manifest_sha256_after": "2ce4711afac4506eda121c0a80ce724189b59a12482892df4e58204c005f0cb7",
+   "review_kind": "self-declared-local"
   }
  ]
 }

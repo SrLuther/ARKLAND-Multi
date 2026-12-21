@@ -161,8 +161,8 @@
    "size": 46075
   }
  },
- "generated_at": "2026-12-21T23:23:30+00:00",
- "generated_from_commit": "cb825da4396cfac81525f20cd4f2e7bfeeaab612",
+ "generated_at": "2026-12-21T23:23:31+00:00",
+ "generated_from_commit": "74e8769f6fb7e8b94abda3d65f82c7068bf47e84",
  "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
  "prepare_nonblocking": [
   "strict_zero",
