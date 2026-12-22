@@ -676,3 +676,60 @@ def test_map_delete_route_removes_rule_and_requires_origin(tmp_path, monkeypatch
     assert response.status_code == 200
     assert [r["removed"] for r in response.get_json()["results"]] == [1, 1]
     assert rules_for("map-01") == rules_for("map-02") == []
+
+
+ANCIENT_ESSENCE = (
+    "/Game/Mods/ArkOmega/Items/Essence/PrimalItem_AncientEssence.PrimalItem_AncientEssence_C"
+)
+
+
+def _essence_map(tmp_path, monkeypatch):
+    from moderation_cooldown import configure_server_catalog
+
+    root = tmp_path / "server"
+    plugin = root / "ShooterGame" / "Binaries" / "Win64" / "ArkApi" / "Plugins" / "Moderation"
+    plugin.mkdir(parents=True)
+    (plugin / "config.json").write_text('{"EnableItemAttributes": true}', encoding="utf-8")
+    (plugin / "Moderation.dll").touch()
+    configure_server_catalog(lambda: [{
+        "server_id": "map-05", "label": "05 Map", "rcon_port": 32334,
+        "plugin_config_path": str(plugin / "config.json"),
+    }])
+    monkeypatch.delenv("MODERATION_ITEM_MAPS", raising=False)
+    return plugin
+
+
+def test_ancient_essence_class_path_is_accepted_and_written_verbatim(tmp_path, monkeypatch):
+    """The in-game class path of Ancient Essence passes web validation unchanged (C++ requires /Game/ + _C)."""
+    from moderation_cooldown import rules_for, save_report
+
+    plugin = _essence_map(tmp_path, monkeypatch)
+    save_report({"server_id": "map-05", "class_path": ANCIENT_ESSENCE}, {"stack": 100, "stack_weight": 0.5})
+    rows = json.loads((plugin / "item_attributes.json").read_text(encoding="utf-8"))
+    assert rows == [{"class_path": ANCIENT_ESSENCE, "stack": 100, "stack_weight": 0.5}]
+    assert rules_for("map-05")[0]["class_path"].startswith("/Game/")
+    assert rows[0]["class_path"].endswith("_C")
+
+
+def test_ancient_essence_rule_case_variant_replaces_instead_of_duplicating(tmp_path, monkeypatch):
+    """Rules key by casefold: a case-variant path updates the rule; C++ rejects duplicates (case-sensitive), so none are written."""
+    from moderation_cooldown import rules_for, save_report
+
+    _essence_map(tmp_path, monkeypatch)
+    save_report({"server_id": "map-05", "class_path": ANCIENT_ESSENCE}, {"stack": 100})
+    save_report({"server_id": "map-05", "class_path": ANCIENT_ESSENCE.replace("Essence/", "essence/")}, {"stack": 200})
+    rows = rules_for("map-05")
+    assert len(rows) == 1 and rows[0]["stack"] == 200
+
+
+@pytest.mark.parametrize("bad", [
+    "/Game/Mods/ArkOmega/Items/Essence/PrimalItem_AncientEssence.PrimalItem_AncientEssence",
+    "Game/Mods/ArkOmega/Items/Essence/PrimalItem_AncientEssence.PrimalItem_AncientEssence_C",
+    ANCIENT_ESSENCE + " ",
+])
+def test_ancient_essence_malformed_class_paths_are_rejected(tmp_path, monkeypatch, bad):
+    from moderation_cooldown import save_report
+
+    _essence_map(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        save_report({"server_id": "map-05", "class_path": bad}, {"stack": 100})

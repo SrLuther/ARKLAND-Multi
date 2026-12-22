@@ -9,7 +9,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,6 +24,9 @@ class WorldLaunchPlan:
     detected_version: int | None
     migration_pending: bool
     reason: str
+    # Preenchido com defer_audit=True: grava a auditoria (hash SHA-256 do mundo) e devolve
+    # um aviso (vazio se ok). Deve rodar numa thread de trabalho ANTES de iniciar o processo.
+    audit: Callable[[], str] | None = field(default=None, compare=False, repr=False)
 
 
 def without_save_format_flags(extra_args: str) -> str:
@@ -71,6 +75,7 @@ def plan_world_launch(
     install_dir: str, save_directory: str, map_name: str,
     use_old_save_format: bool, server_id: str,
     use_new_save_format: bool = False,
+    defer_audit: bool = False,
 ) -> WorldLaunchPlan:
     """Choose a loader compatible with the on-disk world, keeping migration pending.
 
@@ -79,6 +84,11 @@ def plan_world_launch(
     the default mode. This function never converts or replaces a world.
     `use_new_save_format` wins over `use_old_save_format`, as in the flag builders;
     callers must then emit only the flag of `launch_mode` (see `launch_flag_for_mode`).
+
+    O SHA-256 do mundo (leitura integral, centenas de MB) vai na auditoria, não na decisão,
+    que depende só do cabeçalho. `defer_audit=True` devolve a auditoria em `plan.audit` para
+    o chamador executá-la na thread de trabalho antes de abrir o processo; a verificação
+    não é removida nem adiada para depois do início do servidor.
     """
     prefer_old = use_old_save_format and not use_new_save_format
     desired = "legacy" if prefer_old else "modern"
@@ -119,13 +129,16 @@ def plan_world_launch(
             )
         mode = {8: "old", 9: "default", 11: "new"}[version]
         effective = "legacy" if mode == "old" else "modern"
-        audit_note = ""
-        try:
-            _audit_decision(saved, server_id, world, version, desired, effective)
-        except OSError as exc:
-            # The decision rests on the header alone; a full disk or denied write in
-            # Saved/Config must not keep a healthy world from starting (PLG-07).
-            audit_note = f" Auditoria não gravada ({exc})."
+        def run_audit() -> str:
+            try:
+                _audit_decision(saved, server_id, world, version, desired, effective)
+            except OSError as exc:
+                # The decision rests on the header alone; a full disk or denied write in
+                # Saved/Config must not keep a healthy world from starting (PLG-07).
+                return f" Auditoria não gravada ({exc})."
+            return ""
+
+        audit_note = "" if defer_audit else run_audit()
         pending = desired != effective
         reason = (
             f"Mundo {world.name} versão {version}; carregamento com {mode}. "
@@ -133,9 +146,19 @@ def plan_world_launch(
                if pending else "Preferência aplicada à inicialização.")
             + audit_note
         )
-        return WorldLaunchPlan(True, mode, version, pending, reason)
+        return WorldLaunchPlan(True, mode, version, pending, reason, run_audit if defer_audit else None)
     except OSError as exc:
         return WorldLaunchPlan(
             False, "blocked", None, False,
             f"Não foi possível verificar o mundo sem risco de sobrescrita: {exc}",
         )
+
+
+def run_deferred_audit(plan: WorldLaunchPlan) -> str:
+    """Executa a auditoria adiada de `plan` (se houver); devolve aviso ou vazio. Nunca levanta."""
+    if plan.audit is None:
+        return ""
+    try:
+        return plan.audit()
+    except Exception as exc:  # noqa: BLE001 - a auditoria nunca impede o início
+        return f" Auditoria não gravada ({exc})."

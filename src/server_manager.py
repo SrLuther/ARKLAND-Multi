@@ -1134,6 +1134,7 @@ class ServerManager:
         plan = plan_world_launch(
             cfg.install_dir, cfg.alt_save_directory_name, cfg.map,
             cfg.use_old_save_format, server_id, cfg.use_new_save_format,
+            defer_audit=True,
         )
         self._emit_log(server_id, plan.reason, "warning" if plan.migration_pending else "info")
         if not plan.allowed:
@@ -1144,7 +1145,7 @@ class ServerManager:
 
         thread = threading.Thread(
             target=self._start_worker,
-            args=(server_id, str(exe_path), plan.launch_mode, hide_console),
+            args=(server_id, str(exe_path), plan.launch_mode, hide_console, plan),
             daemon=True,
             name=f"ARKServer-{cfg.name}",
         )
@@ -1189,10 +1190,16 @@ class ServerManager:
 
     def _start_worker(
         self, server_id: str, exe_path: str, launch_mode: str, hide_console: bool = False,
+        plan: Any = None,
     ) -> None:
         inst = self._instances.get(server_id)
         if not inst:
             return
+        if plan is not None:
+            from .world_save_guard import run_deferred_audit
+            note = run_deferred_audit(plan)  # hash do mundo fora da thread da UI, antes do processo
+            if note:
+                self._emit_log(server_id, note.strip(), "warning")
 
         cfg = inst.config
         # Resolve perfil de cluster (se o servidor tiver um vínculo)
