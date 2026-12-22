@@ -152,6 +152,22 @@
    "manifest_sha256_before": "f411a6ebc5f54d427cff95d0d9c6e8e455ca73a1ea79e86efd49a123c9797135",
    "manifest_sha256_after": "93a8b903c7ba9d2392c9814e0203b6f2ca63c00c42451bd0cbabe7595b13e1dd",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2E-ORG-001",
+   "date": "2026-12-22",
+   "author": "Claude Code (autor declarado)",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "HEAD~1",
+   "commit": "1434f46a8060dbc5d0d860d727edaa59b120ce90",
+   "files": [
+    "AGENTS.md"
+   ],
+   "diff_sha256": "a19aaeb03a695ea0220d89e532c88811527e96b4bc99bb1e44ec077d639dd539",
+   "justification": "AGENTS.md secao 10 consolidada: politica de organizacao, worktrees temporarias, relatorio unico, regressao conhecida bloqueia publicacao. Nao enfraquece nenhuma regra de seguranca/credenciais.",
+   "manifest_sha256_before": "93a8b903c7ba9d2392c9814e0203b6f2ca63c00c42451bd0cbabe7595b13e1dd",
+   "manifest_sha256_after": "f0537623c34c9a69555801076df1c4e79bcc00572db6474711f0330beeff9305",
+   "review_kind": "self-declared-local"
   }
  ]
 }

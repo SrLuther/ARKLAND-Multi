@@ -37,8 +37,8 @@
    "size": 1090
   },
   "AGENTS.md": {
-   "sha256": "578c07d5a0bd3ea2840a27a11fd7592e842abffdadb827a3527be861be62b3dc",
-   "size": 9446
+   "sha256": "2b17df40e76248bb8fc4e904e8913d2371c35fb144d7c11005ecae2c6d746c03",
+   "size": 9930
   },
   "_release.ps1": {
    "sha256": "9e46e8f7d6fbe3e9acfb0666cba2598c6f470fa2cf177fe80c4f42c3412b7313",
@@ -161,8 +161,8 @@
    "size": 46075
   }
  },
- "generated_at": "2026-12-22T04:31:10+00:00",
- "generated_from_commit": "075d7afb3be11ccd33111155456623ec010dc5a4",
+ "generated_at": "2026-12-22T12:55:50+00:00",
+ "generated_from_commit": "1434f46a8060dbc5d0d860d727edaa59b120ce90",
  "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
  "prepare_nonblocking": [
   "strict_zero",
