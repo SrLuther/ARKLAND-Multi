@@ -751,10 +751,16 @@ class LumoGatewayRunner:
         updates = {key: value for key, value in config.items() if key not in baseline or baseline[key] != value}
         if not updates:
             return
-        with settings_transaction():
-            latest = self._load_settings()
-            latest.update(updates)
-            self._save_settings(latest)
+        try:
+            with settings_transaction():
+                latest = self._load_settings()
+                latest.update(updates)
+                self._save_settings(latest)
+        except OSError as exc:
+            # Degradação graciosa: o estado fica em memória (baseline inalterado, nova tentativa no
+            # próximo ciclo); falha de disco não pode derrubar o agendador nem reabrir a janela de 6 h.
+            log.warning("Lumo: falha ao gravar o estado do agendador (%s); mantido em memoria", type(exc).__name__)
+            return
         baseline.update(updates)
 
     async def _main_scheduler_tick(self, client: Any, channel: Any, config: dict[str, Any], now: datetime,
