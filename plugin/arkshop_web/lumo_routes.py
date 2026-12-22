@@ -267,7 +267,8 @@ def register_lumo_routes(
     source_provider: Callable[[str], dict[str, Any]] | None = None,
     uploads_dir: Path | str | None = None,
 ) -> None:
-    runtime = configure_lumo_runtime(load_settings, save_settings, source_provider or (lambda _source: {"ok": False}), audit_event)
+    runtime = configure_lumo_runtime(load_settings, save_settings, source_provider or (lambda _source: {"ok": False}), audit_event,
+                                      state_path=Path(app.instance_path) / "lumo_last_auto_announcement.json")
     asset_dir = Path(uploads_dir or (Path(app.instance_path) / "lumo_uploads")).resolve()
 
     def expire_assets(settings: dict[str, Any]) -> dict[str, Any]:

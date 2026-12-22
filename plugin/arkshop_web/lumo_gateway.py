@@ -13,7 +13,10 @@ from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from settings_store import settings_transaction
+import json
+from pathlib import Path
+
+from settings_store import settings_transaction, write_text_atomic
 from lumo_assistant import (
     COMMUNITY_ANNOUNCEMENTS,
     GAME_CHAT_REPLIES,
@@ -73,7 +76,9 @@ class LumoGatewayRunner:
         save_settings: Callable[[dict[str, Any]], None],
         source_provider: Callable[[str], dict[str, Any]],
         audit_event: Callable[..., Any],
+        state_path: Path | str | None = None,
     ) -> None:
+        self._state_path = Path(state_path) if state_path else None
         self._load_settings = load_settings
         self._save_settings = save_settings
         self._source_provider = source_provider
@@ -101,7 +106,7 @@ class LumoGatewayRunner:
         self._global_last = 0.0
         # Último envio automático confirmado neste processo (WEB-04): mantém o limite
         # de 6 h mesmo se a gravação do carimbo em settings falhar após o envio.
-        self._last_auto_mem: datetime | None = None
+        self._last_auto_mem: datetime | None = self._read_stamp_sidecar()
         # Cópia do config lido no início do ciclo do agendador (base para gravar só o que mudou).
         self._config_baseline: dict[str, Any] = {}
         self._global_hour: deque[float] = deque()
@@ -686,10 +691,41 @@ class LumoGatewayRunner:
         # no canal próprio e no canal compartilhado com o Chat do Jogo.
         await self._main_scheduler_tick(client, channel, config, now, shared=shared)
 
+    def _read_stamp_sidecar(self) -> datetime | None:
+        """Carimbo do último envio automático no sidecar (independente do settings.json).
+
+        Arquivo ausente = instalação nova (sem bloqueio). Arquivo ilegível = fail-closed: o
+        intervalo de 6 h conta a partir de agora, em vez de arriscar um anúncio antecipado.
+        """
+        if self._state_path is None:
+            return None
+        try:
+            raw = self._state_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+        except OSError:
+            log.warning("Lumo: sidecar do carimbo ilegível; intervalo de 6 h reiniciado por segurança")
+            return datetime.now(_UTC)
+        try:
+            data = json.loads(raw)
+            stamp = _parse_utc(data.get("last_auto_at")) if isinstance(data, dict) else None
+        except ValueError:
+            stamp = None
+        if stamp is None:
+            log.warning("Lumo: sidecar do carimbo corrompido; intervalo de 6 h reiniciado por segurança")
+            return datetime.now(_UTC)
+        return stamp
+
     def _note_automatic_send(self, when: datetime) -> None:
-        """Memoriza o envio automático confirmado, antes de qualquer gravação."""
+        """Memoriza o envio automático confirmado, antes de qualquer gravação do settings."""
         if self._last_auto_mem is None or when > self._last_auto_mem:
             self._last_auto_mem = when
+        if self._state_path is not None:
+            try:
+                self._state_path.parent.mkdir(parents=True, exist_ok=True)
+                write_text_atomic(self._state_path, json.dumps({"last_auto_at": _utc_iso(self._last_auto_mem)}))
+            except OSError as exc:
+                log.warning("Lumo: sidecar do carimbo não gravado (%s); resta a memória do processo", type(exc).__name__)
 
     @staticmethod
     def _is_shared_channel(config: dict[str, Any], channel: Any) -> bool:
@@ -1079,11 +1115,12 @@ def configure_lumo_runtime(
     save_settings: Callable[[dict[str, Any]], None],
     source_provider: Callable[[str], dict[str, Any]],
     audit_event: Callable[..., Any],
+    state_path: Path | str | None = None,
 ) -> LumoGatewayRunner:
     global _RUNTIME
     with _RUNTIME_LOCK:
         if _RUNTIME is None:
-            _RUNTIME = LumoGatewayRunner(load_settings, save_settings, source_provider, audit_event)
+            _RUNTIME = LumoGatewayRunner(load_settings, save_settings, source_provider, audit_event, state_path)
         elif not (_RUNTIME._thread and _RUNTIME._thread.is_alive()):
             # Permite registrar apps Flask isolados em testes sem deixar callbacks
             # presos à primeira instância criada; em produção há um único app.
