@@ -105,3 +105,17 @@ def test_guard_file_changed_after_run_invalidates_evidence(tmp_path: Path) -> No
     write(repo, "ark_test_isolation/guard.py", "# alterado depois da execucao\n")
     gate = GATES.gate_full_suite(repo, path)
     assert gate.status == GATES.FAIL and "guarda mudou" in gate.detail
+
+
+def test_evidence_from_other_tree_or_other_commit_is_rejected(tmp_path: Path) -> None:
+    """Evidencia vinculada ao commit/arvore efetivamente testado: arvore divergente, ausente ou commit alheio bloqueiam."""
+    for name, tree in (("diverge", "0" * 40), ("ausente", None)):
+        repo, path = _evidence(tmp_path / name, tree=tree)
+        gate = GATES.gate_full_suite(repo, path)
+        assert gate.status == GATES.FAIL and "árvore" in gate.detail, gate.detail
+    repo, path = _evidence(tmp_path / "ok")
+    assert GATES.gate_full_suite(repo, path).status == GATES.PASS
+    write(repo, "code.py", "x = 2\n")
+    commit(repo, "novo codigo depois da evidencia")  # evidencia do commit anterior; HEAD alterou codigo
+    gate = GATES.gate_full_suite(repo, path)
+    assert gate.status == GATES.FAIL and "além dos metadados de release" in gate.detail

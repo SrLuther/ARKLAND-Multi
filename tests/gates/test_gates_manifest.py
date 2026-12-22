@@ -17,8 +17,8 @@ def repo(tmp_path: Path) -> Path:
     write(r, "src/version.py", 'APP_VERSION: str = "9.9.9"\n')
     for name in PLUGIN_NAMES:
         write(r, f"plugin/{name}/plugin_version.txt", "0.1.0\n")
-    write(r, "plugin/CustomShop/bin/CustomShop.dll", b"FAKE-DLL-A")
-    write(r, "plugin/ArkPlayer/bin/ArkPlayer.dll", b"FAKE-DLL-B")
+    write(r, "plugin/CustomShop/bin/CustomShop.dll", b"FAKE-DLL-A 0.1.0")
+    write(r, "plugin/ArkPlayer/bin/ArkPlayer.dll", b"FAKE-DLL-B 0.1.0")
     write(r, "docs/audits/report.md", "relatorio\n")
     write(r, "docs/audits/tests.json", json.dumps({"exit_code": 0, "passed": 3, "failed": 0}))
     write(r, "docs/audits/gates.json", json.dumps({"gates": []}))
@@ -131,3 +131,36 @@ def test_version_reuse_by_other_release_commit_or_tag_blocks(repo: Path, tmp_pat
     write(repo, "src/version.py", 'APP_VERSION: str = "9.9.11"\n')
     commit(repo, "feat: bump para versao com tag antiga")
     assert "tag v9.9.11 já existe" in _gen(repo, tmp_path / "m4.json").stderr
+
+
+def test_dll_without_declared_plugin_version_blocks(repo: Path, tmp_path: Path) -> None:
+    """Codigo x binario: a DLL deve conter a versao declarada do plugin (binario desatualizado bloqueia)."""
+    write(repo, "plugin/CustomShop/plugin_version.txt", "0.2.0\n")
+    commit(repo, "bump plugin sem rebuild")
+    proc = _gen(repo, tmp_path / "m.json")
+    assert proc.returncode == 1 and "binário não contém a versão 0.2.0" in proc.stderr
+    write(repo, "plugin/CustomShop/bin/CustomShop.dll", b"REBUILT 0.2.0")
+    commit(repo, "rebuild")
+    assert _gen(repo, tmp_path / "m.json").returncode == 0
+
+
+def test_tracked_dll_missing_from_manifest_blocks(repo: Path, tmp_path: Path) -> None:
+    out = tmp_path / "m.json"
+    assert _gen(repo, out).returncode == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    del data["artifacts"]["plugin/ArkPlayer/bin/ArkPlayer.dll"]
+    out.write_text(json.dumps(data), encoding="utf-8")
+    assert "DLL rastreada sem entrada no manifesto: plugin/ArkPlayer/bin/ArkPlayer.dll" in _verify(repo, out).stderr
+
+
+def test_version_json_mismatch_and_duplicate_changelog_section_block(repo: Path, tmp_path: Path) -> None:
+    write(repo, "version.json", json.dumps({"version": "9.9.8"}))
+    commit(repo, "version.json desatualizado")
+    assert "version.json ('9.9.8') != APP_VERSION ('9.9.9')" in _gen(repo, tmp_path / "m.json").stderr
+    write(repo, "version.json", json.dumps({"version": "9.9.9"}))
+    write(repo, "CHANGELOG.md", "# Changelog\n\n## [9.9.9] - 2026-01-01\n\n## [9.9.9] - 2026-01-02\n")
+    commit(repo, "changelog duplicado")
+    assert "2 seções para a versão 9.9.9 (duplicada)" in _gen(repo, tmp_path / "m.json").stderr
+    write(repo, "CHANGELOG.md", "# Changelog\n\n## [9.9.9] - 2026-01-01\n")
+    commit(repo, "changelog ok")
+    assert _gen(repo, tmp_path / "m.json").returncode == 0
