@@ -6,6 +6,7 @@
 <!-- markdownlint-disable MD024 -->
 
 ## [Unreleased]
+- Plugins/fase 2c: `plan_world_launch` não calcula mais o SHA-256 do mundo na decisão; auditoria roda na thread de trabalho antes do processo (`defer_audit`). Teste de casamento de classe Ancient Essence no ItemManager web; PLG-10 documentado sem mudança de binário. Roteiros de homologação em `docs/HOMOLOGACAO_PLUGINS_1.12.59.md`.
 
 ### Fix
 
