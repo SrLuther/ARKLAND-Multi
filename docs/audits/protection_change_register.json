@@ -100,6 +100,26 @@
    "manifest_sha256_before": "8c1bfa1ca4734d1451473bf9e00e551b62faf689290c11007d4017f29a2d729c",
    "manifest_sha256_after": "2ce4711afac4506eda121c0a80ce724189b59a12482892df4e58204c005f0cb7",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2C-GATE-001",
+   "date": "2026-12-22",
+   "author": "Claude Code (subagente GATE)",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "820b8133",
+   "commit": "ea026bf226d5c80868a796210b806ac5219f1dca",
+   "files": [
+    "AGENTS.md",
+    "docs/audits/test_change_justifications.json",
+    "scripts/check_release_gates.py",
+    "scripts/release_manifest.py",
+    "scripts/static_analysis_baseline.py"
+   ],
+   "diff_sha256": "875e539f20c921f53e39ed988f3ba70282738e1d7ddb03ed92df38c6495af1b9",
+   "justification": "Fase 2c: compare usa baseline_v3 por padrao (build_parser/BASELINE_CURRENT_REL); gate full_suite exige tree da evidencia; manifesto bloqueia DLL sem entrada, DLL sem versao do plugin, version.json divergente e secao duplicada no CHANGELOG; AGENTS.md cita a baseline v3; justificativas de conftests/protecoes (autor declarado, revisor pendente). Nao enfraquece validacao.",
+   "manifest_sha256_before": "2ce4711afac4506eda121c0a80ce724189b59a12482892df4e58204c005f0cb7",
+   "manifest_sha256_after": "a54c8bb8633c69e86a0979805373c1accc3d9736d35a5c0121773ee0b875d7e1",
+   "review_kind": "self-declared-local"
   }
  ]
 }
