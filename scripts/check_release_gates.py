@@ -13,7 +13,7 @@ Ordem (cada gate é reportado):
   2. secrets       scripts/check_secrets.py (--all em release: árvore rastreada inteira, pois no pós-commit o stage é vazio)
   3. test_integrity scripts/check_test_integrity.py --base <ref> --worktree (inclui alterações não commitadas)
   4. changelog     scripts/check_changelog_evidence.py --release
-  5. static_baseline scripts/static_analysis_baseline.py check (sem aumento)
+  5. static_baseline scripts/static_analysis_baseline.py compare (baseline v3 vigente; sem diagnostico novo)
   6. strict_zero   scripts/static_analysis_baseline.py strict-zero
                    (FALHANDO enquanto houver diagnósticos: release oficial bloqueada)
   7. full_suite    evidência da suíte integral ISOLADA (.json: exit_code, contagens,
@@ -344,7 +344,7 @@ def run_gates(root: Path, scripts_dir: Path, mode: str, base: str, suite_evidenc
         run_script("test_integrity", scripts_dir, "check_test_integrity.py",
                    ["--root", r, "--base", base, "--worktree"], root),
         run_script("changelog", scripts_dir, "check_changelog_evidence.py", ["--root", r, "--release"], root),
-        run_script("static_baseline", scripts_dir, "static_analysis_baseline.py", ["--root", r, "check"], root),
+        run_script("static_baseline", scripts_dir, "static_analysis_baseline.py", ["--root", r, "compare"], root),
         run_script("strict_zero", scripts_dir, "static_analysis_baseline.py", ["--root", r, "strict-zero"], root),
         gate_full_suite(root, suite_evidence),
         gate_plugin_builds(root, build_dir, manifest, base),
