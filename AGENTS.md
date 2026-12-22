@@ -62,9 +62,11 @@ Merge na `main`, push, release, deploy, instalação/atualização de plugins em
 - Linguagem: respostas e relatórios ao operador em português; sem nome/e-mail do operador em serviços externos.
 
 ## 10. Organização do disco (pasta única `D:\DOC\ARKLAND`)
-- Tudo do ARKLAND fica em `D:\DOC\ARKLAND`: `Projeto` (repositório principal `arkland-multi`), `Worktrees` (`recuperacao`, `releases`, `features`, `agentes`), `Builds` (binários e `.sha256` avulsos), `Documentacao`, `Historico` (`Evidencias`, `Scripts-e-logs`, `Releases-antigos`) e `Ferramentas` (`venv-tests`).
-- Não criar arquivos, logs, evidências nem worktrees do ARKLAND diretamente em `D:\DOC`. Worktrees temporárias usam `Worktrees\<categoria>` (criar com `git worktree add`, mover só com `git worktree move`/`repair`); evidências vão para `Historico\Evidencias\<tarefa>`; builds avulsos para `Builds`.
-- Subagentes recebem worktree e pasta de evidência dentro dessa estrutura e não escrevem em `D:\DOC`. Ao concluir uma tarefa, a worktree é mantida ou arquivada em `Worktrees`; nenhuma limpeza definitiva sem autorização.
-- Releases antigos são preservados pelo Git (branches/tags) e pelos artefatos necessários, não por cópias físicas do projeto. Nenhuma remoção pode descartar trabalho exclusivo ou não preservado (conferir `git status` e commits alcançáveis antes de propor eliminação).
-- Backups independentes ficam fora da pasta do projeto (`C:\Users\<usuario>\ARKLAND-recovery-backups`). Configurações sensíveis nunca são versionadas.
-- Projetos independentes (MultScala, CyanCode, Lumo extensão etc.) não pertencem a esta pasta.
+
+- **Estrutura:** `Projeto\arkland-multi` (repositório principal e referência oficial de desenvolvimento; abra esta pasta no VS Code), `Worktrees\{recuperacao,releases,features,agentes}`, `Builds`, `Documentacao`, `Historico\{Evidencias,Scripts-e-logs,Releases-antigos}`, `Ferramentas` (ex.: `venv-tests`).
+- **Tudo do ARKLAND fica dentro dela.** Nada de pastas, arquivos, logs, evidências ou worktrees do ARKLAND soltos em `D:\DOC`. Builds → `Builds`; documentos → `Documentacao` ou `docs/` versionado (o que for do produto); evidências e arquivos históricos → `Historico`; utilitários → `Ferramentas`.
+- **Worktrees são temporárias:** criar só quando necessário (`git worktree add` em `Worktrees\<categoria>`), mover só com `git worktree move`/`repair`. Antes de remover uma, o conteúdo exclusivo (commits, alterações, não rastreados relevantes) precisa estar preservado; a remoção depende de autorização. Subagentes recebem worktree e pasta de evidência dentro da estrutura e não escrevem em `D:\DOC`.
+- **Versões antigas** são preservadas pelo Git (branches/tags), não por cópias físicas do projeto.
+- **Documentação enxuta:** um único relatório consolidado por tarefa (não um por etapa); validação direcionada em vez de repetir auditoria completa; suíte integral só quando o código da candidata mudar.
+- **Publicação:** changelog e versão continuam obrigatórios; nenhuma publicação com regressão conhecida introduzida pela própria alteração. Problemas históricos preexistentes são tratados por prioridade (regressão > vulnerabilidade relevante > dívida histórica > melhoria), sem bloquear a publicação por si sós.
+- **Fora da pasta:** backups independentes (`C:\Users\<usuario>\ARKLAND-recovery-backups`), arquivos sensíveis do operador e projetos independentes (MultScala, CyanCode, extensão Lumo, MultiMax etc.). Configurações reais nunca são versionadas.
