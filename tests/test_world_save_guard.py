@@ -131,7 +131,11 @@ def test_deferred_audit_does_not_hash_in_planning_but_still_records_before_launc
     world = tmp_path / "ShooterGame" / "Saved" / "savegame" / "Ragnarok.ark"
     calls: list[str] = []
     real = guard._audit_decision
-    monkeypatch.setattr(guard, "_audit_decision", lambda *a, **k: (calls.append("audit"), real(*a, **k))[1])
+    def _spy(*a: object, **k: object) -> object:
+        calls.append("audit")
+        return real(*a, **k)  # type: ignore[arg-type]  # repassa os argumentos do espiao sem alterar o contrato
+
+    monkeypatch.setattr(guard, "_audit_decision", _spy)
 
     plan = plan_world_launch(str(tmp_path), "savegame", "Ragnarok", False, "s", defer_audit=True)
     assert plan.allowed and plan.launch_mode == "new" and plan.audit is not None
