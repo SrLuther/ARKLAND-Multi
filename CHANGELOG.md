@@ -1,52 +1,28 @@
 # Changelog
 
-<!-- Gerado: 2026-12-17 20:19:20 -->
-<!-- Total de versões: 619 | Primeira: 1.12.58 -->
+<!-- Gerado: 2026-12-22 14:30:39 -->
+<!-- Total de versões: 620 | Primeira: 1.12.59 -->
 
 <!-- markdownlint-disable MD024 -->
 
 ## [1.12.59] - 2026-12-22
 
-### Lumo
+### Other
 
 - Corrige o flood do Lumo: o intervalo mínimo de 6 horas entre anúncios automáticos passa a valer de forma global (canal principal e Chat do Jogo somados, inclusive com canais separados) e só há novo anúncio após conversa humana.
 - O carimbo do último anúncio fica gravado também em arquivo independente e em memória: reiniciar o Gateway ou falhar a gravação do estado não reabre a janela de 6 h nem gera reenvio. Sem spam de mensagens de espera; BetLand automático segue desligado por padrão.
 - O Gateway do Lumo usa um lock exclusivo do sistema e não inicia se outra instância estiver ativa (evita respostas duplicadas); o eco do relay do Chat Arkland é reconhecido sem depender de nonce.
-
-### ItemManager
-
 - Painel do ItemManager (Moderation web): remover regras por mapa ou em todos os mapas; campo em branco (ex.: cooldown) remove o valor salvo; confirmação do reload mais confiável (log acumulado, prazo proporcional ao número de regras). Nenhum cooldown é imposto: o comando /item segue como antes.
-
-### Plugins
-
 - Plugins entregues: ArkEventHunt 0.5.7, FazendaRecursos 0.1.36, Moderation 0.1.3 e StructureLimits 0.9.21-dev (com o indexador ARKLAND-OwnerIndexer.exe regenerado). ArkPlayer 1.0.3, ChatArkland 0.1.4, CustomDinoDeliver 1.10.17, CustomShop 1.10.59 e EngramLevel 0.1.4 permanecem nas versões atuais; cada plugin mantém versionamento próprio.
 - ArkEventHunt e FazendaRecursos: leitura de exports protegida (SEH) e sem varredura completa de módulos na inicialização, reduzindo risco de crash. Moderation: valida ponteiro nulo na coleta de estruturas.
 - Hot reload ("Sem reiniciar") bloqueado para CustomShop, ArkPlayer e CustomDinoDeliver, cujos timers do ArkApi não podem ser cancelados; nos demais plugins a cópia é verificada por SHA-256 e um erro crítico após o carregamento dispara rollback automático.
 - Builds de plugins agora são seriais (trava global) e registram hash e código de saída; migrações do ChatArkland ganharam reversão (down).
-
-### Servidores
-
 - O SHA-256 do mundo deixa de ser calculado na decisão de lançamento (auditoria roda antes do processo, em thread de trabalho); o guard de formato de save usa a mesma precedência dos construtores de flags e os gerenciadores emitem uma única flag; sonda A2S usa o IP MultiHome; servidores sem log são promovidos a RUNNING após o tempo limite.
-
-### Segurança
-
 - A WebApiKey do CustomShop foi removida dos arquivos versionados (docs/config.json e plugin/CustomShop/catalog.json); a chave é lida da configuração local do Server Manager, de ARKSHOP_API_KEY ou de .env local. Rotação não executada; procedimento em docs/CREDENTIAL_ROTATION_WEBAPIKEY.md. Scanner de segredos mais estrito.
-
-### Site e gerenciador
-
 - settings.json da WebStore é gravado de forma atômica (lock, backup .bak e preservação de arquivo corrompido, sem voltar silenciosamente aos padrões); gravações concorrentes não perdem edições do administrador.
 - Remove 11 arquivos soltos na raiz do repositório que sombreavam módulos reais de plugin/arkshop_web.
-
-### Reconciliação
-
 - Reconcilia a linha de entregas 1.12.33–1.12.52 (Chat Arkland, Lumo, StructureLimits) com a main na versão 1.12.58, sem perda de trabalho.
-
-### Interno
-
 - Reorganização do projeto em pasta central única, com política de organização no AGENTS.md; suíte de testes isolada (3279 aprovados, 0 falhas), gates de release, baseline de análise estática sem novos diagnósticos e artefatos de build C++ intermediários fora do versionamento.
-
-### Evidências
-
 - Evidência: commit 5c18e6f0; arquivos plugin/arkshop_web/lumo_gateway.py,plugin/arkshop_web/lumo_routes.py; requisito intervalo global de 6 h preservado após falha de gravação seguida de reinício; teste plugin/arkshop_web/tests/test_lumo_restart_after_failed_save.py::test_failed_save_then_restart_does_not_resend_within_six_hours
 - Evidência: commit 128d20e4; arquivos src/world_save_guard.py,src/server_manager.py,src/asm_engine/asm_server_manager.py; requisito hash do mundo fora da decisão de lançamento, gravado antes do processo; teste tests/test_world_save_guard.py::test_deferred_audit_does_not_hash_in_planning_but_still_records_before_launch
 - Evidência: commit b73cdb45; arquivos src/shop_integration.py,docs/config.json,plugin/CustomShop/catalog.json; requisito WebApiKey fora dos arquivos versionados com leitura local; teste tests/test_webapikey_local_fallback.py::test_priority_tek_config_then_env_then_local_dotenv
