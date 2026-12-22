@@ -98,6 +98,43 @@ def version_reuse_problems(root: Path, version: str) -> list[str]:
     return problems
 
 
+def version_consistency_problems(root: Path, version: str) -> list[str]:
+    """version.json e CHANGELOG.md concordam com APP_VERSION e não duplicam a versão (bloqueia publicação duplicada)."""
+    problems: list[str] = []
+    vjson = root / "version.json"
+    if vjson.is_file():
+        try:
+            declared = json.loads(vjson.read_text(encoding="utf-8-sig")).get("version")
+        except (OSError, json.JSONDecodeError):
+            declared = None
+        if declared != version:
+            problems.append(f"version.json ({declared!r}) != APP_VERSION ({version!r})")
+    changelog = root / "CHANGELOG.md"
+    if changelog.is_file():
+        heading = re.compile(rf"^## \[{re.escape(version)}\]", re.M)
+        count = len(heading.findall(changelog.read_text(encoding="utf-8-sig")))
+        if count > 1:
+            problems.append(f"CHANGELOG.md tem {count} seções para a versão {version} (duplicada)")
+    return problems
+
+
+def plugin_dll_problems(root: Path, plugins: dict[str, dict[str, str | None]]) -> list[str]:
+    """Cada DLL rastreada ``plugin/<P>/bin/<P>.dll`` deve conter a versão declarada de ``<P>`` (código x binário)."""
+    problems: list[str] = []
+    for rel in tracked_dlls(root):
+        parts = rel.split("/")
+        if len(parts) != 4 or parts[3] != f"{parts[1]}.dll" or parts[1] not in plugins:
+            continue
+        version = plugins[parts[1]].get("version")
+        path = root / rel
+        if not version or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if version.encode("ascii", "ignore") not in data and version.encode("utf-16le") not in data:
+            problems.append(f"{rel}: binário não contém a versão {version} declarada em código (binário desatualizado?)")
+    return problems
+
+
 def plugin_versions(root: Path) -> dict[str, dict[str, str | None]]:
     out: dict[str, dict[str, str | None]] = {}
     for default_dir in ALL_PLUGINS:
@@ -170,6 +207,10 @@ def generate(root: Path, artifacts: dict[str, Path], test_evidence: Path | None,
     reuse = version_reuse_problems(root, project_version(root))
     if reuse:
         raise ManifestError("; ".join(reuse))
+    problems = version_consistency_problems(root, project_version(root))
+    problems += plugin_dll_problems(root, plugin_versions(root))
+    if problems:
+        raise ManifestError("; ".join(problems))
     entries: dict[str, Any] = {}
     for rel in tracked_dlls(root):
         entries[rel] = _artifact_entry(rel, root / rel, root)
@@ -228,7 +269,11 @@ def verify(root: Path, manifest_path: Path, artifacts: dict[str, Path] | None = 
         if project_version(root) != manifest["project_version"]:
             errors.append("versão do projeto diverge do manifesto")
         errors.extend(version_reuse_problems(root, project_version(root)))
+        errors.extend(version_consistency_problems(root, project_version(root)))
         current = plugin_versions(root)
+        errors.extend(plugin_dll_problems(root, current))
+        errors.extend(f"DLL rastreada sem entrada no manifesto: {rel}" for rel in tracked_dlls(root)
+                      if rel not in manifest["artifacts"])
     except ManifestError as exc:
         errors.append(str(exc))
         current = {}

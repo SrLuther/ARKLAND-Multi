@@ -117,9 +117,9 @@ def _sab(repo: Path, *args: str):
 
 
 def test_measure_compare_cli_blocks_new_even_when_total_drops(fake_repo: Path) -> None:
-    m = _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v2.json")
+    m = _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v3.json")
     assert m.returncode == 0, m.stdout + m.stderr
-    data = json.loads((fake_repo / "docs/audits/static_baseline/baseline_v2.json").read_text(encoding="utf-8"))
+    data = json.loads((fake_repo / "docs/audits/static_baseline/baseline_v3.json").read_text(encoding="utf-8"))
     assert data["schema"] == 2 and data["totals"] == {"ruff": 3} and len(data["diagnostics"]) == 3
     assert data["git"]["commit"] and data["git"]["tree"] and data["config_sha256"] and data["tool_commands"]["ruff"]
     assert data["legacy_v1"]["totals"] == {"ruff": 166, "mypy": 492, "pyright": 3508}
@@ -132,13 +132,13 @@ def test_measure_compare_cli_blocks_new_even_when_total_drops(fake_repo: Path) -
 
 
 def test_measure_never_overwrites_existing_baseline(fake_repo: Path) -> None:
-    assert _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v2.json").returncode == 0
-    r = _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v2.json")
-    assert r.returncode == 1 and "baseline_v2.json" in (r.stdout + r.stderr) and "BLOQUEIO" in r.stderr
+    assert _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v3.json").returncode == 0
+    r = _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v3.json")
+    assert r.returncode == 1 and "baseline_v3.json" in (r.stdout + r.stderr) and "BLOQUEIO" in r.stderr
 
 
 def test_compare_blocks_when_config_changed(fake_repo: Path) -> None:
-    assert _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v2.json").returncode == 0
+    assert _sab(fake_repo, "measure", "--out", "docs/audits/static_baseline/baseline_v3.json").returncode == 0
     cfg = fake_repo / "docs/audits/static_baseline/config/mypy.ini"
     cfg.write_text(cfg.read_text(encoding="utf-8") + "\n# alterado\n", encoding="utf-8")
     assert _sab(fake_repo, "compare").returncode == 2  # fail-closed: configuracao divergente
@@ -162,7 +162,7 @@ def test_environment_drift_detects_python_and_package_changes() -> None:
 
 
 def test_compare_blocks_on_environment_drift_unless_allowed(fake_repo: Path) -> None:
-    out = fake_repo / "docs/audits/static_baseline/baseline_v2.json"
+    out = fake_repo / "docs/audits/static_baseline/baseline_v3.json"
     assert _sab(fake_repo, "measure", "--out", str(out.relative_to(fake_repo))).returncode == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     data["environment"]["packages_sha256"] = "f" * 64
@@ -171,3 +171,31 @@ def test_compare_blocks_on_environment_drift_unless_allowed(fake_repo: Path) -> 
     assert r.returncode == 1 and "ambiente de análise difere" in r.stderr
     ok = _sab(fake_repo, "compare", "--allow-env-drift")
     assert ok.returncode == 0 and "AVISO: ambiente de análise difere" in ok.stderr
+
+
+def test_current_baseline_is_v3_and_historical_v1_v2_are_preserved() -> None:
+    """compare usa a v3 por padrao; v1 e v2 permanecem intactas (nao sobrescritas) e v3 deriva da mesma arvore/config."""
+    assert sab.BASELINE_CURRENT_REL.endswith("baseline_v3.json") and sab.BASELINE_V2_REL.endswith("baseline_v2.json")
+    assert sab.build_parser().parse_args(["compare"]).baseline == sab.BASELINE_V3_REL
+    base = ROOT / "docs/audits/static_baseline"
+    v2 = json.loads((base / "baseline_v2.json").read_text(encoding="utf-8"))
+    v3 = json.loads((base / "baseline_v3.json").read_text(encoding="utf-8"))
+    assert v2["totals"] == {"ruff": 166, "mypy": 492, "pyright": 3508}
+    assert v3["totals"] == {"ruff": 166, "mypy": 492, "pyright": 2592} and v3["schema"] == 2
+    assert v3["git"]["commit"] == v2["git"]["commit"] and v3["git"]["tree"] == v2["git"]["tree"]  # mesma arvore de referencia
+    assert v3["config_sha256"] == v2["config_sha256"] and v3["scope"]["files_sha256"] == v2["scope"]["files_sha256"]
+    assert v3["rebaseline"]["id"] == "P2B-STATIC-001"
+
+
+def test_v3_does_not_hide_ruff_mypy_and_only_drops_unresolved_imports() -> None:
+    """A v3 so difere da v2 no pyright; o que sai e reportMissingImports (imports passaram a resolver)."""
+    base = ROOT / "docs/audits/static_baseline"
+    v2 = json.loads((base / "baseline_v2.json").read_text(encoding="utf-8"))["diagnostics"]
+    v3 = json.loads((base / "baseline_v3.json").read_text(encoding="utf-8"))["diagnostics"]
+    key = lambda d: (d["tool"], d["rule"], d["file"], d["symbol"], d["message"])  # noqa: E731
+    from collections import Counter
+    for tool in ("ruff", "mypy"):
+        assert Counter(key(d) for d in v2 if d["tool"] == tool) == Counter(key(d) for d in v3 if d["tool"] == tool)
+    dropped = Counter(key(d) for d in v2 if d["tool"] == "pyright") - Counter(key(d) for d in v3 if d["tool"] == "pyright")
+    missing = sum(n for k, n in dropped.items() if k[1] == "reportMissingImports")
+    assert missing >= 0.95 * sum(dropped.values())  # >=95% do que saiu sao imports agora resolvidos

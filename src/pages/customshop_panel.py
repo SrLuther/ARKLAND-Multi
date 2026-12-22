@@ -78,6 +78,7 @@ from ..shop_integration import (
     provision_permission_groups_for_servers,
     read_webstore_log_tail,
     reload_shop_plugins_via_rcon_for_app,
+    resolve_shop_api_key,
     resolve_central_url,
     resolve_plugin_api_url,
     resolve_plugin_website_url,
@@ -840,7 +841,7 @@ def _build_customshop_panel_inner(app: "ARKServerManagerApp", parent: tk.Widget)
             central = resolve_plugin_website_url(shop_cfg)
             s_out["WebsiteUrl"] = central
             s_out["WebApiUrl"] = resolve_plugin_api_url(shop_cfg)
-            s_out["WebApiKey"] = shop_cfg.api_key or s_out.get("WebApiKey", "")
+            s_out["WebApiKey"] = resolve_shop_api_key(shop_cfg) or s_out.get("WebApiKey", "")
 
         if _tpv:
             tp_out = data.setdefault("TimedPointsReward", {})

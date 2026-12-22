@@ -94,7 +94,8 @@ def make_executor_evidence(repo: Path, out_dir: Path, log_name: str = "suite.jun
         "isolation_valid": True, "nested": False, "dirty": False, "provenance_complete": True,
         "selection_narrowed": False, "suite": "all", "selftest": {"passed": True},
         "handshake_end": {"violations": 0, "guard_blocks_at_end": True, "guard_tampered": False},
-        "guard_files_sha256": guard, "commit": git(repo, "rev-parse", "HEAD"), "log": log_name,
+        "guard_files_sha256": guard, "commit": git(repo, "rev-parse", "HEAD"),
+        "tree": git(repo, "rev-parse", "HEAD^{tree}"), "log": log_name,
         "log_sha256": hashlib.sha256(junit).hexdigest(), "junit_sha256": hashlib.sha256(junit).hexdigest()}
     data.update(over)
     if resign:

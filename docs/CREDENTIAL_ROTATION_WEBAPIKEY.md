@@ -1,22 +1,42 @@
-# Rotação da WebApiKey do CustomShop (procedimento, não executado)
+# Rotação da WebApiKey do CustomShop (procedimento preparado, NÃO executado)
 
-Documento operacional. **Nada aqui foi executado**: nenhuma chave foi rotacionada, nenhum arquivo foi alterado e o histórico Git
-não foi reescrito. Valores de credencial nunca devem constar neste documento, em logs, tickets ou mensagens de commit.
-Contexto: `docs/audits/ARKLAND_SECRETS_AUDIT.md` (SEC-001/SEC-083: a chave aparece em arquivos rastreados e no histórico local).
+Documento operacional. **A rotação não foi executada**: a chave de produção não foi alterada e o histórico Git não foi reescrito
+(proibido sem autorização separada). Valores de credencial nunca devem constar neste documento, em logs, tickets ou commits.
+Contexto: `docs/audits/ARKLAND_SECRETS_AUDIT.md` (a chave esteve em arquivos rastreados e permanece no histórico local).
 
-## 0. Resumo objetivo (leia antes de executar)
-**Ordem de atualização** (a loja e os plugins compartilham UM segredo e hoje NAO existe janela de aceitação dupla chave antiga/nova):
-1. Backup datado dos `config.json` dos 3 plugins + `.env` da loja (tamanho + SHA-256, ACL restrita, fora do repositório).
-2. Gerar a nova chave (fora de logs) e guardá-la no cofre/arquivo local protegido.
-3. **Preparar** (sem reiniciar) a nova chave em todos os `config.json` de CustomShop, CustomDinoDeliver e ArkEventHunt de todos os mapas e no Server Manager (`shop_cfg.api_key`).
-4. Trocar `ARKSHOP_API_KEY` da loja web e reiniciá-la. A partir daqui, plugins ainda carregados com a chave antiga recebem 401.
-5. Reiniciar/recarregar os servidores/mapas em sequência (um mapa por vez) para carregarem a nova chave.
-6. Verificar (`/shop`, `/eve`, entrega de dino, `/api/diagnostics` = 200; sumiço dos 401) e só então revogar a chave antiga (remover do `.env`/painel/variáveis).
-7. Limpar templates versionados (§5) e regenerar instaladores.
+## 0. Estado da preparação (fase 2c)
+- `docs/config.json` e `plugin/CustomShop/catalog.json` passaram a ter `Settings.WebApiKey` **vazio** (antes: a chave real). O runtime
+  não depende desse valor: o Server Manager injeta a chave em cada mapa a partir da config local protegida (`shop.api_key`, em
+  `%APPDATA%\ARKLAND-ServerManager`), e `WebApiKey` é "chave gerida pelo TEK" (`TEK_MANAGED_SETTINGS_KEYS`), nunca copiada do catálogo.
+- Novo fallback local: `shop_integration.resolve_shop_api_key()` = config local do Server Manager > variável `ARKSHOP_API_KEY` > `.env`
+  local da raiz do projeto (ignorado pelo Git). Usado na sincronização dos mapas, no registro de servidores, na subida da loja e no
+  painel CustomShop (antes o painel recuperava a chave do próprio catálogo). Testes: `tests/test_webapikey_local_fallback.py`.
+- A loja web (`arkshop_web`) sempre leu só `ARKSHOP_API_KEY` (ambiente); nenhuma mudança.
+- Binários e C++ **não** foram alterados. Dependência remanescente do C++: o CustomShop faz merge catálogo compartilhado -> `config.json`
+  local do mapa, com o local vencendo; se algum mapa tiver a chave **apenas** no catálogo compartilhado implantado (cópia antiga do
+  catálogo versionado), ele perde a autenticação ao receber o catálogo vazio. Verificar com a lista do passo 1 antes de sincronizar.
+- O histórico Git continua contendo a chave antiga: a rotação (e não a limpeza) é a mitigação real.
 
-**Risco de indisponibilidade:** do passo 4 até o reinício de cada mapa (passo 5) o mapa fica com `/shop`, `/eve`/`/eveadm`, kills e entrega de dino respondendo 401 (compras/entregas pendentes ficam enfileiradas, nao perdidas, mas o jogador nao compra). Reiniciar a loja derruba a vitrine por alguns segundos. Reinício de servidor desconecta jogadores. Mitigação: janela combinada, mapas em sequência, loja reiniciada imediatamente antes do 1.º mapa. Alternativa sem 401 (exige mudança de código, nao existe hoje): loja aceitar chave antiga e nova durante a transição.
+## 0.1 Procedimento simples (somente com autorização expressa do operador para cada ação de produção)
+Ordem (a loja e os plugins compartilham UM segredo; **não existe** janela de aceitação dupla antiga/nova):
+1. **Backup** datado dos `config.json` de CustomShop, CustomDinoDeliver e ArkEventHunt de todos os mapas e do `.env`/config da loja,
+   fora do repositório, registrando tamanho + SHA-256 e ACL restrita. Inventário: quais mapas têm a chave só no catálogo implantado.
+2. **Gerar** a nova chave fora de logs (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) e guardá-la na config local
+   protegida do Server Manager (campo "API Key" da aba Loja) — nunca em chat/commit.
+3. **Preparar** sem reiniciar: o Server Manager já propaga `WebApiKey` aos `config.json` dos mapas na sincronização.
+4. **Cortar**: atualizar `ARKSHOP_API_KEY` da loja (o Server Manager a exporta ao subir a loja) e reiniciá-la. A partir daqui plugins
+   com a chave antiga recebem 401 (compras/entregas ficam enfileiradas, não se perdem).
+5. **Reiniciar/recarregar um mapa por vez** (reinício desconecta jogadores; hot reload dos plugins de timer permanece bloqueado).
+6. **Verificar** em cada mapa, sem expor o valor: `/shop`, `/eve`, entrega de dino e `/api/diagnostics` = 200; sumiço dos 401 no log da loja.
+7. **Revogar** a chave antiga só depois da verificação (remover de `.env`, painel e variáveis) e confirmar que ela retorna 401.
 
-**Rollback:** enquanto a chave antiga NAO foi revogada (passo 6), basta restaurar o `ARKSHOP_API_KEY` anterior e reiniciar a loja: plugins ainda com a chave antiga voltam a autenticar; mapas já atualizados devem receber de volta o `config.json` do backup (passo 1). Gatilho de rollback: 401 persistente em qualquer mapa após o reinício, ou falha de /api/diagnostics na loja. Depois de revogada a antiga, o único caminho é seguir adiante com a nova chave (por isso a verificação do passo 6 precede a revogação).
+**Indisponibilidade:** do passo 4 até o reinício de cada mapa (5): `/shop`, `/eve`/`/eveadm`, kills e entrega de dino respondem 401;
+reiniciar a loja derruba a vitrine por segundos. Mitigação: janela combinada, loja reiniciada imediatamente antes do 1.º mapa.
+
+**Rollback:** enquanto a antiga NÃO foi revogada (passo 7): restaurar o `ARKSHOP_API_KEY` anterior, reiniciar a loja e devolver aos mapas
+já atualizados o `config.json` do backup (passo 1). Gatilho: 401 persistente após o reinício de qualquer mapa ou `/api/diagnostics` falhando.
+Depois da revogação só há avanço (por isso a verificação do passo 6 precede o 7). Para voltar aos arquivos versionados com chave
+vazia nada precisa ser revertido: eles nunca devem voltar a conter a chave.
 
 ## 1. Quando rotacionar
 Imediatamente se algum commit com a chave (ver §3, itens "rastreado") já saiu da máquina local (push, fork, backup em nuvem,
@@ -53,8 +73,8 @@ A mesma chave é o segredo compartilhado entre a loja web (header `X-API-Key`, `
 7. Atualizar o painel/catálogo: manter `Settings.WebApiKey` **vazio** em `docs/config.json` e `plugin/CustomShop/catalog.json` e em todos os templates (ver §5).
 8. Rotacionar também, na mesma janela, credenciais fracas citadas na auditoria (RCON/admin com menos de 8 caracteres, senha MySQL).
 
-## 5. Limpeza do que está versionado (após a rotação; precisa de autorização)
-- Esvaziar `Settings.WebApiKey` (e `UiKey` se aplicável) em `docs/config.json` e `plugin/CustomShop/catalog.json` e commitar. Esses arquivos alimentam a loja e `tools/*.py`; o runtime deve ler o segredo de `ARKSHOP_API_KEY`/config operacional fora do repositório. Sem rotação prévia, esvaziar não protege (o valor continua no histórico).
+## 5. Limpeza do que está versionado
+- `Settings.WebApiKey` já está vazio em `docs/config.json` e `plugin/CustomShop/catalog.json` (fase 2c, não publicado); `UiKey` não foi tocada (outro segredo, fora do escopo). Esvaziar não protege sem rotação (o valor continua no histórico).
 - `plugin/*/bin/config.json` e `plugin/*/configs/config.json` operacionais ficam fora do Git (ver `.gitignore`); o que é versionado são os `*.example`/templates sem segredo.
 - Reescrita de histórico (ex.: `git filter-repo`) é opcional, destrutiva e exige autorização separada; **depois** de rotacionar a chave deixa de ser necessária para a segurança.
 - O hook/`scripts/check_secrets.py --staged` bloqueia novos commits com credenciais e arquivos de backup de configuração.

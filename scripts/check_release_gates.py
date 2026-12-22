@@ -94,6 +94,19 @@ RELEASE_METADATA = ("src/version.py", "version.json", "setup.iss", "CHANGELOG.md
                     "plugin/*/configs/PluginInfo.json", "plugin/*/bin/PluginInfo.json")
 
 
+def _evidence_tree_problems(root: Path, commit: object, tree: object) -> list[str]:
+    """A evidência deve ter sido gerada na ÁRVORE do commit declarado (rejeita árvore diferente/ausente)."""
+    if not isinstance(commit, str) or not commit:
+        return []  # já reportado por _evidence_commit_problems
+    if not isinstance(tree, str) or not tree:
+        return ["árvore (tree) da evidência ausente: não prova qual conteúdo foi testado"]
+    proc = subprocess.run(["git", "rev-parse", f"{commit}^{{tree}}"], cwd=root, capture_output=True, text=True,
+                          check=False)
+    if proc.returncode != 0 or proc.stdout.strip() != tree:
+        return ["árvore da evidência != árvore do commit declarado (evidência de outro conteúdo)"]
+    return []
+
+
 def _evidence_commit_problems(root: Path, commit: object) -> list[str]:
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
     if head.returncode != 0 or not isinstance(commit, str) or not commit:
@@ -219,6 +232,7 @@ def gate_full_suite(root: Path, evidence: Path) -> Gate:
     if data.get("isolated") is not True:
         problems.append("execução não declara isolamento ativo")
     problems.extend(_evidence_commit_problems(root, data.get("commit")))
+    problems.extend(_evidence_tree_problems(root, data.get("commit"), data.get("tree")))
     log_ref = data.get("log")
     log_path = (evidence.parent / log_ref) if isinstance(log_ref, str) else None
     if log_path is None or not log_path.is_file():
