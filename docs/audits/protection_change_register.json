@@ -158,7 +158,7 @@
    "date": "2026-12-22",
    "author": "Claude Code (autor declarado)",
    "reviewer": "PENDENTE-revisao-do-operador",
-   "base_commit": "HEAD~1",
+   "base_commit": "b4bcb1d8977527aa4d403a51a69ba328f59b9720",
    "commit": "1434f46a8060dbc5d0d860d727edaa59b120ce90",
    "files": [
     "AGENTS.md"
