@@ -38,7 +38,7 @@
   },
   "AGENTS.md": {
    "sha256": "dfcd75a4c182eb2c92556bc34a81e17052e0bd3a22670e0b0960543f70b5ba4f",
-   "size": 7937
+   "size": 7999
   },
   "_release.ps1": {
    "sha256": "9e46e8f7d6fbe3e9acfb0666cba2598c6f470fa2cf177fe80c4f42c3412b7313",
@@ -125,8 +125,8 @@
    "size": 35155
   },
   "scripts/check_release_gates.py": {
-   "sha256": "4f230f1659e2da6a791dbaf2a1367d38b74746bff0e09cb33b4501258456d949",
-   "size": 21909
+   "sha256": "e3aefee001952c6a7a0cc72d6ca766137eff0ed280269761c422cf782f21faa0",
+   "size": 21943
   },
   "scripts/check_secrets.py": {
    "sha256": "051c524afe339e98e5346aec055da35f6e64f2c17bbd31971865d1a8adcb3e7c",
@@ -161,8 +161,8 @@
    "size": 46075
   }
  },
- "generated_at": "2026-12-22T02:11:24+00:00",
- "generated_from_commit": "e432784cb5de10f99b086b78bd228f2a09318f14",
+ "generated_at": "2026-12-22T04:28:10+00:00",
+ "generated_from_commit": "62b549c36a584a2769c0b2ab559ac9343fb3a7d8",
  "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
  "prepare_nonblocking": [
   "strict_zero",
