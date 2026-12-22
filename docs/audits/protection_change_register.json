@@ -136,6 +136,22 @@
    "manifest_sha256_before": "a54c8bb8633c69e86a0979805373c1accc3d9736d35a5c0121773ee0b875d7e1",
    "manifest_sha256_after": "f411a6ebc5f54d427cff95d0d9c6e8e455ca73a1ea79e86efd49a123c9797135",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2D-ORG-001",
+   "date": "2026-12-22",
+   "author": "Claude Code (coordenador)",
+   "reviewer": "PENDENTE-revisao-do-operador",
+   "base_commit": "e8ad8ce75a494979ec8e3810f7c7d43da5d3ecfb",
+   "commit": "075d7afb3be11ccd33111155456623ec010dc5a4",
+   "files": [
+    "AGENTS.md"
+   ],
+   "diff_sha256": "dfaa44eac2ff1dfc238c6c7bc85e9c01dfb691fffbd4094893aa0e93db3b52f1",
+   "justification": "AGENTS.md secao 10: politica de organizacao em D:\\DOC\\ARKLAND; sem alterar protecoes.",
+   "manifest_sha256_before": "f411a6ebc5f54d427cff95d0d9c6e8e455ca73a1ea79e86efd49a123c9797135",
+   "manifest_sha256_after": "93a8b903c7ba9d2392c9814e0203b6f2ca63c00c42451bd0cbabe7595b13e1dd",
+   "review_kind": "self-declared-local"
   }
  ]
 }
