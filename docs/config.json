@@ -966,7 +966,7 @@
     "ShopName": "ARKLAND Donations",
     "StartingPoints": 100,
     "UiKey": "F3",
-    "WebApiKey": "senhaextremamentelongaparaaloja",
+    "WebApiKey": "",
     "WebApiUrl": "http://192.168.15.51:27199",
     "WebsiteUrl": "https://arkland.com.br"
   },

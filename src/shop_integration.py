@@ -1339,7 +1339,7 @@ def propagate_master_catalog(
 
     website = resolve_plugin_website_url(shop)
     api = resolve_plugin_api_url(shop)
-    api_key = shop.api_key or ""
+    api_key = resolve_shop_api_key(shop)
     db_settings = build_plugin_database_settings(shop)
     db_ok, db_msg = validate_plugin_database_settings(db_settings)
     if not db_ok:
@@ -4722,6 +4722,22 @@ def persist_webstore_steam_api_key_setting(shop: "ShopGlobalConfig") -> None:
     settings_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def resolve_shop_api_key(shop: Optional["ShopGlobalConfig"] = None) -> str:
+    """WebApiKey efetiva (nunca lida de arquivo versionado).
+
+    Prioridade: configuração local protegida do Server Manager (``shop.api_key``, em %APPDATA%) >
+    variável de ambiente ``ARKSHOP_API_KEY`` > ``.env`` local da raiz do projeto (ignorado pelo Git).
+    Retorna ``""`` quando não configurada; o valor nunca é registrado em log.
+    """
+    key = str(getattr(shop, "api_key", "") or "").strip()
+    if key:
+        return key
+    env_key = (os.environ.get("ARKSHOP_API_KEY") or "").strip()
+    if env_key:
+        return env_key
+    return _read_dotenv_key(_PROJECT_ROOT, "ARKSHOP_API_KEY").strip().strip("'\"")
+
+
 def get_shop_subprocess_env(shop: "ShopGlobalConfig") -> Dict[str, str]:
     import os
 
@@ -4729,8 +4745,9 @@ def get_shop_subprocess_env(shop: "ShopGlobalConfig") -> Dict[str, str]:
     env["PORT"] = str(max(1, int(shop.port or DEFAULT_SHOP_PORT)))
     env["ARKSHOP_DATA_DIR"] = str(webstore_data_dir())
     env["ARKSHOP_WEB_SECRET"] = resolve_web_secret()
-    if shop.api_key:
-        env["ARKSHOP_API_KEY"] = shop.api_key
+    api_key = resolve_shop_api_key(shop)
+    if api_key:
+        env["ARKSHOP_API_KEY"] = api_key
     steam_key = resolve_webstore_steam_api_key(shop)
     if steam_key:
         env["STEAM_API_KEY"] = steam_key
@@ -5676,7 +5693,7 @@ def _register_arkshop_servers_remote(
     buff_manager: Any = None,
 ) -> int:
     """Envia cadastro de servidores desta máquina para a loja central (modo client)."""
-    api_key = (shop.api_key or "").strip()
+    api_key = resolve_shop_api_key(shop)
     if not api_key:
         msg = (
             "Loja remota: defina a API Key na aba Loja para registrar servidores no site central."
@@ -5812,7 +5829,7 @@ def sync_all_plugins(
 
     website = resolve_plugin_website_url(shop)
     api = resolve_plugin_api_url(shop)
-    api_key = shop.api_key or ""
+    api_key = resolve_shop_api_key(shop)
     logger.info("CustomShop sync: WebsiteUrl=%s WebApiUrl=%s", website, api)
     db_settings = build_plugin_database_settings(shop)
     db_ok, db_msg = validate_plugin_database_settings(db_settings)
