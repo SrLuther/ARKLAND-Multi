@@ -3,10 +3,14 @@
     "date": "2026-12-22",
     "download_url": "https://github.com/SrLuther/ARKLAND-Multi/releases/download/v1.12.59/ARKLAND-Multi-Setup-v1.12.59.exe",
     "changelog": [
-        "Lumo: intervalo mínimo global de 6 h entre anúncios automáticos (canais compartilhados ou separados), preservado após reinício e falha de gravação.",
-        "ItemManager (Moderation web): remoção de regras por mapa/todos os mapas, campo vazio remove o valor, confirmação de reload confiável; /item preservado.",
-        "Plugins: ArkEventHunt 0.5.7, FazendaRecursos 0.1.36, Moderation 0.1.3 e StructureLimits 0.9.21-dev; hot reload bloqueado para CustomShop, ArkPlayer e CustomDinoDeliver.",
-        "Servidores: verificação do mundo (SHA-256) fora da decisão de lançamento; guard de formato de save corrigido.",
-        "WebStore e segurança: settings.json atômico, WebApiKey fora dos arquivos versionados com leitura local, gates e testes isolados reforçados."
+        "Corrige o flood do Lumo: o intervalo mínimo de 6 horas entre anúncios automáticos passa a valer de forma global (canal principal e Chat do Jogo somados, inclusive com canais separados) e só há novo anúncio após conversa humana.",
+        "O carimbo do último anúncio fica gravado também em arquivo independente e em memória: reiniciar o Gateway ou falhar a gravação do estado não reabre a janela de 6 h nem gera reenvio. Sem spam de mensagens de espera; BetLand automático segue desligado por padrão.",
+        "O Gateway do Lumo usa um lock exclusivo do sistema e não inicia se outra instância estiver ativa (evita respostas duplicadas); o eco do relay do Chat Arkland é reconhecido sem depender de nonce.",
+        "Painel do ItemManager (Moderation web): remover regras por mapa ou em todos os mapas; campo em branco (ex.: cooldown) remove o valor salvo; confirmação do reload mais confiável (log acumulado, prazo proporcional ao número de regras). Nenhum cooldown é imposto: o comando /item segue como antes.",
+        "Plugins entregues: ArkEventHunt 0.5.7, FazendaRecursos 0.1.36, Moderation 0.1.3 e StructureLimits 0.9.21-dev (com o indexador ARKLAND-OwnerIndexer.exe regenerado). ArkPlayer 1.0.3, ChatArkland 0.1.4, CustomDinoDeliver 1.10.17, CustomShop 1.10.59 e EngramLevel 0.1.4 permanecem nas versões atuais; cada plugin mantém versionamento próprio.",
+        "ArkEventHunt e FazendaRecursos: leitura de exports protegida (SEH) e sem varredura completa de módulos na inicialização, reduzindo risco de crash. Moderation: valida ponteiro nulo na coleta de estruturas.",
+        "Hot reload (\"Sem reiniciar\") bloqueado para CustomShop, ArkPlayer e CustomDinoDeliver, cujos timers do ArkApi não podem ser cancelados; nos demais plugins a cópia é verificada por SHA-256 e um erro crítico após o carregamento dispara rollback automático.",
+        "Builds de plugins agora são seriais (trava global) e registram hash e código de saída; migrações do ChatArkland ganharam reversão (down).",
+        "O SHA-256 do mundo deixa de ser calculado na decisão de lançamento (auditoria roda antes do processo, em thread de trabalho); o guard de formato de save usa a mesma precedência dos construtores de flags e os gerenciadores emitem uma única flag; sonda A2S usa o IP MultiHome; servidores sem log são promovidos a RUNNING após o tempo limite."
     ]
 }
