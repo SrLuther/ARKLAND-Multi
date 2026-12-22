@@ -40,7 +40,8 @@ Os binários não são reproduzíveis bit a bit (timestamp do PE). Hashes dos bi
 
 Não reconstruídos (inalterados): CustomShop, ArkPlayer, CustomDinoDeliver, EngramLevel, ChatArkland.
 Logs/resultados de build em `.local/build-logs/` (não versionado). O manifesto formal de release
-(`scripts/release_manifest.py generate`) deve ser gerado só no commit final, com árvore limpa.
+(`scripts/release_manifest.py generate --out <Historico\Evidencias\...\release_manifest.json> --test-evidence <ev_all.json> --gates-state <gates.json>`)
+é gerado no commit final, com árvore limpa, e gravado FORA do repositório (não suja a árvore).
 
 ## 4. Testes e análise estática
 Ver o relatório consolidado da fase 2b. Resumo: suíte `--suite all` pelo executor oficial
@@ -57,7 +58,7 @@ com evidência válida; comparação estática contra baseline v3 sem diagnósti
 ## 6. Procedimento de atualização (só após autorização do operador)
 1. Backup novo e com timestamp dos `config.json` e DLLs atuais de cada servidor (tamanho + SHA-256 por cópia).
 2. Integrar o ramo (merge/PR) e rodar o gate de release; gerar manifesto com árvore limpa.
-3. Versão já carimbada neste ramo (ver topo); resta apenas gerar o manifesto formal, a tag `v1.12.59` e o instalador, sob autorização.
+3. Versão já carimbada neste ramo (ver topo); resta a tag `v1.12.59` e o instalador, sob autorização. Antes de trocar o ramo no repositório principal, guarde fora do Git o `plugin/CustomShop/bin/config.json` local (ele tem a chave real e diverge do versionado, que agora é vazio); depois restaure-o. Inventário por mapa: `python scripts/inventariar_webapikey.py --root <pasta dos servidores>` (só estados, nunca valores).
 4. WebStore/gerenciador: atualizar um servidor-piloto; plugins por servidor, com o servidor parado, um mapa por vez; preservar `config.json`.
 5. Verificar log de carga do plugin e a versão exibida; só então o próximo mapa.
 6. Rotação de WebApiKey (opcional, separada): `docs/CREDENTIAL_ROTATION_WEBAPIKEY.md`.
