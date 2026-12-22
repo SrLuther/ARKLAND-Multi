@@ -8,7 +8,7 @@ Hot reload permanece BLOQUEADO para CustomShop, ArkPlayer e CustomDinoDeliver (n
 ## 1. Tabela de binários (reutilizados da fase 2b; nenhuma fonte C++ mudou nesta fase, então nenhum rebuild)
 
 Comando de todos os builds: `scripts\run_plugin_build.ps1` -> `plugin\<P>\build_cl.bat`. Logs/resultados em
-`arkland-recovery-phase02b-plg\.local\build-logs\` (local, não versionado). Exit code é o do `.result.json`.
+`ARKLAND\Worktrees\recuperacao\recovery-phase02b-plg\.local\build-logs\` (local, não versionado). Exit code é o do `.result.json`.
 As DLLs não são reproduzíveis bit a bit (timestamp do PE); o hash confirmado abaixo é o da árvore atual.
 
 | Plugin | Versão | Commit de origem | Log / result | Exit | Tamanho (bytes) | SHA-256 | Testes | Config |

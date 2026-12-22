@@ -60,3 +60,11 @@ Merge na `main`, push, release, deploy, instalação/atualização de plugins em
 - Relatório de continuidade datado para trabalho longo (feito, em andamento, falhas, bloqueios, ações proibidas); saída parcial nunca é rotulada como suíte completa ou publicação.
 - Não publique detalhes de host, locais de backup ou impressões digitais de infraestrutura. Papéis e salvaguardas: `docs/ARKLAND_MULTI_AGENT_WORKFLOW.md`, `docs/AGENT_COORDINATION.md`. Regras 3/5/7 antigas (arquitetura, observabilidade, rollback com feature flags) permanecem como revisão humana, não automatizáveis.
 - Linguagem: respostas e relatórios ao operador em português; sem nome/e-mail do operador em serviços externos.
+
+## 10. Organização do disco (pasta única `D:\DOC\ARKLAND`)
+- Tudo do ARKLAND fica em `D:\DOC\ARKLAND`: `Projeto` (repositório principal `arkland-multi`), `Worktrees` (`recuperacao`, `releases`, `features`, `agentes`), `Builds` (binários e `.sha256` avulsos), `Documentacao`, `Historico` (`Evidencias`, `Scripts-e-logs`, `Releases-antigos`) e `Ferramentas` (`venv-tests`).
+- Não criar arquivos, logs, evidências nem worktrees do ARKLAND diretamente em `D:\DOC`. Worktrees temporárias usam `Worktrees\<categoria>` (criar com `git worktree add`, mover só com `git worktree move`/`repair`); evidências vão para `Historico\Evidencias\<tarefa>`; builds avulsos para `Builds`.
+- Subagentes recebem worktree e pasta de evidência dentro dessa estrutura e não escrevem em `D:\DOC`. Ao concluir uma tarefa, a worktree é mantida ou arquivada em `Worktrees`; nenhuma limpeza definitiva sem autorização.
+- Releases antigos são preservados pelo Git (branches/tags) e pelos artefatos necessários, não por cópias físicas do projeto. Nenhuma remoção pode descartar trabalho exclusivo ou não preservado (conferir `git status` e commits alcançáveis antes de propor eliminação).
+- Backups independentes ficam fora da pasta do projeto (`C:\Users\<usuario>\ARKLAND-recovery-backups`). Configurações sensíveis nunca são versionadas.
+- Projetos independentes (MultScala, CyanCode, Lumo extensão etc.) não pertencem a esta pasta.

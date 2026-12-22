@@ -51,11 +51,11 @@ test('painel: abas, validação, prévia segura, descoberta, publicação e roll
     await page.locator(`[data-rollback="${baseRevision}"]`).click();
     await page.waitForFunction(()=>document.querySelector('#ca-feedback')?.textContent.includes('Revisão restaurada'));
     assert.ok((await page.locator('#ca-tab-content').innerText()).includes('Revisão publicada: '+(baseRevision+2)));
-    await page.screenshot({path:'D:/DOC/arkland-chat-admin-desktop.png',fullPage:true});
+    await page.screenshot({path:path.join(require('node:os').tmpdir(),'arkland-chat-admin-desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
     await page.locator('[data-tab="geral"]').click();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
-    await page.screenshot({path:'D:/DOC/arkland-chat-admin-mobile.png',fullPage:true});
+    await page.screenshot({path:path.join(require('node:os').tmpdir(),'arkland-chat-admin-mobile.png'),fullPage:true});
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

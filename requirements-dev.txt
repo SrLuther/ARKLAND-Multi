@@ -6,7 +6,7 @@ ruff==0.17.8
 mypy==2.5.0
 pyright==1.1.414
 pytest>=8
-# Dependencias exigidas pela suite (fase 2b) - versoes usadas na venv de testes (D:\DOC\arkland-venv-tests, --system-site-packages).
+# Dependencias exigidas pela suite (fase 2b) - versoes usadas na venv de testes (D:\DOC\ARKLAND\Ferramentas\venv-tests, --system-site-packages).
 # paramiko/pyte tambem estao em requirements.txt (runtime do painel SSH); aqui fixadas para reproduzir a evidencia.
 paramiko==5.1.0
 pyte==0.8.2
