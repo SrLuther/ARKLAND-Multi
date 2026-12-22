@@ -66,7 +66,7 @@ def scan(roots: list[Path]) -> list[dict[str, str]]:
 
 def main(argv: list[str] | None = None) -> int:
     """Ponto de entrada de linha de comando."""
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--root", action="append", required=True, type=Path)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
