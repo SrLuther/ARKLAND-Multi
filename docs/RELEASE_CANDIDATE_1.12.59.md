@@ -1,11 +1,12 @@
 # Candidata 1.12.59 (NÃO publicada)
 
-Estado: **candidata local**. A versão oficial em produção continua **1.12.58**.
-O identificador 1.12.59 está reservado: não existe tag `v1.12.59` nem ocorrência
-em `src/version.py`/`version.json`. `APP_VERSION`, `version.json` e `BUILD_DATE`
-**não foram alterados** de propósito (um `version.json` com 1.12.59 apontaria para
-um instalador que não existe). O bump faz parte do procedimento de release
-(seção 6), sob autorização do operador.
+Estado: **candidata local, não publicada**. A versão oficial em produção continua **1.12.58**.
+O identificador 1.12.59 estava livre (sem tag, sem ocorrência prévia). Neste ramo a candidata já está
+carimbada: `APP_VERSION`/`BUILD_DATE` em `src/version.py`, `version.json`, `setup.iss` e a seção
+`[1.12.59]` do `CHANGELOG.md`. O `download_url` do `version.json` aponta para um release que **ainda não existe**:
+por isso o ramo NÃO deve ser mesclado em `main` nem enviado ao GitHub antes de o release ser publicado.
+Não use `scripts/sync_changelog_md.py` nesta candidata: ele auto-incrementa a versão (1.12.60) e
+regenera o CHANGELOG a partir de assuntos de commit, perdendo o texto curado.
 
 Base: `1.12.58` (`28c0db95`) → ramo `recovery/phase-02-fixes` (commits locais, sem push).
 O changelog consolidado está em `CHANGELOG.md`, seção `[Unreleased]`.
@@ -56,7 +57,7 @@ com evidência válida; comparação estática contra baseline v3 sem diagnósti
 ## 6. Procedimento de atualização (só após autorização do operador)
 1. Backup novo e com timestamp dos `config.json` e DLLs atuais de cada servidor (tamanho + SHA-256 por cópia).
 2. Integrar o ramo (merge/PR) e rodar o gate de release; gerar manifesto com árvore limpa.
-3. Bump: `src/version.py` (`APP_VERSION`, `BUILD_DATE`, "Unreleased"→1.12.59), `version.json`, `sync_changelog_md.py`; tag e instalador.
+3. Versão já carimbada neste ramo (ver topo); resta apenas gerar o manifesto formal, a tag `v1.12.59` e o instalador, sob autorização.
 4. WebStore/gerenciador: atualizar um servidor-piloto; plugins por servidor, com o servidor parado, um mapa por vez; preservar `config.json`.
 5. Verificar log de carga do plugin e a versão exibida; só então o próximo mapa.
 6. Rotação de WebApiKey (opcional, separada): `docs/CREDENTIAL_ROTATION_WEBAPIKEY.md`.
