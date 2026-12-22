@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from src import shop_integration as si
+from src.config_manager import ShopGlobalConfig
 
 ROOT = Path(__file__).resolve().parent.parent
 SECRET_FIELDS = ("WebApiKey", "ApiKey")
@@ -24,12 +24,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 
 def test_priority_tek_config_then_env_then_local_dotenv(clean_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert si.resolve_shop_api_key(SimpleNamespace(api_key="")) == ""
+    assert si.resolve_shop_api_key(ShopGlobalConfig(api_key="")) == ""
     (clean_env / ".env").write_text("ARKSHOP_API_KEY=FAKE-NOT-A-SECRET-DOTENV\n", encoding="utf-8")
-    assert si.resolve_shop_api_key(SimpleNamespace(api_key="")) == "FAKE-NOT-A-SECRET-DOTENV"
+    assert si.resolve_shop_api_key(ShopGlobalConfig(api_key="")) == "FAKE-NOT-A-SECRET-DOTENV"
     monkeypatch.setenv("ARKSHOP_API_KEY", "FAKE-NOT-A-SECRET-ENV")
-    assert si.resolve_shop_api_key(SimpleNamespace(api_key="")) == "FAKE-NOT-A-SECRET-ENV"
-    assert si.resolve_shop_api_key(SimpleNamespace(api_key=" FAKE-NOT-A-SECRET-TEK ")) == "FAKE-NOT-A-SECRET-TEK"
+    assert si.resolve_shop_api_key(ShopGlobalConfig(api_key="")) == "FAKE-NOT-A-SECRET-ENV"
+    assert si.resolve_shop_api_key(ShopGlobalConfig(api_key=" FAKE-NOT-A-SECRET-TEK ")) == "FAKE-NOT-A-SECRET-TEK"
     assert si.resolve_shop_api_key(None) == "FAKE-NOT-A-SECRET-ENV"
 
 
@@ -39,7 +39,7 @@ def test_subprocess_env_for_webstore_uses_local_fallback(clean_env: Path, monkey
     monkeypatch.setattr(si, "resolve_webstore_steam_api_key", lambda shop=None: "")
     monkeypatch.setattr(si, "build_orders_database_url", lambda shop: "")
     (clean_env / ".env").write_text("ARKSHOP_API_KEY=FAKE-NOT-A-SECRET-DOTENV\n", encoding="utf-8")
-    shop = SimpleNamespace(api_key="", port=0, catalog_config_path="")
+    shop = ShopGlobalConfig(api_key="")
     monkeypatch.setattr(si, "resolve_persistent_catalog_path", lambda *a, **k: clean_env / "nao-existe.json")
     assert si.get_shop_subprocess_env(shop)["ARKSHOP_API_KEY"] == "FAKE-NOT-A-SECRET-DOTENV"
 
