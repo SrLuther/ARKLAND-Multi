@@ -37,6 +37,12 @@ Formato da evidência da suíte (`full_suite_result.json`): `{"exit_code":0,"pas
   (`git revert` do commit que os introduziu). Não remova para "passar": corrija a evidência.
 - A baseline estática é de **acompanhamento** (não aprova código). Números atuais: ver
   `docs/audits/static_baseline/baseline.json`. Config: `docs/audits/static_baseline/config/`.
+- **Baseline vigente da recuperação: `baseline_v3.json`** (P2B-STATIC-001; padrão de `static_analysis_baseline.py compare`).
+  A v3 foi gerada da mesma árvore de referência da v2 (`c2c66674`), com as mesmas ferramentas, configuração (hashes idênticos)
+  e escopo; a única mudança foi declarar `plugin/arkshop_web` em `extraPaths` do pyright (reflete o `sys.path` real). Ruff e mypy
+  são idênticos à v2; no pyright saíram 1.145 diagnósticos (99,7% `reportMissingImports`, agora resolvidos) e entraram 229 tipos reais
+  antes mascarados por imports não resolvidos (3.508 -> 2.592), ou seja, a v3 expõe mais diagnósticos legítimos, não menos
+  (`tests/gates/test_static_identity.py` verifica isso). v1 e v2 permanecem intactas; `measure` nunca sobrescreve arquivo existente.
 - Equivalência funcional não é provada pelo gate de changelog; ele exige commit + requisito + teste para revisão humana.
 - Exceções documentadas do changelog (versões sem commit próprio, como 1.12.47–49) estão em
   `docs/audits/changelog_baseline.json` (`exceptions`).

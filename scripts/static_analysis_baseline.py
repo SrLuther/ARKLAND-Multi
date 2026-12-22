@@ -26,7 +26,7 @@ Subcomandos:
                 (ferramenta, regra, arquivo, símbolo, mensagem normalizada, hash da linha) + metadados de
                 reprodutibilidade (Python, ferramentas, configs+hash, ambiente, comandos, commit/árvore).
                 NUNCA sobrescreve um arquivo existente (preserva baselines históricas).
-  compare       compara a medição atual com a baseline v2 diagnóstico a diagnóstico: preexistente / resolvido /
+  compare       compara a medição atual com a baseline vigente (v3 por padrão; v2 histórica via --baseline) diagnóstico a diagnóstico: preexistente / resolvido /
                 novo / alterado / indeterminado. Qualquer novo/indeterminado BLOQUEIA, mesmo que o total caia.
 
 Ferramentas: ARKLAND_STATIC_TOOL_<RUFF|MYPY|PYRIGHT> (lista JSON de argv) substitui o
@@ -465,7 +465,9 @@ def build_baseline(results: dict[str, list[Diag]], files: list[str], root: Path,
 
 # --------------------------------------------------------------------------- identidade individual (v2)
 SCHEMA_V2 = 2
-BASELINE_V2_REL = f"{BASELINE_DIR_REL}/baseline_v2.json"
+BASELINE_V2_REL = f"{BASELINE_DIR_REL}/baseline_v2.json"  # historica (preservada, nunca sobrescrita)
+BASELINE_V3_REL = f"{BASELINE_DIR_REL}/baseline_v3.json"
+BASELINE_CURRENT_REL = BASELINE_V3_REL  # referencia vigente da recuperacao (padrao do compare)
 RELEVANT_ENV = ("PYTHONPATH", "MYPYPATH", "VIRTUAL_ENV", "PYTHONUTF8", "PYTHONIOENCODING", "STATICBL_TOOLS_DIR",
                 "STATICBL_PROJECT_PYTHON", "ARKLAND_STATIC_TOOL_RUFF", "ARKLAND_STATIC_TOOL_MYPY",
                 "ARKLAND_STATIC_TOOL_PYRIGHT", "PYRIGHT_PYTHON_FORCE_VERSION", "NODE_OPTIONS")
@@ -807,7 +809,8 @@ def cmd_strict_zero(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """Parser da CLI (separado de main para testar os padroes)."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=str(ROOT))
     parser.add_argument("--tools", default="", help="lista separada por vírgula (padrão: ruff,mypy,pyright)")
@@ -824,12 +827,16 @@ def main(argv: list[str] | None = None) -> int:
     p_boot = sub.add_parser("bootstrap")
     p_boot.add_argument("--allow-network", action="store_true", help="autoriza instalar do índice público (proibido offline)")
     p_meas = sub.add_parser("measure")
-    p_meas.add_argument("--out", default=BASELINE_V2_REL)
+    p_meas.add_argument("--out", required=True, help="novo arquivo de baseline (nunca sobrescreve um existente)")
     p_cmp = sub.add_parser("compare")
-    p_cmp.add_argument("--baseline", default=BASELINE_V2_REL)
+    p_cmp.add_argument("--baseline", default=BASELINE_CURRENT_REL, help="padrao: baseline_v3.json (vigente); v1/v2 permanecem preservadas")
     p_cmp.add_argument("--json-out")
     p_cmp.add_argument("--allow-env-drift", action="store_true", help="aceita (com aviso) Python/pacotes diferentes da baseline")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     root = Path(args.root).resolve()
     try:
         if args.cmd == "bootstrap":
