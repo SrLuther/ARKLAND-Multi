@@ -1361,6 +1361,7 @@ class AsmServerManager:
         plan = plan_world_launch(
             cfg.install_dir, cfg.alt_save_directory_name, cfg.server_map,
             cfg.use_old_save_format, cfg.id, cfg.use_new_save_format,
+            defer_audit=True,
         )
         self._on_log(
             f"[{cfg.name}] {plan.reason}",
@@ -1445,14 +1446,20 @@ class AsmServerManager:
 
         t = threading.Thread(
             target=self._start_worker,
-            args=(cfg, inst, on_done, plan.launch_mode, hide_console), daemon=True,
+            args=(cfg, inst, on_done, plan.launch_mode, hide_console, plan), daemon=True,
         )
         t.start()
 
     def _start_worker(self, cfg: AsmServerConfig, inst: AsmServerInstance,
                       on_done: Optional[Callable[[bool, str], None]],
-                      launch_mode: str, hide_console: bool = False) -> None:
+                      launch_mode: str, hide_console: bool = False,
+                      plan: Any = None) -> None:
         try:
+            if plan is not None:
+                from ..world_save_guard import run_deferred_audit
+                note = run_deferred_audit(plan)  # hash do mundo fora da thread da UI, antes do processo
+                if note:
+                    self._on_log(f"[{cfg.name}] {note.strip()}", "warning")
             # 0a. Remove pastas de mod na blacklist (ex.: Mek que causa crash)
             if cfg.install_dir:
                 bl = (

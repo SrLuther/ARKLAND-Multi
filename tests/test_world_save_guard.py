@@ -1,5 +1,6 @@
 """Regression tests for ASE world save launch planning."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -118,3 +119,44 @@ def test_audit_write_failure_does_not_block_a_readable_world(tmp_path: Path, mon
     monkeypatch.setattr(guard, "_audit_decision", boom)
     plan = plan_world_launch(str(tmp_path), "savegame", "Ragnarok", False, "s")
     assert plan.allowed and plan.launch_mode == "new" and "Auditoria não gravada" in plan.reason
+
+
+def test_deferred_audit_does_not_hash_in_planning_but_still_records_before_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decisão só lê o cabeçalho; o hash do mundo roda sob demanda e continua sendo gravado."""
+    import src.world_save_guard as guard
+
+    _world(tmp_path, 11)
+    world = tmp_path / "ShooterGame" / "Saved" / "savegame" / "Ragnarok.ark"
+    calls: list[str] = []
+    real = guard._audit_decision
+    monkeypatch.setattr(guard, "_audit_decision", lambda *a, **k: (calls.append("audit"), real(*a, **k))[1])
+
+    plan = plan_world_launch(str(tmp_path), "savegame", "Ragnarok", False, "s", defer_audit=True)
+    assert plan.allowed and plan.launch_mode == "new" and plan.audit is not None
+    assert calls == []  # nenhuma leitura integral durante o planejamento
+    audit_dir = tmp_path / "ShooterGame" / "Saved" / "Config" / "ARKLAND" / "world_save_guard"
+    assert not audit_dir.exists()
+
+    assert guard.run_deferred_audit(plan) == ""
+    assert calls == ["audit"]
+    record = json.loads(next(audit_dir.glob("*.json")).read_text(encoding="utf-8"))
+    assert record["world_sha256"] == hashlib.sha256(world.read_bytes()).hexdigest()
+
+
+def test_deferred_audit_failure_is_a_warning_not_an_exception(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.world_save_guard as guard
+
+    _world(tmp_path, 9)
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise PermissionError("negado")
+
+    monkeypatch.setattr(guard, "_audit_decision", boom)
+    plan = plan_world_launch(str(tmp_path), "savegame", "Ragnarok", False, "s", defer_audit=True)
+    assert plan.allowed
+    assert "Auditoria não gravada" in guard.run_deferred_audit(plan)
+    assert guard.run_deferred_audit(plan_world_launch(str(tmp_path), "savegame", "Ragnarok", False, "s")) == ""
