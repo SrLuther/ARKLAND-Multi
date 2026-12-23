@@ -65,8 +65,8 @@ def test_inline_key_value_and_command_line():
 
 
 def test_url_userinfo_and_jwt():
-    out = redact_text("mysql://root:p4ssw0rd@10.0.0.5:3306/arkshop")
-    assert "p4ssw0rd" not in out and "root:" in out and "@10.0.0.5" in out
+    out = redact_text("mysql://root:FAKE-NOT-A-SECRET-0001@10.0.0.5:3306/arkshop")
+    assert "FAKE-NOT-A-SECRET-0001" not in out and "root:" in out and "@10.0.0.5" in out
     jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop"
     assert jwt not in redact_text(f"jwt={jwt}")
 

@@ -1,4 +1,4 @@
-﻿"""Provas com ARQUIVOS SENTINELA (nunca dados reais) - requisitos 2, 3, 4 e WEB-09 da secao 7.
+"""Provas com ARQUIVOS SENTINELA (nunca dados reais) - requisitos 2, 3, 4 e WEB-09 da secao 7.
 
 Cenario: o pytest-pai (sandbox A) cria uma "area real simulada" (APPDATA/HOME/.ssh/config de plugin ficticios) e
 inicia uma sessao pytest FILHA cujo ambiente aponta para essa area simulada, exatamente como o ambiente real

@@ -4245,7 +4245,7 @@ class TestAdminPlayersSteamBackfill:
         monkeypatch.setattr(
             _app_module,
             "_ACTIVE_DATABASE_URL",
-            "mysql+pymysql://arkland:s3%40cr%2Fet@127.0.0.1:3306/arkland_shop?charset=utf8mb4",
+            "mysql+pymysql://arkland:FAKE-NOT-A-SECRET-0001@127.0.0.1:3306/arkland_shop?charset=utf8mb4",
         )
 
         class _FakeEng:
@@ -4256,7 +4256,7 @@ class TestAdminPlayersSteamBackfill:
         assert "read_timeout" not in captured["connect_args"]
         assert "write_timeout" not in captured["connect_args"]
         assert "127.0.0.1" in captured["url"]
-        assert "s3%40cr%2Fet" in captured["url"]
+        assert "FAKE-NOT-A-SECRET-0001" in captured["url"]
         assert "***" not in captured["url"].split("@", 1)[0]
 
     def test_ddl_engine_uses_render_not_masked_str(self, monkeypatch):
@@ -4278,11 +4278,11 @@ class TestAdminPlayersSteamBackfill:
         monkeypatch.setattr(_app_module, "_DB_CONNECT_ARGS", {})
 
         class _FakeEng:
-            url = make_url("mysql+pymysql://arkland:p%40ss%2Fw%3Ard@127.0.0.1:3306/shop?charset=utf8mb4")
+            url = make_url("mysql+pymysql://arkland:FAKE-NOT-A-SECRET-0001@127.0.0.1:3306/shop?charset=utf8mb4")
 
         _app_module._ddl_engine_for(_FakeEng())
         assert captured
-        assert "p%40ss%2Fw%3Ard" in captured[0]
+        assert "FAKE-NOT-A-SECRET-0001" in captured[0]
         assert "127.0.0.1" in captured[0]
         assert "***" not in captured[0].split("@", 1)[0]
 
