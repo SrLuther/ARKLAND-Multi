@@ -770,10 +770,18 @@ class LumoGatewayRunner:
 
     def _save_main_schedule(self, config: dict[str, Any], updates: dict[str, Any]) -> None:
         # Merge only scheduler state; do not overwrite concurrent admin changes.
-        with settings_transaction():
-            latest = self._load_settings()
-            latest.update(updates)
-            self._save_settings(latest)
+        try:
+            with settings_transaction():
+                latest = self._load_settings()
+                latest.update(updates)
+                self._save_settings(latest)
+        except OSError as exc:
+            # Degradação graciosa (igual a _persist_scheduler_state): o estado fica em memória e o
+            # baseline não avança, então a gravação é refeita no próximo ciclo; falha de disco não
+            # pode abortar o ciclo do agendador.
+            log.warning("Lumo: falha ao gravar o agendamento principal (%s); mantido em memoria", type(exc).__name__)
+            config.update(updates)
+            return
         config.update(updates)
         self._config_baseline.update(updates)
 
