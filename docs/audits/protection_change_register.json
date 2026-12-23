@@ -7,7 +7,7 @@
    "author": "claude-principal-e-subagentes-fase-1-1",
    "reviewer": "PENDENTE-REVISOR-INDEPENDENTE-DO-OPERADOR",
    "base_commit": "c2c66674",
-   "commit": "PENDING",
+   "commit": "361d6e872dfbc326e5e56706f8a50ff6c481c83d",
    "files": [
     "AGENTS.md",
     "ark_test_isolation/__init__.py",
@@ -23,8 +23,8 @@
     "scripts/static_analysis_baseline.py",
     "scripts/validator_integrity.py"
    ],
-   "diff_sha256": "9d3cb558e43cdefea12dba86a5e0a4a7ba7c4886fc5dab26760e18737140ddab",
-   "justification": "Mecanismos de protecao criados/alterados na Fase 1.1: executor isolado, integridade de validadores (incl. correcao CRLF->LF no hash, achada na homologacao), deteccao de manipulacao de testes (incl. verificacao da revisao em tipos legados), baseline v2, governanca. Revisao independente REAL ainda nao ocorreu: a entrada PENDING bloqueia release --strict ate o operador designar revisor.",
+   "diff_sha256": "8a342e4ab772c0d8f9ccba8d30e4a6d37d9c2d057c8b96d59adeb2b42616a643",
+   "justification": "Mecanismos de protecao criados/alterados na Fase 1.1: executor isolado, integridade de validadores (incl. correcao CRLF->LF no hash, achada na homologacao), deteccao de manipulacao de testes (incl. verificacao da revisao em tipos legados), baseline v2, governanca. Revisao independente REAL ainda nao ocorreu: a entrada PENDING bloqueia release --strict ate o operador designar revisor. [22/12/2026: campo commit fixado em 361d6e87 (ultimo commit da fase 1.1) e diff_sha256 recalculado contra esse commit real; o registro original usava PENDING/arvore de trabalho. Revisao independente: nao ocorreu; risco aceito pelo operador em 22/12/2026 (ver docs/audits/operator_acceptances.json).]",
    "manifest_sha256_before": "32f7088f09280d62d764dc80463f6de1639d796f725a8e70ad264663cb411c62",
    "manifest_sha256_after": "2f6826d1d93670d2a5e74609e1f451f5a0b67adc7d4d1e5c72ef91dfdd1e17f3",
    "review_kind": "self-declared-local"

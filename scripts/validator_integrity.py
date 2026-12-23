@@ -56,7 +56,8 @@ CRITICAL_PATTERNS: tuple[str, ...] = (
     ".githooks/*", "ark_test_isolation/*.py", "ark_test_isolation/**/*.py", "pytest.ini",
     "docs/audits/static_baseline/config/*", "docs/audits/static_baseline/baseline*.json",
     "docs/audits/changelog_baseline.json", "docs/audits/continuity_known_exceptions.json",
-    "docs/audits/test_change_justifications.json", ".github/workflows/*", ".vscode/tasks.json",
+    "docs/audits/test_change_justifications.json", "docs/audits/operator_acceptances.json",
+    ".github/workflows/*", ".vscode/tasks.json",
     "AGENTS.md",
 )
 # Validadores executaveis checados pelo canario (argumento invalido => argparse deve sair != 0).
