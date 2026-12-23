@@ -1,9 +1,12 @@
 """Aceites explicitos do operador: fail-closed, escopo limitado e nunca equivalentes a revisao independente."""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
+
+import pytest
 
 from .gates_helpers import SCRIPTS
 
@@ -47,9 +50,9 @@ def test_test_integrity_acceptance_is_exact_id_and_not_independent(tmp_path: Pat
     assert cti.operator_acceptance_for(tmp_path, "subject_mocked:t.py::*") == ""
 
 
-def test_strict_zero_accepts_only_up_to_limits(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_strict_zero_accepts_only_up_to_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     _write(tmp_path, {"strict_zero": {**FULL, "max_totals": {"ruff": 2, "mypy": 0, "pyright": 0}}})
-    args = type("A", (), {})()
+    args = argparse.Namespace()
     monkeypatch.setattr(sab, "validate_configs", lambda root: {})
     monkeypatch.setattr(sab, "list_scope_files", lambda root: [])
     monkeypatch.setattr(sab, "selected", lambda a: ["ruff", "mypy", "pyright"])
@@ -62,8 +65,8 @@ def test_strict_zero_accepts_only_up_to_limits(tmp_path: Path, monkeypatch, caps
     assert sab.cmd_strict_zero(args, tmp_path) == 1
 
 
-def test_strict_zero_without_acceptance_blocks(tmp_path: Path, monkeypatch) -> None:
-    args = type("A", (), {})()
+def test_strict_zero_without_acceptance_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    args = argparse.Namespace()
     monkeypatch.setattr(sab, "validate_configs", lambda root: {})
     monkeypatch.setattr(sab, "list_scope_files", lambda root: [])
     monkeypatch.setattr(sab, "selected", lambda a: ["ruff"])
