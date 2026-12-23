@@ -168,6 +168,28 @@
    "manifest_sha256_before": "93a8b903c7ba9d2392c9814e0203b6f2ca63c00c42451bd0cbabe7595b13e1dd",
    "manifest_sha256_after": "f0537623c34c9a69555801076df1c4e79bcc00572db6474711f0330beeff9305",
    "review_kind": "self-declared-local"
+  },
+  {
+   "id": "P2F-GATE-001",
+   "date": "2026-12-23",
+   "author": "Claude Code (autor declarado)",
+   "reviewer": "ACEITE-DO-OPERADOR-2026-12-22 (nao independente)",
+   "base_commit": "eaf71f4031f4c15b78d157d033194f7305105412",
+   "commit": "b87823ecc6b6b68b63ed98a248d155498e938277",
+   "files": [
+    "AGENTS.md",
+    "docs/audits/operator_acceptances.json",
+    "docs/audits/test_change_justifications.json",
+    "scripts/check_secrets.py",
+    "scripts/check_test_integrity.py",
+    "scripts/static_analysis_baseline.py",
+    "scripts/validator_integrity.py"
+   ],
+   "diff_sha256": "6e764d964aca3a749761417b86255f477902f5809ff35d1d7a013e6e32b5a305",
+   "justification": "Gates de release: allowlist por fingerprint de 68 fixtures de teste ficticias (check_secrets), aceites explicitos do operador com limites (strict_zero ate 166/490/2592; ambiente estatico por hash; 48 itens de teste por id exato; check_test_integrity e static_analysis_baseline), restauracao de tipos em todas as funcoes e cobertura minima de 80% no AGENTS.md, operator_acceptances.json no manifesto critico. Nao desliga validadores: novo diagnostico, total maior, ambiente diferente ou item novo voltam a bloquear. Revisao independente nao ocorreu para estes itens; risco aceito pelo operador em 22/12/2026.",
+   "manifest_sha256_before": "f0537623c34c9a69555801076df1c4e79bcc00572db6474711f0330beeff9305",
+   "manifest_sha256_after": "27fd171597290f6d4c0db36224ad6ca6f05b20fe1fb05e095a8be0d6846f93ee",
+   "review_kind": "self-declared-local"
   }
  ]
 }

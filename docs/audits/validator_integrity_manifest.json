@@ -23,6 +23,7 @@
   "docs/audits/changelog_baseline.json",
   "docs/audits/continuity_known_exceptions.json",
   "docs/audits/test_change_justifications.json",
+  "docs/audits/operator_acceptances.json",
   ".github/workflows/*",
   ".vscode/tasks.json",
   "AGENTS.md"
@@ -37,8 +38,8 @@
    "size": 1090
   },
   "AGENTS.md": {
-   "sha256": "2b17df40e76248bb8fc4e904e8913d2371c35fb144d7c11005ecae2c6d746c03",
-   "size": 9930
+   "sha256": "f2caffeee904242afbc83f5d4fbce17cab3b729099eb0259d6600746d7394164",
+   "size": 9961
   },
   "_release.ps1": {
    "sha256": "9e46e8f7d6fbe3e9acfb0666cba2598c6f470fa2cf177fe80c4f42c3412b7313",
@@ -76,6 +77,10 @@
    "sha256": "feeaaf615e3c8854ded7692b19211055ec5ff2c47976749e0c62b0c77de464a3",
    "size": 3744
   },
+  "docs/audits/operator_acceptances.json": {
+   "sha256": "24f6b0f15ea45b0a7d10d32a9a6513f201fe3be1c2b5731647f6d95191dad607",
+   "size": 5736
+  },
   "docs/audits/static_baseline/baseline.json": {
    "sha256": "a5a79d8e9bf13be1d4d0390da12d3b47316717786eb76149940bc268ce78055a",
    "size": 65611
@@ -101,8 +106,8 @@
    "size": 526
   },
   "docs/audits/test_change_justifications.json": {
-   "sha256": "b6e3a18856a99ecfbbd21e334c8c981bfdad06dbbe1a4aa9ed63e711f491163b",
-   "size": 30646
+   "sha256": "0b4a28053a0d9ea64b514b567f724af7b1309c1a8eab4de8c874bc7b6fe66832",
+   "size": 36955
   },
   "pytest.ini": {
    "sha256": "1378bad535f686604aca0e8da6662a9222566406078f09496c5a93041133bec2",
@@ -129,12 +134,12 @@
    "size": 21943
   },
   "scripts/check_secrets.py": {
-   "sha256": "051c524afe339e98e5346aec055da35f6e64f2c17bbd31971865d1a8adcb3e7c",
-   "size": 18837
+   "sha256": "c33dbea9da7c1186ca27ae10465ab0721d6e5f31220a81e67be9dc1317df63e5",
+   "size": 22676
   },
   "scripts/check_test_integrity.py": {
-   "sha256": "65844785bf6ec5647752182db4b7e175759f4d4bfa208cca8688b850004b04c2",
-   "size": 43651
+   "sha256": "81987f220023eb535658ccee3e50289b8526defa04c58605717d8d8676ab17ca",
+   "size": 44792
   },
   "scripts/install_git_hooks.ps1": {
    "sha256": "5a9ba9028a25c90bf5448d42cf275f55659d3e2251f1bc8e94a3353bc92afaf2",
@@ -153,16 +158,16 @@
    "size": 33938
   },
   "scripts/static_analysis_baseline.py": {
-   "sha256": "0e403063b00836f1611324525a968eb657cb13bf168b0a9d63f9f4009e5e7931",
-   "size": 43590
+   "sha256": "e92d37980b7b3addf9b3f83f1d8ed347a92755954355b0f2c886ce130e0bee62",
+   "size": 45452
   },
   "scripts/validator_integrity.py": {
-   "sha256": "00f7add65663e3f4d223f7b70701352619b332626743998481d717a87288e212",
-   "size": 46075
+   "sha256": "310ebb73c27f929320ac4dceef95622f8a10ae6eac91ebe78d6bcf12c9d7c311",
+   "size": 46121
   }
  },
- "generated_at": "2026-12-22T12:55:50+00:00",
- "generated_from_commit": "1434f46a8060dbc5d0d860d727edaa59b120ce90",
+ "generated_at": "2026-12-23T02:49:17+00:00",
+ "generated_from_commit": "b87823ecc6b6b68b63ed98a248d155498e938277",
  "note": "Inventario SHA-256 dos arquivos criticos de validacao. So tem valor se o hash deste manifesto estiver ANCORADO fora da arvore (ref refs/trust/validators/<id> ou arquivo externo). Protecao local nao e inviolavel; ver docs/audits/RELEASE_GATES.md.",
  "prepare_nonblocking": [
   "strict_zero",
