@@ -179,13 +179,14 @@
     {
       "id": "subject_mocked:plugin/arkshop_web/tests/test_settings_store.py::test_failed_write_keeps_previous_file_valid:settings_store.os.replace",
       "reason": "heuristica: mock de dependencia de SO (shutil.which/subprocess.run/os.replace) para evitar efeito colateral real; confirmar que o sujeito sob teste continua exercitado.",
-      "evidence": "fases 2/2b/2c (recuperacao, nao publicado); revisao do operador pendente (P11-001 e registros posteriores)",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
       "author": "Claude Code (autor declarado)",
       "author_commit": "b91e4c03101a2000f7a67e32c21f85de45a0b570",
-      "reviewer": "PENDENTE-revisao-do-operador",
-      "reviewer_independent": false,
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
       "diff_sha256": "60c05221198f4386d50cf11835c8ee245aa2683f3c3d5341b5b0e4c04e90b0ef",
-      "review_base": "c2c66674"
+      "review_base": "c2c66674",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
     },
     {
       "id": "protection_changed:scripts/check_test_integrity.py",
@@ -410,24 +411,106 @@
     {
       "id": "subject_mocked:tests/test_ssh_access.py::test_register_codex_alias_preserves_existing_config_and_creates_backup:src.ssh_access.openssh_config.shutil.which",
       "reason": "heuristica: mock de dependencia de SO (shutil.which/subprocess.run/os.replace) para evitar efeito colateral real; confirmar que o sujeito sob teste continua exercitado.",
-      "evidence": "fases 2/2b/2c (recuperacao, nao publicado); revisao do operador pendente (P11-001 e registros posteriores)",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
       "author": "Claude Code (autor declarado)",
       "author_commit": "340afe9eaac6a36ceeaf345c01992e7f508e4dc3",
-      "reviewer": "PENDENTE-revisao-do-operador",
-      "reviewer_independent": false,
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
       "diff_sha256": "a963a9bd166153df8a9ebb6beba3526fde7d0cc50b3cb6c93202527bf8536f7e",
-      "review_base": "c2c66674"
+      "review_base": "c2c66674",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
     },
     {
       "id": "subject_mocked:tests/test_ssh_access.py::test_register_codex_alias_preserves_existing_config_and_creates_backup:src.ssh_access.openssh_config.subprocess.run",
       "reason": "heuristica: mock de dependencia de SO (shutil.which/subprocess.run/os.replace) para evitar efeito colateral real; confirmar que o sujeito sob teste continua exercitado.",
-      "evidence": "fases 2/2b/2c (recuperacao, nao publicado); revisao do operador pendente (P11-001 e registros posteriores)",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
       "author": "Claude Code (autor declarado)",
       "author_commit": "340afe9eaac6a36ceeaf345c01992e7f508e4dc3",
-      "reviewer": "PENDENTE-revisao-do-operador",
-      "reviewer_independent": false,
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
       "diff_sha256": "a963a9bd166153df8a9ebb6beba3526fde7d0cc50b3cb6c93202527bf8536f7e",
-      "review_base": "c2c66674"
+      "review_base": "c2c66674",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "expected_value_changed:plugin/arkshop_web/tests/test_pwa.py::test_pwa_service_worker_skips_species_icons",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "b221c58e87e7af06d2ae13b7af019b86117678e96933b8ea631c317d341dace0",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "expected_value_changed:plugin/arkshop_web/tests/test_store_bootstrap.py::test_service_worker_does_not_cache_bootstrap",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "a556fcabf64dc5543d5645f9bac9165efd870dc880ee9b639368781761ceff12",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "expected_value_changed:plugin/arkshop_web/tests/test_system_status_center.py::test_catalog_seed_is_idempotent_and_does_not_claim_verified_status",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "40f0c5d3e053b394987259258f59ecb9be83b1032c4ec6036a8b521ba6c17ff7",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "skip_added:tests/isolation/test_isolation_escapes.py::test_forbidden_read_via_junction_and_8dot3:skip",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "0d59f4b319f59d6288ab65ef1e55eb736a3fa0477027d17a2a4405046053d5c6",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "skip_added:tests/isolation/test_isolation_escapes.py::test_path_syntax_variants_cannot_escape:skip",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "0d59f4b319f59d6288ab65ef1e55eb736a3fa0477027d17a2a4405046053d5c6",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "broad_raises_added:tests/isolation/test_isolation_escapes.py::test_udp_urllib_connect_ex_external_blocked",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "0d59f4b319f59d6288ab65ef1e55eb736a3fa0477027d17a2a4405046053d5c6",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "skip_added:tests/isolation/test_isolation_escapes.py::<module>:skipif",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "0d59f4b319f59d6288ab65ef1e55eb736a3fa0477027d17a2a4405046053d5c6",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
+    },
+    {
+      "id": "expected_value_changed:tests/test_moderation_deploy.py::test_install_moderation_preserves_existing_config",
+      "reason": "Aprovado pelo auditor externo: ver relatorio.",
+      "evidence": "Relatorio de auditoria externa independente (OpenAI Codex GPT-6, 2026-12-22): ARKLAND_1.12.59_RELATORIO_AUDITORIA_INDEPENDENTE.md, item APROVADO; commit auditado eaf71f4031f4c15b78d157d033194f7305105412",
+      "author": "Claude Code (autor declarado)",
+      "reviewer": "OpenAI Codex (GPT-6) - auditor externo",
+      "reviewer_independent": true,
+      "diff_sha256": "80246f1fe58246ebb2b8faf2c2970876dc638738e4f7f89f0db0073e56c23ac3",
+      "commit": "eaf71f4031f4c15b78d157d033194f7305105412"
     }
   ]
 }

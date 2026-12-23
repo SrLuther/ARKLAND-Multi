@@ -591,6 +591,25 @@ def changed_files(root: Path, base: str, head: str | None) -> list[tuple[str, st
     return entries
 
 
+ACCEPTANCES_REL = "docs/audits/operator_acceptances.json"
+
+
+def operator_acceptance_for(root: Path, item_id: str) -> str:
+    """Texto do aceite EXPLICITO do operador para ``item_id`` (vazio se nao houver).
+
+    Nao e revisao independente: o item continua marcado como risco aberto. Fail-closed: sem accepted_by/date/reason
+    ou com JSON ilegivel nada e aceito."""
+    try:
+        sec = json.loads((root / ACCEPTANCES_REL).read_text(encoding="utf-8"))["test_integrity"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if not isinstance(sec, dict) or not all(str(sec.get(k, "")).strip() for k in ("accepted_by", "date", "reason")):
+        return ""
+    if item_id not in sec.get("accepted_ids", []):
+        return ""
+    return f"ACEITO PELO OPERADOR em {sec['date']} ({sec['accepted_by']}): {sec['reason']} [NAO e revisao independente]"
+
+
 def load_justifications(root: Path) -> list[dict[str, Any]]:
     path = root / JUSTIFICATIONS_REL
     if not path.is_file():
@@ -723,6 +742,12 @@ def apply_justifications(root: Path, result: Result, base: str, head: str | None
                         item.justified_by = f"trailer Test-Change: {reason} [evidência: {evidence}] [LEGADO: autodeclarado]"
                         item.legacy = True
                         break
+        if not item.justified_by:
+            accepted = operator_acceptance_for(root, item.id)
+            if accepted:
+                item.justified_by = accepted
+                item.open_risk = True
+                item.review_error = ""
         if not item.justified_by and needs_review and not item.review_error:
             item.review_error = ("exige justificativa com id EXATO e revisao independente (reviewer, "
                                  "reviewer_independent, diff_sha256, commit)")

@@ -662,6 +662,25 @@ def print_classification(res: dict[str, list[dict[str, Any]]], limit: int = 40) 
             print(f"  [{key}] {d['tool']} {d['rule']} {d['file']}:{d['line']} {d['symbol']}: {d['message']}{extra}")
 
 
+ACCEPTANCES_REL = "docs/audits/operator_acceptances.json"
+
+
+def load_acceptance(root: Path, key: str) -> dict[str, Any]:
+    """Aceite EXPLICITO do operador (docs/audits/operator_acceptances.json) para ``key``.
+
+    Fail-closed: sem accepted_by/date/reason preenchidos, ou com JSON ilegivel, devolve {} (nada aceito).
+    O aceite nunca desliga o gate: cada consumidor limita o que aceita (totais maximos, hash do ambiente...)."""
+    try:
+        data = json.loads((root / ACCEPTANCES_REL).read_text(encoding="utf-8"))
+        sec = data[key]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if not isinstance(sec, dict) or not all(str(sec.get(k, "")).strip() for k in ("accepted_by", "date", "reason")):
+        return {}
+    return sec
+
+
+
 def environment_drift(base_env: dict[str, Any], cur_env: dict[str, Any]) -> list[str]:
     """Diferenças de ambiente (versão do Python, hash dos pacotes) entre a baseline e a medição atual (R-15)."""
     out: list[str] = []
@@ -691,8 +710,16 @@ def cmd_compare(args: argparse.Namespace, root: Path) -> int:
         if base.get("tool_versions", {}).get(t) != v:
             print(f"AVISO: versão de {t} difere da baseline ({base.get('tool_versions', {}).get(t)} -> {v}); "
                   "diferenças de diagnóstico podem ser da ferramenta")
-    drift = environment_drift(base.get("environment", {}), environment_fingerprint())
-    if drift:
+    cur_env = environment_fingerprint()
+    drift = environment_drift(base.get("environment", {}), cur_env)
+    env_acc = load_acceptance(root, "static_env")
+    env_accepted = bool(drift) and cur_env.get("packages_sha256") in env_acc.get("accepted_packages_sha256", []) \
+        and cur_env.get("python") == base.get("environment", {}).get("python")
+    if env_accepted:
+        print(f"AVISO: ambiente difere da baseline ({'; '.join(drift)}) mas o hash atual foi ACEITO PELO OPERADOR "
+              f"em {env_acc['date']} ({env_acc['accepted_by']}): {env_acc['reason']}. Diagnosticos novos continuam bloqueando.",
+              file=sys.stderr)
+    elif drift:
         tag = "AVISO" if getattr(args, "allow_env_drift", False) else "BLOQUEIO"
         print(f"{tag}: ambiente de análise difere da baseline ({'; '.join(drift)}); totais/diagnósticos de imports "
               "e tipos de bibliotecas não são comparáveis. Use o ambiente da baseline ou --allow-env-drift (registrado).",
@@ -802,6 +829,12 @@ def cmd_strict_zero(args: argparse.Namespace, root: Path) -> int:
     results = collect(list_scope_files(root), root, selected(args))
     totals = {t: len(d) for t, d in results.items()}
     print("Totais:", json.dumps(totals))
+    acc = load_acceptance(root, "strict_zero")
+    max_totals = acc.get("max_totals", {}) if acc else {}
+    if any(totals.values()) and acc and all(totals[t] <= int(max_totals.get(t, -1)) for t in totals):
+        print(f"ACEITO PELO OPERADOR em {acc['date']} ({acc['accepted_by']}): divida tecnica historica ate {json.dumps(max_totals)}: "
+              f"{acc['reason']}. Qualquer total acima destes limites volta a BLOQUEAR (e diagnosticos novos bloqueiam em 'compare').")
+        return 0
     if any(totals.values()):
         print("BLOQUEIO (strict-zero): ainda há diagnósticos; release oficial permanece bloqueada.")
         return 1

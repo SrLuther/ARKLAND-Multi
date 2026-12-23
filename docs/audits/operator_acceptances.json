@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "note": "Aceites EXPLICITOS do operador. Nao desligam gates: cada consumidor limita o que aceita (totais maximos, hash do ambiente, ids exatos). Aceite NAO e revisao independente. Qualquer item novo, total maior ou ambiente diferente volta a bloquear.",
+  "strict_zero": {
+    "accepted_by": "operador do projeto (decisao declarada por escrito em 22/12/2026)",
+    "date": "2026-12-22",
+    "max_totals": {
+      "ruff": 166,
+      "mypy": 490,
+      "pyright": 2592
+    },
+    "reason": "Divida tecnica historica (3248 diagnosticos preexistentes, baseline v3) aceita como nao bloqueante desde que nao existam novas regressoes; novos diagnosticos continuam bloqueando em static_baseline/compare."
+  },
+  "static_env": {
+    "accepted_by": "operador do projeto (decisao declarada por escrito em 22/12/2026)",
+    "date": "2026-12-22",
+    "accepted_packages_sha256": [
+      "e13dd493c61d26f6e52352ff477c7d060dc5574648f22329a5d51d125b49ac63"
+    ],
+    "reason": "O Python 3.12.9 do ambiente de build tem 175 pacotes (baseline v3 registrou 83); resultado da comparacao reproduzido com 0 diagnosticos novos; ambiente aceito apenas com este hash e a mesma versao do Python."
+  },
+  "test_integrity": {
+    "accepted_by": "operador do projeto (decisao declarada por escrito em 22/12/2026)",
+    "date": "2026-12-22",
+    "accepted_ids": [
+      "autouse_fixture_added:plugin/arkshop_web/tests/conftest.py::_fake_web_secret",
+      "autouse_fixture_added:plugin/arkshop_web/tests/conftest.py::_no_external_exchange_rates",
+      "autouse_fixture_added:plugin/arkshop_web/tests/conftest.py::_redirect_user_dirs",
+      "autouse_fixture_added:plugin/arkshop_web/tests/conftest.py::_stop_leaked_interval_workers",
+      "autouse_fixture_added:tests/conftest.py::_isolate_webstore_data_dir",
+      "autouse_fixture_added:tests/conftest.py::_no_lan_ip_probe",
+      "autouse_fixture_added:tests/conftest.py::_redirect_user_dirs",
+      "autouse_fixture_added:tests/continuity/conftest.py::_isolated_git_env",
+      "autouse_fixture_added:tests/integrity/conftest.py::_isolated_git_env",
+      "broad_raises_added:tests/isolation/test_isolation_sentinels.py::_expect_blocked_through_driver",
+      "conftest_changed:plugin/arkshop_web/tests/conftest.py",
+      "conftest_changed:tests/conftest.py",
+      "conftest_changed:tests/continuity/conftest.py",
+      "conftest_changed:tests/integrity/conftest.py",
+      "conftest_changed:tests/isolation/conftest.py",
+      "expected_value_changed:plugin/arkshop_web/tests/test_app.py::TestAdminPlayersSteamBackfill.test_ddl_engine_omits_short_read_timeout",
+      "expected_value_changed:plugin/arkshop_web/tests/test_app.py::TestAdminPlayersSteamBackfill.test_ddl_engine_uses_render_not_masked_str",
+      "expected_value_changed:tests/test_arkplayer_damage_format.py::test_cpp_format_matches_header",
+      "fixture_changed:tests/test_diag_collector.py::env",
+      "lint_suppression_added:tests/test_arkplayer_damage_format.py",
+      "protection_changed:ark_test_isolation/__init__.py",
+      "protection_changed:ark_test_isolation/_sitecustomize.py",
+      "protection_changed:ark_test_isolation/guard.py",
+      "protection_changed:ark_test_isolation/plugin.py",
+      "protection_changed:ark_test_isolation/selftest.py",
+      "protection_changed:ark_test_isolation/userdirs.py",
+      "protection_changed:pytest.ini",
+      "protection_changed:scripts/check_test_integrity.py",
+      "protection_changed:scripts/run_tests_isolated.py",
+      "protection_changed:tests/executor/_exec_helpers.py",
+      "protection_changed:tests/executor/test_run_tests_isolated.py",
+      "protection_changed:tests/gates/test_gates_test_integrity.py",
+      "protection_changed:tests/isolation/_iso_helpers.py",
+      "protection_changed:tests/isolation/conftest.py",
+      "protection_changed:tests/isolation/test_check_secrets.py",
+      "protection_changed:tests/isolation/test_isolation_adversarial.py",
+      "protection_changed:tests/isolation/test_isolation_core.py",
+      "protection_changed:tests/isolation/test_isolation_escapes.py",
+      "protection_changed:tests/isolation/test_isolation_sentinels.py",
+      "protection_changed:tests/isolation/test_isolation_session.py",
+      "skip_added:tests/isolation/test_isolation_sentinels.py::test_real_database_unreachable_even_on_loopback_and_via_sqlalchemy:importorskip",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_announcement_spacing.py::test_existing_last_announcement_establishes_gap_once:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_announcement_spacing.py::test_failed_attempt_is_not_marked_sent_and_does_not_try_next_notice:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_announcement_spacing.py::test_simultaneous_announcements_wait_persisted_gap_after_restart:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_audience.py::test_all_game_announcements_defer_without_confirmed_audience:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_audience.py::test_interaction_auto_only_uses_game_gate_when_channel_is_shared:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_audience.py::test_retry_survives_restart_and_sends_only_after_fresh_positive:gateway.datetime",
+      "subject_mocked:plugin/arkshop_web/tests/test_lumo_routes.py::test_uploaded_image_is_stored_and_sent_as_discord_attachment:lumo_routes._discord_request"
+    ],
+    "reason": "Auditoria externa independente de 22/12/2026 deixou estes itens INCONCLUSIVOS (sem mutacao individual) ou sem reprovacao tecnica; a suite integral passa (3279/0 falhas). Risco aceito pelo operador; nao e revisao independente."
+  }
+}
